@@ -68,16 +68,17 @@ CREATE TABLE demos (
   name TEXT NOT NULL, named INTEGER NOT NULL, phase TEXT NOT NULL,
   brief TEXT NOT NULL, scenes TEXT NOT NULL, settings TEXT NOT NULL,   -- JSON
   selected_scene_id TEXT, tab TEXT NOT NULL, create_started_at INTEGER,
-  needs_update INTEGER NOT NULL DEFAULT 0, version INTEGER, based_on INTEGER, ready INTEGER NOT NULL DEFAULT 0,
+  needs_update INTEGER NOT NULL DEFAULT 0, version INTEGER, based_on INTEGER, ready INTEGER,
   after_create TEXT, watch TEXT,                                       -- JSON
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE messages (
-  id TEXT PRIMARY KEY, demo_id TEXT NOT NULL REFERENCES demos(id) ON DELETE CASCADE,
-  seq INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, card TEXT, key TEXT, retry TEXT);
+CREATE TABLE messages (                     -- ids repeat across demos (a duplicated demo copies its chat)
+  demo_id TEXT NOT NULL REFERENCES demos(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
+  id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, card TEXT, key TEXT, retry TEXT,
+  PRIMARY KEY (demo_id, seq));
 CREATE TABLE versions (
   demo_id TEXT NOT NULL REFERENCES demos(id) ON DELETE CASCADE, number INTEGER NOT NULL,
   name TEXT, scenes TEXT NOT NULL, settings TEXT NOT NULL, format TEXT,
-  created_at INTEGER NOT NULL, downloaded_at INTEGER, access TEXT NOT NULL DEFAULT 'private',
+  created_at INTEGER NOT NULL, downloaded_at INTEGER, access TEXT,                      -- NULL = private
   video TEXT, thumb TEXT, duration REAL, protected TEXT, sizes TEXT,
   PRIMARY KEY (demo_id, number));
 CREATE TABLE jobs (
@@ -85,6 +86,8 @@ CREATE TABLE jobs (
   status TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, error TEXT, dir TEXT);
 ```
 
+Plus indexes `demos(project_id)`, `jobs(status)`. NULL in an optional column = the field is absent on the object
+(so `load(save(x))` deep-equals `x`). Jobs still `running` at launch are marked `cancelled`. Check: `npm run check:db`.
 `foreign_keys = ON`, `journal_mode = WAL`. `db.save` upserts a demo row and replaces its `messages` and `versions`
 rows in one transaction (messages ordered by `seq` = index in `Demo.chat`).
 
@@ -115,8 +118,12 @@ Claude runs with `cwd = <userData>/projects/<projectId>` and `--add-dir <project
 its cwd (deny rules for the project folder are passed with `--settings`). The user's repo is never modified.
 
 `rx-file://` protocol (privileged: standard, secure, stream, supportFetchAPI) serves local files to the renderer
-(`files.url(path)`), restricted to `<userData>` and folders of known projects. Supports Range requests so `<video>`
-can seek.
+(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`), restricted to `<userData>` and
+folders of known projects (symlinks resolved; anything else is 403). Supports Range requests so `<video>` can seek.
+
+Share links (`main/share`): an HTTP server on `0.0.0.0:47321` (random port if taken), started on the first
+`share.link`. `http://<LAN IPv4>:<port>/s/<demoId><version base36>` renders the share page; `/s/<id>/video.mp4`
+streams the mp4 (Range) only while the version's `access` is `"link"`.
 
 ## Claude Code jobs (`main/claude`)
 
