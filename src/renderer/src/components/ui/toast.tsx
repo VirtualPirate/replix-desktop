@@ -1,0 +1,48 @@
+import { AnimatePresence, motion } from "motion/react";
+import { Check } from "@phosphor-icons/react/ssr";
+import { useToast, type ToastAction } from "@/lib/toast";
+
+// Small confirmation capsule, bottom centre. Announced politely. An action
+// (like Undo) sits on the right.
+export function Toast({ message, action, onAction }: { message: string | null; action?: ToastAction | null; onAction?: () => void }) {
+  return (
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-2xl z-50 flex justify-center">
+      <AnimatePresence>
+        {message ? (
+          <motion.div
+            key={message}
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="pointer-events-auto inline-flex items-center gap-sm rounded-pill bg-text px-lg py-md text-subheadline font-medium text-surface shadow-lg"
+          >
+            <Check aria-hidden="true" weight="bold" className="size-4" />
+            {message}
+            {action ? (
+              <button type="button" onClick={onAction} className="-my-2xs -mr-sm ml-2xs rounded-pill px-md py-2xs font-semibold text-bg underline underline-offset-4 transition-opacity duration-(--rx-dur) hover:opacity-70">
+                {action.label}
+              </button>
+            ) : null}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Renders whatever `useToast().show()` last set. Mount once per screen. */
+export function ToastHost() {
+  const message = useToast((s) => s.message);
+  const action = useToast((s) => s.action);
+  return (
+    <Toast
+      message={message}
+      action={action}
+      onAction={() => {
+        action?.onClick();
+        useToast.getState().hide();
+      }}
+    />
+  );
+}

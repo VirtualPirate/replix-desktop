@@ -1,0 +1,405 @@
+/*
+  Replix design tokens. THE single source of truth for the theme.
+
+  1. Raw values live on :root as --rx-* CSS variables.
+  2. @theme maps them to Tailwind utilities (bg-surface, text-muted,
+     rounded-pill, shadow-md, font-sans, text-lg, p-4 …).
+  3. Tailwind's default palette, radii, shadows, fonts and type scale are
+     reset, so components cannot reach for anything that isn't a token.
+
+  To re-theme the app, change the values in :root. Nothing else.
+
+  Current theme: monochrome dark, Figma × Framer. Orchid (--rx-accent) is
+  reserved for a short list of primary CTAs (the `cta` button variant);
+  everything else is neutral: selected = --rx-selected-*, active = --rx-active.
+  `.theme-light` re-declares the palette for the captured Taskly screens,
+  which are the user's product and keep their own light look and green
+  brand colour (--rx-product*).
+*/
+
+:root {
+  /* Colour: neutrals. surface = panels (spec "panel"), surface-muted = fills
+     and inputs (spec "surface"), surface-sunken = hover (spec "surface-hover"). */
+  --rx-bg: #0f0f10;
+  --rx-surface: #171718;
+  --rx-surface-muted: #202022;
+  --rx-surface-sunken: #2a2a2d;
+  --rx-border: rgb(255 255 255 / 0.07);
+  --rx-border-strong: rgb(255 255 255 / 0.14);
+  --rx-text: #f2f2f2;
+  --rx-text-muted: rgb(242 242 242 / 0.6);
+  /* spec "text-faint". 52% keeps 4.5:1 (WCAG AA) on every surface here, from
+     --rx-bg to --rx-surface-sunken; 35% measured 3:1. */
+  --rx-text-subtle: rgb(242 242 242 / 0.52);
+
+  /* Colour: monochrome states */
+  --rx-selected-fill: rgb(255 255 255 / 0.1);
+  --rx-selected-border: rgb(255 255 255 / 0.5);
+  --rx-active: #f2f2f2; /* solid active: primary buttons, active tabs, toggles on */
+  --rx-on-active: #0f0f10;
+
+  /* Colour: Orchid. The approved Orchid places only (cta buttons, the ready
+     state's "Share a link" card, the "+" on the new-project card).
+     Labels on Orchid are near-black: white measured 3.58:1 (fails WCAG AA for
+     normal text); #0f0f10 is 5.35:1 on the fill, 6.86:1 on hover and 4.66:1
+     on pressed, and keeps the brand fill exactly. */
+  --rx-accent: #b25cff;
+  --rx-accent-hover: #c07bff;
+  --rx-accent-pressed: #a94aff;
+  --rx-on-accent: #0f0f10;
+
+  /* Colour: feedback */
+  --rx-danger: #ff6b5e;
+  --rx-danger-soft: rgb(255 107 94 / 0.14);
+  --rx-overlay: rgb(0 0 0 / 0.5);
+  --rx-scrim: rgb(10 10 12 / 0.72);
+  --rx-dim: rgb(0 0 0 / 0.32);
+
+  /* Preview highlight: a transparent box over the clicked element, drawn on
+     the light product UI, so it's the dark neutral that reads there. */
+  --rx-hl-color: #1b1c1a;
+  --rx-hl-ring: 2px;
+  --rx-hl-radius: 8px;
+  --rx-hl-pad: 4px;
+  --rx-hl-dim: rgb(0 0 0 / 0.18);
+  --rx-modal-w: 520px;
+  --rx-modal-lg-w: 760px;
+  --rx-dialog-sm-w: 420px;
+  --rx-sheet-w: 440px;
+
+  /* Canvas + timeline */
+  --rx-grid-dot: rgb(255 255 255 / 0.035);
+  --rx-grid-gap: 24px;
+  --rx-edge: rgb(255 255 255 / 0.26);
+
+  /* Video captions (fixed by spec, not theme-driven) */
+  --rx-caption-white: #ffffff;
+  --rx-caption-black: #111111;
+  --rx-caption-yellow: #ffd84d;
+  --rx-caption-box: rgb(0 0 0 / 0.6);
+  --rx-caption-pad: 8px;
+  --rx-caption-radius: 6px;
+  /* Light captions with no fill sit on light product screens: a tight dark
+     edge plus a soft halo keeps them readable. */
+  --rx-caption-shadow: 0 0 1px rgb(0 0 0), 0 0 2px rgb(0 0 0 / 0.85), 0 1px 3px rgb(0 0 0 / 0.7), 0 0 14px rgb(0 0 0 / 0.45);
+  --rx-caption-edge: 5%;
+
+  /* Type */
+  /* SF Pro (the system font) on Apple platforms, the platform UI font
+     elsewhere. Mono: SF Mono on macOS, JetBrains Mono as the fallback. */
+  --rx-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --rx-font-mono: ui-monospace, "SF Mono", var(--font-app-mono), "Cascadia Mono", Menlo, monospace;
+  --rx-font-serif: var(--font-cap-serif), Georgia, serif;
+  --rx-font-rounded: var(--font-cap-rounded), ui-rounded, system-ui, sans-serif;
+  --rx-font-condensed: var(--font-cap-condensed), "Arial Narrow", sans-serif;
+
+  /* Radii */
+  --rx-radius-pill: 999px;
+  --rx-radius-xl: 28px;
+  --rx-radius-lg: 20px;
+  --rx-radius-md: 14px;
+  --rx-radius-sm: 10px;
+  --rx-radius-xs: 6px;
+  --rx-radius-2xs: 4px;
+
+  /* Shadows */
+  --rx-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --rx-shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px -10px rgb(0 0 0 / 0.6);
+  --rx-shadow-lg: 0 2px 8px rgb(0 0 0 / 0.4), 0 32px 70px -20px rgb(0 0 0 / 0.8);
+  --rx-shadow-focus: 0 0 0 2px var(--rx-selected-border);
+
+  /* Spacing base (Tailwind multiplies this: size-4 = 4 × unit). Used for
+     sizes (w-, h-, size-) only. Padding, margins, gaps and offsets use the
+     named HIG scale below (@theme --spacing-*). */
+  --rx-space-unit: 4px;
+
+  /* Spacing: Apple HIG 8pt grid. One scale for every padding, margin, gap
+     and offset in the Replix UI (scripts/verify-hig.mjs fails on anything
+     else). Tailwind: p-lg, gap-sm, mt-2xl, -mx-2xs …
+       inset  2px  inside a control only (switch knob, segment inset)
+       2xs    4px  icon-to-label gap, mini-control sub-spacing
+       xs     6px  stacked controls (minimum), radio/checkbox spacing
+       sm     8px  label-to-control gap, column gap, toolbar item spacing
+       md    12px  sub-section separation, form row spacing
+       lg    16px  window content outer padding
+       xl    20px  major section separation
+       2xl   24px  top-level group separation
+       3xl–8xl  32 / 40 / 48 / 64 / 80 / 96px: page-level layout on the
+                same 8pt grid (empty states, page top and bottom). */
+  --rx-space-inset: 2px;
+  --rx-space-2xs: 4px;
+  --rx-space-xs: 6px;
+  --rx-space-sm: 8px;
+  --rx-space-md: 12px;
+  --rx-space-lg: 16px;
+  --rx-space-xl: 20px;
+  --rx-space-2xl: 24px;
+  --rx-space-3xl: 32px;
+  --rx-space-4xl: 40px;
+  --rx-space-5xl: 48px;
+  --rx-space-6xl: 64px;
+  --rx-space-7xl: 80px;
+  --rx-space-8xl: 96px;
+  /* Roles (HIG names for the same values). */
+  --rx-space-window: var(--rx-space-lg);
+  --rx-space-label-gap: var(--rx-space-sm);
+  --rx-space-form-row: var(--rx-space-md);
+  --rx-space-toolbar-item: var(--rx-space-sm);
+
+  /* Controls (HIG control sizes). Regular 24px, large 28px for prominent
+     primary actions, small 20px. Minimum hit area 20×20 (small) and 24×24
+     (regular). On touch screens every control grows to --rx-touch-target. */
+  --rx-control-sm: 20px;
+  --rx-control-md: 24px;
+  --rx-control-lg: 28px;
+  --rx-touch-target: 44px;
+
+  /* Window shell (sidebar + toolbar + detail). */
+  --rx-toolbar-h: 52px;
+  --rx-sidebar-w: 220px;
+  --rx-window-min-w: 320px;
+  --rx-window-min-h: 480px;
+  /* Forms: right-aligned label column. */
+  --rx-form-label-w: 132px;
+  --rx-panel-label-w: 72px;
+  --rx-command-w: 560px;
+
+  /* Layout */
+  --rx-content-w: 1120px;
+  --rx-narrow-w: 720px;
+  --rx-panel-w: 440px;
+  --rx-chat-w: 380px;
+  --rx-chat-compact-w: 320px; /* chat cap between lg and xl */
+  --rx-composer-radius: 16px;
+  --rx-tools-w: 288px;
+  --rx-strip-min: 120px;
+  --rx-scrollbar-w: 6px;
+  --rx-scroll-thumb: color-mix(in srgb, var(--rx-text-muted) 30%, transparent);
+  --rx-scene-w: 272px;
+  --rx-tile-w: 200px;
+  --rx-tile-min: 150px;
+  --rx-player-w: 960px;
+  --rx-measure: 60ch;
+  --rx-setup-card-w: 420px;
+  --rx-setup-card-pad: 32px; /* 3xl */
+  --rx-setup-card-radius: 24px;
+  /* Frosted glass (setup card) */
+  --rx-glass-bg: color-mix(in srgb, var(--rx-surface) 55%, transparent);
+  --rx-glass-bg-solid: color-mix(in srgb, var(--rx-surface) 92%, transparent);
+  --rx-glass-blur: blur(24px) saturate(140%);
+  --rx-glass-border: rgb(255 255 255 / 0.08);
+  --rx-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 64px rgb(0 0 0 / 0.35);
+  /* Onboarding (/welcome): three animated scenes on a stage */
+  --rx-onb-w: 720px;
+  --rx-onb-stage-h: clamp(300px, 48vh, 460px);
+  --rx-onb-copy-w: 440px;
+  --rx-onb-button-w: 200px;
+  --rx-onb-grid-dot: rgb(255 255 255 / 0.07);
+  --rx-onb-grid-gap: 18px;
+  --rx-onb-light: rgb(255 255 255 / 0.09);
+  --rx-onb-light-size: 460px;
+  --rx-onb-glass-bg: rgb(255 255 255 / 0.06);
+  --rx-onb-glass-border: rgb(255 255 255 / 0.14);
+  --rx-onb-glass-blur: blur(14px);
+  --rx-onb-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 18px 40px rgb(0 0 0 / 0.45);
+  --rx-onb-glass-radius: 12px;
+  --rx-onb-bar: rgb(255 255 255 / 0.18);
+  /* Project card height, shared by project cards and the "+ New project"
+     card. It follows the card's width (100cqw: its grid cell is a size
+     container): 16:9 preview inside 20px padding and 1px borders, plus the
+     fixed name/source and footer rows (167px of chrome in total). */
+  --rx-project-card-h: calc(167px + (100cqw - 44px) * 9 / 16);
+  /* Ready state (after a download) and the share page */
+  --rx-player-border: rgb(255 255 255 / 0.1);
+  --rx-player-track: rgb(255 255 255 / 0.12);
+  --rx-ready-chrome: 272px; /* strip, action cards, More and links around the player */
+  --rx-share-w: 960px;
+  --rx-modal-sizes-w: 440px;
+  --rx-modal-share-w: 480px;
+  --rx-modal-review-w: 640px;
+  /* Projects empty state: the mini reel (scan → merge → play) */
+  --rx-reel-w: 640px;
+  --rx-reel-stage-h: clamp(220px, 34vh, 300px);
+  --rx-reel-perspective: 1100px;
+  --rx-reel-light: rgb(255 255 255 / 0.08);
+  --rx-reel-light-size: 420px;
+  --rx-brief-w: 800px;
+  --rx-dropzone-h: 280px;
+  --rx-menu-w: 200px;
+  --rx-prompt-h: 176px;
+
+  /* Motion */
+  --rx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --rx-ease-soft: cubic-bezier(0.45, 0, 0.55, 1);
+  --rx-dur-fast: 120ms;
+  --rx-dur-fade: 150ms;
+  --rx-dur: 200ms;
+  --rx-dur-slow: 320ms;
+}
+
+/* The recorded product (Taskly) keeps its own light palette. */
+.theme-light {
+  --rx-bg: #f6f6f3;
+  --rx-surface: #ffffff;
+  --rx-surface-muted: #f1f1ed;
+  --rx-surface-sunken: #e9e9e4;
+  --rx-border: #e2e2dc;
+  --rx-border-strong: #cdcdc5;
+  --rx-text: #1b1c1a;
+  --rx-text-muted: #5f605b;
+  --rx-text-subtle: #8a8b85;
+  --rx-product: #1f7a63;
+  --rx-product-soft: #e1efe9;
+  --rx-product-line: #b9dccf;
+  --rx-on-product: #ffffff;
+  --rx-product-ink: #145443;
+  --rx-danger: #b3392a;
+  --rx-danger-soft: #f7e5e1;
+  --rx-shadow-sm: 0 1px 2px rgb(27 28 26 / 0.05);
+  --rx-shadow-md: 0 1px 3px rgb(27 28 26 / 0.05), 0 6px 20px -8px rgb(27 28 26 / 0.1);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--rx-bg);
+  --color-surface: var(--rx-surface);
+  --color-surface-muted: var(--rx-surface-muted);
+  --color-surface-sunken: var(--rx-surface-sunken);
+  --color-border: var(--rx-border);
+  --color-border-strong: var(--rx-border-strong);
+  --color-text: var(--rx-text);
+  --color-muted: var(--rx-text-muted);
+  --color-subtle: var(--rx-text-subtle);
+  --color-selected-fill: var(--rx-selected-fill);
+  --color-selected-border: var(--rx-selected-border);
+  --color-active: var(--rx-active);
+  --color-on-active: var(--rx-on-active);
+  --color-accent: var(--rx-accent);
+  --color-accent-hover: var(--rx-accent-hover);
+  --color-accent-pressed: var(--rx-accent-pressed);
+  --color-on-accent: var(--rx-on-accent);
+  /* Taskly (the recorded product) only; defined inside .theme-light. */
+  --color-product: var(--rx-product);
+  --color-product-soft: var(--rx-product-soft);
+  --color-product-line: var(--rx-product-line);
+  --color-on-product: var(--rx-on-product);
+  --color-product-ink: var(--rx-product-ink);
+  --color-danger: var(--rx-danger);
+  --color-danger-soft: var(--rx-danger-soft);
+  --color-overlay: var(--rx-overlay);
+  --color-grid-dot: var(--rx-grid-dot);
+  --color-glass-border: var(--rx-glass-border);
+  --color-edge: var(--rx-edge);
+  --color-scrim: var(--rx-scrim);
+  --color-caption-white: var(--rx-caption-white);
+  --color-caption-black: var(--rx-caption-black);
+  --color-caption-yellow: var(--rx-caption-yellow);
+  --color-caption-box: var(--rx-caption-box);
+
+  --font-*: initial;
+  --font-sans: var(--rx-font-sans);
+  --font-mono: var(--rx-font-mono);
+
+  --text-*: initial;
+  /* HIG text styles: the type hierarchy for the Replix UI. Same sizes as the
+     scale below; Body is 15px on a 22px line, so 10 lines of Body = 220px
+     (the debug overlay, ⌥⌘L in development, draws that rhythm). */
+  --text-large-title: 28px;
+  --text-large-title--line-height: 34px;
+  --text-large-title--font-weight: 600;
+  --text-title1: 24px;
+  --text-title1--line-height: 30px;
+  --text-title1--font-weight: 600;
+  --text-title2: 22px;
+  --text-title2--line-height: 28px;
+  --text-title2--font-weight: 600;
+  --text-title3: 18px;
+  --text-title3--line-height: 26px;
+  --text-title3--font-weight: 600;
+  --text-headline: 15px;
+  --text-headline--line-height: 22px;
+  --text-headline--font-weight: 600;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-callout: 14px;
+  --text-callout--line-height: 20px;
+  --text-subheadline: 13px;
+  --text-subheadline--line-height: 18px;
+  --text-footnote: 12px;
+  --text-footnote--line-height: 16px;
+  --text-caption: 11px;
+  --text-caption--line-height: 16px;
+  /* The scale below is kept for the Taskly mock screens (the recorded
+     product, which keeps its own look) and the onboarding artwork.
+     Dense panels (Figma-style): 11px labels, 12px values and section titles. */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 15px;
+  --text-base--line-height: 22px;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 26px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 34px;
+  --text-3xl: 36px;
+  --text-3xl--line-height: 42px;
+  /* Onboarding and auth */
+  --text-ui: 14px;
+  --text-ui--line-height: 20px;
+  --text-heading: 20px;
+  --text-heading--line-height: 28px;
+  --text-title: 24px;
+  --text-title--line-height: 30px;
+  --tracking-logo: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-display: -0.03em;
+  --text-lead: 18px;
+  --text-lead--line-height: 28px;
+  --text-display: 48px;
+  --text-display--line-height: 52px;
+
+  --radius-*: initial;
+  --radius-pill: var(--rx-radius-pill);
+  --radius-xl: var(--rx-radius-xl);
+  --radius-lg: var(--rx-radius-lg);
+  --radius-md: var(--rx-radius-md);
+  --radius-sm: var(--rx-radius-sm);
+  --radius-xs: var(--rx-radius-xs);
+  --radius-2xs: var(--rx-radius-2xs);
+  --radius-caption: var(--rx-caption-radius);
+
+  --shadow-*: initial;
+  --shadow-sm: var(--rx-shadow-sm);
+  --shadow-md: var(--rx-shadow-md);
+  --shadow-lg: var(--rx-shadow-lg);
+  --shadow-focus: var(--rx-shadow-focus);
+
+  --spacing: var(--rx-space-unit);
+  --spacing-inset: var(--rx-space-inset);
+  --spacing-2xs: var(--rx-space-2xs);
+  --spacing-xs: var(--rx-space-xs);
+  --spacing-sm: var(--rx-space-sm);
+  --spacing-md: var(--rx-space-md);
+  --spacing-lg: var(--rx-space-lg);
+  --spacing-xl: var(--rx-space-xl);
+  --spacing-2xl: var(--rx-space-2xl);
+  --spacing-3xl: var(--rx-space-3xl);
+  --spacing-4xl: var(--rx-space-4xl);
+  --spacing-5xl: var(--rx-space-5xl);
+  --spacing-6xl: var(--rx-space-6xl);
+  --spacing-7xl: var(--rx-space-7xl);
+  --spacing-8xl: var(--rx-space-8xl);
+  /* Named spacing also feeds w-/h-/max-w-: max-w-xl is 20px here, not a
+     container width. Use a token (max-w-(--rx-…)) for widths. */
+
+  --ease-*: initial;
+  --ease-rx: var(--rx-ease);
+}

@@ -1,0 +1,155 @@
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { cn } from "./cn";
+
+// Menu: a trigger that opens a small list of actions. Esc and outside
+// clicks close it; arrow keys move between items. `floating` positions the
+// list against the viewport, for triggers inside scrolling containers.
+export function Menu({
+  trigger,
+  label,
+  items,
+  align = "end",
+  floating = false,
+  triggerClassName,
+  header,
+  className,
+}: {
+  trigger: ReactNode;
+  label: string;
+  /** `divider` draws a line above the item. */
+  items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; divider?: boolean }[];
+  align?: "start" | "end";
+  floating?: boolean;
+  triggerClassName?: string;
+  /** Non-interactive content above the items, e.g. the signed-in account. */
+  header?: ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<CSSProperties | undefined>(undefined);
+  const menuId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+
+  // Keep the open list on screen: nudge it sideways (the `translate` property,
+  // so it doesn't fight the open animation's transform) into an 8px margin.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!open || !el) return;
+    el.style.translate = "";
+    const left = el.getBoundingClientRect().left;
+    const vw = document.documentElement.clientWidth;
+    const margin = 8;
+    let shift = 0;
+    if (left + el.offsetWidth > vw - margin) shift = vw - margin - (left + el.offsetWidth);
+    if (left + shift < margin) shift = margin - left;
+    if (shift) el.style.translate = `${Math.round(shift)}px 0`;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    root.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const moveFocus = (dir: 1 | -1) => {
+    const els = [...(root.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const i = els.indexOf(document.activeElement as HTMLElement);
+    els[(i + dir + els.length) % els.length]?.focus();
+  };
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={menuId}
+        onClick={() => {
+          if (floating && button.current) {
+            // Open upwards when the trigger sits in the lower half of the screen.
+            const r = button.current.getBoundingClientRect();
+            const up = r.top > window.innerHeight / 2;
+            setPos({
+              position: "fixed",
+              right: window.innerWidth - r.right,
+              ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+            });
+          }
+          setOpen((o) => !o);
+        }}
+        className={cn("rounded-pill", triggerClassName)}
+      >
+        {trigger}
+      </button>
+      <AnimatePresence>
+        {open ? (
+          <motion.ul
+            ref={list}
+            id={menuId}
+            role="menu"
+            aria-label={label}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.14 }}
+            onKeyDown={(e) => {
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              e.preventDefault();
+              moveFocus(e.key === "ArrowDown" ? 1 : -1);
+            }}
+            style={floating ? pos : undefined}
+            className={cn(
+              "z-50 w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs shadow-lg",
+              className,
+              !floating && "absolute top-full mt-sm",
+              !floating && (align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left"),
+            )}
+          >
+            {header ? (
+              <li role="none" className="mb-xs border-b border-border px-md pb-md pt-xs">
+                {header}
+              </li>
+            ) : null}
+            {items.map((item) => (
+              <li key={item.label} role="none" className={item.divider ? "mt-xs border-t border-border pt-xs" : undefined}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    setOpen(false);
+                    item.onSelect();
+                  }}
+                  className={cn(
+                    "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
+                    item.danger ? "text-danger" : "text-text",
+                  )}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              </li>
+            ))}
+          </motion.ul>
+        ) : null}
+      </AnimatePresence>
+    </div>
+  );
+}

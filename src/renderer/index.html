@@ -1,11 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="antialiased">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Local files come through rx-file:// (main/files.ts); ws: is Vite's dev server. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: rx-file:; media-src 'self' blob: rx-file:; font-src 'self' data:; connect-src 'self' rx-file: ws://localhost:*"
+    />
     <title>Replix</title>
   </head>
-  <body>
+  <body class="dot-grid min-h-dvh font-sans">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

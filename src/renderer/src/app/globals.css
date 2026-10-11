@@ -1,0 +1,235 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+/* next/font set these on <html>. The fonts are bundled (imported in main.tsx)
+   so the desktop app works offline. */
+:root {
+  --font-app-mono: "JetBrains Mono Variable";
+  --font-cap-serif: "DM Serif Display";
+  --font-cap-rounded: "Nunito Variable";
+  --font-cap-condensed: "Oswald Variable";
+}
+
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--rx-bg);
+  color: var(--rx-text);
+  font-family: var(--rx-font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+a,
+button,
+input,
+label,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+/* Layered + style-only, so utilities like `truncate` still win. */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap-style: balance;
+  }
+  p {
+    text-wrap-style: pretty;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One focus treatment for everything, driven by tokens. */
+:focus-visible {
+  outline: 2px solid var(--rx-selected-border);
+  outline-offset: 2px;
+}
+/* The chat composer shows focus on its container border instead. */
+.composer-input:focus-visible {
+  outline: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--rx-space-lg);
+  top: -100px;
+  z-index: 100;
+  padding: var(--rx-space-sm) var(--rx-space-lg);
+  border-radius: var(--rx-radius-pill);
+  background: var(--rx-text);
+  color: var(--rx-surface);
+}
+.skip-link:focus-visible {
+  top: var(--rx-space-md);
+}
+
+@keyframes rx-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--rx-surface-muted) 30%, var(--rx-surface) 50%, var(--rx-surface-muted) 70%);
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shimmer { animation: rx-shimmer 1.4s linear infinite; }
+}
+
+/* Never scroll sideways. */
+html,
+body {
+  overflow-x: clip;
+}
+
+/* Scrollbars: thin, transparent track, thumb only while hovering the area. */
+::-webkit-scrollbar {
+  width: var(--rx-scrollbar-w);
+  height: var(--rx-scrollbar-w);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--rx-radius-pill);
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--rx-scroll-thumb);
+}
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: var(--rx-scroll-thumb) transparent;
+  }
+}
+
+/* Horizontal rails that scroll without showing a bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Frosted glass card (auth). */
+.glass-card {
+  background: var(--rx-glass-bg-solid);
+  border: 1px solid var(--rx-glass-border);
+  box-shadow: var(--rx-glass-shadow);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card {
+    background: var(--rx-glass-bg);
+    -webkit-backdrop-filter: var(--rx-glass-blur);
+    backdrop-filter: var(--rx-glass-blur);
+  }
+}
+
+/* Dotted canvas, as in the node-canvas reference. */
+.dot-grid {
+  background-color: var(--rx-bg);
+  background-image: radial-gradient(circle at 1px 1px, var(--rx-grid-dot) 1px, transparent 0);
+  background-size: var(--rx-grid-gap) var(--rx-grid-gap);
+}
+
+/* Onboarding (/welcome): a page-level dot grid that fades out around the
+   stage centre (--stage-cy, set from JS), a soft light, and the 3D scene
+   parts (glass panels and skeleton bars). Scenes are positioned from a
+   zero-size "world" at the stage centre. */
+.onb-grid {
+  background-image: radial-gradient(var(--rx-onb-grid-dot) 1px, transparent 1px);
+  background-size: var(--rx-onb-grid-gap) var(--rx-onb-grid-gap);
+  /* The spec's ellipse, faded out by 80% instead of 100%: the stage centre
+     sits ~40% down, so the top edge is only ~80% of the way out and dots
+     still showed there (and ~90% at the sides). */
+  -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% var(--stage-cy, 50%), #000 35%, transparent 80%);
+  mask-image: radial-gradient(ellipse 55% 50% at 50% var(--stage-cy, 50%), #000 35%, transparent 80%);
+}
+.onb-light {
+  width: var(--rx-onb-light-size);
+  height: var(--rx-onb-light-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--rx-onb-light), transparent 65%);
+}
+/* Projects mini reel: same grid, faded out towards the edges, smaller light. */
+.reel-grid {
+  background-image: radial-gradient(var(--rx-onb-grid-dot) 1px, transparent 1px);
+  background-size: var(--rx-onb-grid-gap) var(--rx-onb-grid-gap);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 75%);
+}
+.reel-light {
+  width: var(--rx-reel-light-size);
+  height: var(--rx-reel-light-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--rx-reel-light), transparent 65%);
+}
+.onb-world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-style: preserve-3d;
+}
+.onb-glass {
+  position: absolute;
+  background: var(--rx-onb-glass-bg);
+  border: 1px solid var(--rx-onb-glass-border);
+  -webkit-backdrop-filter: var(--rx-onb-glass-blur);
+  backdrop-filter: var(--rx-onb-glass-blur);
+  box-shadow: var(--rx-onb-glass-shadow);
+  border-radius: var(--rx-onb-glass-radius);
+  transform-style: preserve-3d;
+}
+.onb-bar {
+  position: absolute;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--rx-onb-bar);
+}
+
+/* Live / AI-working indicator: a calm monochrome pulse (0.4 → 1 → 0.4). */
+@keyframes rx-live {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+.live-pulse {
+  color: var(--rx-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-pulse { animation: rx-live 1.4s var(--rx-ease-soft) infinite; }
+}
+
+/* Range: filled track in text, empty track in surface. Set --fill (0–100%) inline. */
+.rx-range {
+  appearance: none;
+  height: 4px;
+  border-radius: var(--rx-radius-pill);
+  background: linear-gradient(to right, var(--rx-text) var(--fill, 0%), var(--rx-surface-muted) var(--fill, 0%));
+  cursor: pointer;
+}
+.rx-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--rx-radius-pill);
+  background: var(--rx-text);
+  border: 2px solid var(--rx-bg);
+}
+.rx-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--rx-radius-pill);
+  background: var(--rx-text);
+  border: 2px solid var(--rx-bg);
+}
