@@ -1,0 +1,58 @@
+{
+  "format": "16:9",
+  "product": { "name": "Taskly" },
+  "views": {
+    "dashboard": "views/dashboard.html",
+    "new-task": "views/new-task.html",
+    "board": "views/board.html",
+    "task": "views/task.html"
+  },
+  "scenes": [
+    {
+      "id": "s1", "title": "Open on the dashboard", "duration": 7, "view": "dashboard",
+      "narration": "This is Taskly. Everything your team is working on, in one calm view.",
+      "fx": { "zoom": "gentle", "target": "stat-due", "cursor": true, "click": "ripple", "highlight": true,
+              "callout": true, "calloutText": "12 due this week", "calloutPos": "auto", "transition": "fade", "speed": 1 }
+    },
+    {
+      "id": "s2", "title": "Jump into a project", "duration": 7, "view": "board",
+      "narration": "Every project gets a board, so progress is visible without a meeting.",
+      "fx": { "zoom": "strong", "target": "card-homepage-hero", "cursor": true, "click": "ring", "highlight": false,
+              "callout": true, "calloutText": "Progress at a glance", "calloutPos": "bottom", "transition": "slide", "speed": 1 }
+    },
+    {
+      "id": "s3", "title": "Assign and schedule", "duration": 7, "view": "task",
+      "narration": "Give each task an owner and a date. Taskly handles the reminders.",
+      "fx": { "zoom": "gentle", "target": "assignee", "cursor": true, "click": "ripple", "highlight": true,
+              "callout": true, "calloutText": "Assign in one click", "calloutPos": "auto", "transition": "zoom", "speed": 1.2 }
+    },
+    {
+      "id": "s4", "title": "Add a task", "duration": 9, "view": "dashboard",
+      "narration": "New work takes seconds: click New task, type a title, and it is on the board.",
+      "fx": { "zoom": "gentle", "target": "new-task", "cursor": true, "click": "ripple", "highlight": false,
+              "callout": false, "calloutText": "", "calloutPos": "auto", "transition": "cut", "speed": 1 },
+      "steps": [
+        { "at": 0.05, "do": "move", "target": "new-task" },
+        { "at": 0.22, "do": "click", "target": "new-task" },
+        { "at": 0.26, "do": "view", "view": "new-task" },
+        { "at": 0.36, "do": "type", "target": "task-title", "text": "Write launch FAQ" },
+        { "at": 0.72, "do": "click", "target": "create-task" },
+        { "at": 0.78, "do": "view", "view": "dashboard" }
+      ]
+    },
+    {
+      "id": "s5", "title": "Close", "duration": 6, "view": "dashboard",
+      "narration": "Taskly. Project management for small teams.",
+      "fx": { "zoom": "off", "target": "stat-due", "cursor": false, "click": "none", "highlight": false,
+              "callout": true, "calloutText": "Try Taskly free", "calloutPos": "top", "transition": "cut", "speed": 1 }
+    }
+  ],
+  "captions": {
+    "captions": true, "captionPreset": "minimal", "captionFont": "sans", "captionWeight": 500, "captionCase": "normal",
+    "captionFill": "none", "captionFillColor": "#000000", "captionFillOpacity": 60, "captionSize": 28,
+    "captionPosition": "bottom", "captionX": 0, "captionY": 0, "captionColor": "#ffffff", "subtitles": null
+  },
+  "brand": { "mode": "default", "name": "Taskly", "logo": null },
+  "audio": { "voice": "ava", "speed": 1, "voiceover": null, "music": "soft-focus",
+             "musicVolume": 30, "narrationVolume": 80, "duck": true, "sfx": "auto" }
+}

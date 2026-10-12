@@ -1,0 +1,73 @@
+/* Replix player. Every value here mirrors the in-app preview (src/components/workspace/preview.tsx,
+   src/styles/tokens.css). Frame chrome (brand, top/bottom callouts) is sized in preview px times --k,
+   where --k = output height / 540 (the preview's reference height, like its captions). Nothing here
+   animates on its own: player.js computes every moving value from t. */
+
+html, body { margin: 0; background: #0f0f10; overflow: hidden; }
+body { font-family: "Inter", sans-serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+*, *::before, *::after { box-sizing: border-box; }
+
+#film { position: absolute; left: 0; top: 0; overflow: hidden; background: #0f0f10; transform-origin: 0 0; --k: 1; }
+/* Capture mode: a 1px row under the frame that carries the frame number, so the engine knows a
+   painted bitmap is the frame it asked for. The engine crops it off. */
+#mark { position: absolute; left: 0; width: 8px; height: 1px; display: none; }
+
+.scene { position: absolute; inset: 0; overflow: hidden; background: #0f0f10; display: none; }
+.fit { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.stage { position: relative; width: 1280px; height: 720px; }
+.stage iframe { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; border: 0; background: #fff; display: block; }
+
+/* Highlight: a transparent box on the target whose shadow dims the rest (--rx-hl-*). */
+.hl { position: absolute; pointer-events: none; outline-style: solid; outline-color: #1b1c1a; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.18); z-index: 5; }
+
+.caret { position: absolute; width: 2px; pointer-events: none; z-index: 6; }
+
+.cursor { position: absolute; pointer-events: none; z-index: 8; }
+.cursor .ripple { position: absolute; width: 80px; height: 80px; left: -40px; top: -40px; border-radius: 999px; border: 4px solid #1b1c1a; }
+.cursor .ring { position: absolute; width: 44px; height: 44px; left: -22px; top: -22px; border-radius: 999px; box-shadow: 0 0 0 4px #1b1c1a; }
+.cursor svg { position: relative; display: block; overflow: visible; transform: translate(-2px, -2px); filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.12)); }
+
+/* Callout "auto": inside the stage, above the target (light product theme: dark pill). */
+.callout-auto {
+  position: absolute; z-index: 9; white-space: nowrap; border-radius: 999px; background: #1b1c1a; color: #fff;
+  padding: 8px 16px; font-size: 22px; font-weight: 600; line-height: 1.5;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4), 0 32px 70px -20px rgb(0 0 0 / 0.8);
+}
+/* Callout "top"/"bottom": over the frame (app theme: light pill). */
+.callout-fixed {
+  position: absolute; left: 50%; z-index: 10; white-space: nowrap; border-radius: 999px; background: #f2f2f2; color: #171718;
+  padding: calc(6px * var(--k)) calc(16px * var(--k)); font-size: calc(13px * var(--k)); line-height: calc(18px * var(--k)); font-weight: 600;
+  box-shadow: 0 calc(2px * var(--k)) calc(8px * var(--k)) rgb(0 0 0 / 0.4), 0 calc(32px * var(--k)) calc(70px * var(--k)) calc(-20px * var(--k)) rgb(0 0 0 / 0.8);
+}
+.callout-fixed.top { top: 8%; }
+.callout-fixed.bottom { bottom: 16%; }
+
+.brand { position: absolute; right: calc(12px * var(--k)); top: calc(12px * var(--k)); z-index: 20; pointer-events: none; }
+.pill {
+  display: flex; align-items: center; gap: calc(6px * var(--k)); border-radius: 999px; background: #171718; color: #f2f2f2;
+  padding: calc(4px * var(--k)) calc(8px * var(--k)); font-size: calc(12px * var(--k)); line-height: calc(16px * var(--k)); font-weight: 600;
+  box-shadow: 0 calc(1px * var(--k)) calc(2px * var(--k)) rgb(0 0 0 / 0.35); white-space: nowrap;
+}
+.pill .mk { display: grid; place-items: center; width: calc(16px * var(--k)); height: calc(16px * var(--k)); border-radius: calc(6px * var(--k)); background: #f2f2f2; color: #171718; }
+.brand img { display: block; height: calc(28px * var(--k)); width: auto; max-width: calc(96px * var(--k)); border-radius: calc(6px * var(--k)); object-fit: contain; }
+
+.endcard { position: absolute; inset: 0; z-index: 20; display: none; place-items: center; background: rgb(0 0 0 / 0.5); pointer-events: none; }
+.endcard .pill {
+  gap: calc(8px * var(--k)); padding: calc(12px * var(--k)) calc(20px * var(--k)); font-size: calc(22px * var(--k)); line-height: calc(28px * var(--k));
+  box-shadow: 0 calc(2px * var(--k)) calc(8px * var(--k)) rgb(0 0 0 / 0.4), 0 calc(32px * var(--k)) calc(70px * var(--k)) calc(-20px * var(--k)) rgb(0 0 0 / 0.8);
+}
+.endcard .pill .mk { width: calc(32px * var(--k)); height: calc(32px * var(--k)); border-radius: calc(10px * var(--k)); }
+.endcard img {
+  display: block; max-height: 30%; max-width: 40%; border-radius: calc(14px * var(--k)); background: #171718; object-fit: contain;
+  padding: calc(12px * var(--k)); box-shadow: 0 calc(2px * var(--k)) calc(8px * var(--k)) rgb(0 0 0 / 0.4), 0 calc(32px * var(--k)) calc(70px * var(--k)) calc(-20px * var(--k)) rgb(0 0 0 / 0.8);
+}
+
+/* Captions (caption-overlay.tsx): the full-frame layer carries the X/Y nudge. */
+.cap-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
+.cap-row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: 0 8%; }
+.cap-row.top { top: 5%; }
+.cap-row.middle { top: 50%; transform: translateY(-50%); }
+.cap-row.bottom { bottom: 5%; }
+.cap-row p { margin: 0; max-width: 100%; text-align: center; line-height: 1.25; text-wrap: pretty; }
+
+#hud { position: fixed; left: 12px; bottom: 12px; z-index: 100; font: 500 12px/1.4 "Inter", sans-serif; color: #f2f2f2; background: rgb(0 0 0 / 0.6); padding: 6px 10px; border-radius: 8px; }
