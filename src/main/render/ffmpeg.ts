@@ -1,4 +1,4 @@
-// OWNER: render engine agent. Finds ffmpeg/ffprobe and runs them.
+// Finds ffmpeg/ffprobe and runs them.
 // Order: REPLIX_FFMPEG / REPLIX_FFPROBE, the PATH (plus the login shell's PATH, which GUI apps on
 // macOS don't inherit), then the ffmpeg-static / ffprobe-static npm packages.
 import { execFileSync, spawn } from "node:child_process";
@@ -48,7 +48,7 @@ function find(name: "ffmpeg" | "ffprobe"): string {
 let ffmpeg: string | undefined;
 let ffprobe: string | undefined;
 export const ffmpegPath = () => (ffmpeg ??= find("ffmpeg"));
-export const ffprobePath = () => (ffprobe ??= find("ffprobe"));
+const ffprobePath = () => (ffprobe ??= find("ffprobe"));
 
 const abortError = () => Object.assign(new Error("Render cancelled"), { name: "AbortError" });
 

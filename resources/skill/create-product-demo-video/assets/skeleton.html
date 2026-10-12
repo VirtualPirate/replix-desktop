@@ -390,7 +390,7 @@ svg { display: block; }
 .slackmsg .txt { font-size: 12.5px; line-height: 1.55; margin-top: 4px; color: oklch(32% 0.02 255); }
 .mail { padding: 14px; }
 
-/* ---------------- cursor / captions ---------------- */
+/* ---------------- cursor ---------------- */
 #cursor {
   position: absolute; left: 0; top: 0; width: 22px; height: 22px; z-index: 60;
   pointer-events: none; opacity: 0;
@@ -403,85 +403,6 @@ svg { display: block; }
 }
 #ripple.go { animation: rip .5s ease-out; }
 @keyframes rip { from { opacity: .9; transform: scale(.25); } to { opacity: 0; transform: scale(1.15); } }
-
-/* Four caption designs ship; CAPTIONS.style near play() picks one.
-   See SKILL.md "Caption design" for which to pick. Default is 'pill'. */
-.cap { position: absolute; z-index: 55; opacity: 0;
-       transition: opacity .3s ease, transform .34s cubic-bezier(.22,.61,.36,1); }
-.cap.on { opacity: 1; }
-
-/* 'pill' — floating capsule, bottom centre. Also the fallback for 'coach'. */
-.cap-pill {
-  left: 50%; bottom: 28px; transform: translate(-50%, 12px);
-  display: inline-flex; align-items: center; gap: 11px;
-  max-width: 760px; padding: 11px 24px 11px 18px; border-radius: 999px;
-  background: oklch(22% 0.02 255 / 0.92);
-  box-shadow: 0 12px 32px -12px oklch(22% 0.02 255 / .55), inset 0 1px 0 oklch(100% 0 0 / .12);
-  backdrop-filter: blur(8px) saturate(1.3);
-  color: #fff; font-size: 15px; font-weight: 600; letter-spacing: -.006em; line-height: 1.35;
-  text-align: center; text-wrap: balance;
-}
-.cap-pill.on { transform: translate(-50%, 0); }
-.cap-pill .dot { width: 7px; height: 7px; border-radius: 50%; flex: none;
-                 background: var(--brand); box-shadow: 0 0 0 3px oklch(56% 0.17 255 / .28); }
-
-/* 'lower-third' — anchored block with step index + run progress. */
-.cap-lt {
-  left: 32px; bottom: 38px; transform: translateY(14px);
-  max-width: 660px; padding: 13px 26px 15px 21px;
-  border-left: 3px solid var(--brand); border-radius: 3px 16px 16px 3px;
-  background: oklch(22% 0.02 255 / 0.94);
-  box-shadow: 0 20px 44px -20px oklch(22% 0.02 255 / .65);
-  backdrop-filter: blur(8px) saturate(1.3); color: #fff;
-}
-.cap-lt.on { transform: none; }
-.lt-idx { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: .18em;
-          text-transform: uppercase; color: oklch(76% 0.12 255); margin-bottom: 7px; }
-.lt-txt { font-size: 20px; font-weight: 600; letter-spacing: -.02em; line-height: 1.28; }
-.cap-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
-            background: oklch(22% 0.02 255 / .12); z-index: 56; }
-.cap-prog i { display: block; height: 100%; width: 0; background: var(--brand);
-              transition: width .6s cubic-bezier(.22,.61,.36,1); }
-
-/* 'rail' — band below the window; the app area drops 756px → 688px. */
-#stage[data-captions="rail"] #viewport { height: calc(100% - 112px); }
-.railband { height: 68px; display: flex; align-items: center; gap: 18px; padding: 0 26px;
-            background: oklch(19% 0.02 255); color: #fff; }
-.rail-dots { display: flex; align-items: center; gap: 6px; flex: none; }
-.rail-dots i { width: 6px; height: 6px; border-radius: 999px; background: oklch(100% 0 0 / .2);
-               transition: width .3s ease, background .3s ease; }
-.rail-dots i.done { background: oklch(100% 0 0 / .45); }
-.rail-dots i.now { width: 20px; background: var(--brand); }
-.rail-body { flex: 1; min-width: 0; }
-.rail-txt { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.012em;
-            opacity: 0; transform: translateY(8px);
-            transition: opacity .3s ease, transform .34s cubic-bezier(.22,.61,.36,1); }
-.rail-txt.on { opacity: 1; transform: none; }
-.rail-idx { flex: none; font-family: var(--font-mono); font-size: 12px; letter-spacing: .14em;
-            color: oklch(100% 0 0 / .42); }
-
-/* 'coach' — callout anchored to the element in play, rest of the frame dimmed. */
-.coach-ring {
-  position: absolute; z-index: 51; border-radius: 12px; opacity: 0; transition: opacity .3s ease;
-  box-shadow: 0 0 0 3px oklch(56% 0.17 255 / .5), 0 0 0 9999px oklch(22% 0.02 255 / .16);
-}
-.coach-ring.on { opacity: 1; }
-.cap-coach {
-  max-width: 330px; padding: 12px 15px 13px; border-radius: 14px;
-  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-e2);
-  color: var(--foreground); font-size: 13.5px; font-weight: 600; letter-spacing: -.008em;
-  line-height: 1.4; transform: translateY(8px);
-}
-.cap-coach.on { transform: none; }
-.cap-coach .step { display: block; font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
-                   letter-spacing: .16em; text-transform: uppercase; color: var(--brand); margin-bottom: 5px; }
-.cap-coach .arrow { position: absolute; width: 12px; height: 12px; background: var(--card);
-                    transform: rotate(45deg); }
-.cap-coach.below .arrow { top: -7px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
-.cap-coach.above .arrow { bottom: -7px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-
-#replay { position: absolute; inset: 0; z-index: 70; display: none; place-content: center; justify-items: center; gap: 14px; background: oklch(98.5% 0.004 250 / 0.86); backdrop-filter: blur(3px); }
-#replay.on { display: grid; }
 </style>
 </head>
 <body>
@@ -546,14 +467,8 @@ svg { display: block; }
       <div class="eyebrow" data-host></div>
     </section>
 
-    <!-- caption nodes are injected by initCaptions(), per CAPTIONS.style -->
     <div id="ripple"></div>
     <svg id="cursor" viewBox="0 0 24 24"><path d="M5 2l7.5 18.5 2.6-7.4 7.4-2.6z" fill="#fff" stroke="oklch(22% 0.02 255)" stroke-width="1.4" stroke-linejoin="round"/></svg>
-
-    <div id="replay">
-      <button class="btn" onclick="location.reload()">Replay demo</button>
-      <div class="hint">Or press R</div>
-    </div>
   </div>
 </div>
 
@@ -680,14 +595,9 @@ $$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
 $$('[data-host]').forEach((el) => { el.textContent = PRODUCT.host; });
 
 /* ---------------------------------------------------------------------------
-   Playback engine — do not edit below except CAPTIONS, URLS and play().
+   Playback engine — do not edit below except URLS and play().
    ------------------------------------------------------------------------- */
 const scenes = $$('.scene');
-
-// Caption design. 'pill' | 'lower-third' | 'rail' | 'coach' — see SKILL.md.
-// steps is the number of say() calls the run makes; it drives the step index,
-// the progress track and the rail's chapter dots.
-const CAPTIONS = { style: 'pill', steps: 6 };
 
 // The address bar per scene. Real routes only — paths the router actually has.
 const URLS = {
@@ -699,6 +609,19 @@ $('#url').textContent = PRODUCT.host;
 function scene(n) {
   scenes.forEach((s) => s.classList.toggle('on', +s.dataset.scene === n));
   if (URLS[n]) $('#url').textContent = URLS[n];
+}
+
+/* The timeline the app reads: captions and pointer events in seconds from the
+   start of play(), boxes in stage px (1280×800, browser bar included). The app
+   draws the captions, speaks them and zooms on the clicks; say() draws nothing. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+function boxOf(el) {
+  const s = $('#stage').getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
 }
 
 const cursor = $('#cursor');
@@ -732,11 +655,16 @@ async function moveTo(sel, ms = 900) {
   const r = el.getBoundingClientRect();
   const scale = vp.width / 1280;
   cursor.style.opacity = 1;
+  const time = sinceStart(), end = sinceStart(ms);
   place((r.left + r.width / 2 - vp.left) / scale - 2, (r.top + r.height / 2 - vp.top) / scale - 2, ms);
   await wait(ms + 80);
+  // Measured on arrival: a scene that just came on may still be sliding in.
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(el) });
 }
 async function click(sel) {
   const el = typeof sel === 'string' ? $(sel) : sel;
+  const vp = boxOf($('#viewport'));
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: el ? boxOf(el) : { x: vp.x + cx - 6, y: vp.y + cy - 6, w: 16, h: 16 } });
   ripple.style.left = cx + 2 + 'px';
   ripple.style.top = cy + 2 + 'px';
   ripple.classList.remove('go');
@@ -748,100 +676,14 @@ async function click(sel) {
 async function tap(sel, ms = 900) { await moveTo(sel, ms); await click(sel); }
 function hideCursor() { cursor.style.opacity = 0; }
 
-/* Captions. CAPTIONS.style is set with URLS above; every style shares the
-   same say()/hush() so play() never has to know which one is on. */
-const CAP = {};
-const capPad = (n) => (n < 10 ? '0' : '') + n;
-let capStep = 0;
-
-(function initCaptions() {
-  const vp = $('#viewport');
-  const mk = (cls, html, parent = vp) => {
-    const d = document.createElement('div');
-    d.className = cls; d.innerHTML = html; parent.appendChild(d); return d;
-  };
-  $('#stage').dataset.captions = CAPTIONS.style;
-
-  if (CAPTIONS.style === 'pill' || CAPTIONS.style === 'coach')
-    CAP.pill = mk('cap cap-pill', '<span class="dot"></span><span class="t"></span>');
-
-  if (CAPTIONS.style === 'lower-third') {
-    CAP.lt = mk('cap cap-lt', '<div class="lt-idx"></div><div class="lt-txt"></div>');
-    CAP.prog = mk('cap-prog', '<i></i>');
-  }
-  if (CAPTIONS.style === 'rail') {
-    CAP.rail = mk('railband',
-      `<span class="rail-dots">${'<i></i>'.repeat(CAPTIONS.steps)}</span>`
-      + '<span class="rail-body"><span class="rail-txt"></span></span>'
-      + '<span class="rail-idx"></span>', $('#stage'));
-  }
-  if (CAPTIONS.style === 'coach') {
-    CAP.ring = mk('coach-ring', '');
-    CAP.coach = mk('cap cap-coach', '<span class="step"></span><span class="t"></span><span class="arrow"></span>');
-  }
-})();
-
-/* say('…')                → advances one step, default placement
-   say('…', { at: sel })   → 'coach' anchors to that element; other styles ignore it
-   say('…', { step: n })   → force the step index (title cards, repeats)          */
-function say(text, opts = {}) {
-  capStep = opts.step ?? capStep + 1;
-  const idx = `${capPad(capStep)} / ${capPad(CAPTIONS.steps)}`;
-
-  if (CAPTIONS.style === 'lower-third') {
-    $('.lt-idx', CAP.lt).textContent = `Step ${idx}`;
-    $('.lt-txt', CAP.lt).textContent = text;
-    CAP.lt.classList.add('on');
-    $('i', CAP.prog).style.width = Math.min(100, (capStep / CAPTIONS.steps) * 100) + '%';
-    return;
-  }
-  if (CAPTIONS.style === 'rail') {
-    const t = $('.rail-txt', CAP.rail);
-    t.classList.remove('on');
-    t.textContent = text;
-    $('.rail-idx', CAP.rail).textContent = idx;
-    $$('.rail-dots i', CAP.rail).forEach((d, i) => {
-      d.classList.toggle('done', i < capStep - 1);
-      d.classList.toggle('now', i === capStep - 1);
-    });
-    requestAnimationFrame(() => t.classList.add('on'));
-    return;
-  }
-  if (CAPTIONS.style === 'coach' && opts.at && $(opts.at)) {
-    coachAt($(opts.at), text, idx);
-    return;
-  }
-  $('.t', CAP.pill).textContent = text;
-  CAP.pill.classList.add('on');
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) {
+  hush();
+  __timeline.captions.push({ text: String(text), start: sinceStart(), end: null });
 }
-
 function hush() {
-  if (CAPTIONS.style === 'rail') { $('.rail-txt', CAP.rail).classList.remove('on'); return; }
-  ['pill', 'lt', 'coach', 'ring'].forEach((k) => CAP[k] && CAP[k].classList.remove('on'));
-}
-
-// Measures the live element, so call it AFTER moveTo() has scrolled the target in.
-function coachAt(el, text, idx) {
-  const v = $('#viewport').getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  const x = r.left - v.left, y = r.top - v.top, pad = 6;
-  CAP.ring.style.cssText =
-    `left:${x - pad}px;top:${y - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px`;
-
-  $('.step', CAP.coach).textContent = `Step ${idx}`;
-  $('.t', CAP.coach).textContent = text;
-  const cw = CAP.coach.offsetWidth, ch = CAP.coach.offsetHeight;
-  const below = y + r.height + 16 + ch < v.height - 16;
-  const left = Math.max(24, Math.min(x + r.width > 640 ? x + r.width - cw : x, 1280 - cw - 24));
-  CAP.coach.classList.toggle('below', below);
-  CAP.coach.classList.toggle('above', !below);
-  CAP.coach.style.left = left + 'px';
-  CAP.coach.style.top = (below ? y + r.height + 16 : y - ch - 16) + 'px';
-  $('.arrow', CAP.coach).style.left =
-    Math.min(Math.max(x + r.width / 2 - left - 6, 16), cw - 28) + 'px';
-
-  CAP.ring.classList.add('on');
-  CAP.coach.classList.add('on');
+  const c = __timeline.captions[__timeline.captions.length - 1];
+  if (c && c.end === null) c.end = sinceStart();
 }
 
 async function type(el, text, ms = 45) {
@@ -868,14 +710,18 @@ async function play() {
 
   scene(9);
   await wait(2800);
-
-  window.__demoDone = true;
-  if (!new URLSearchParams(location.search).has('record')) $('#replay').classList.add('on');
 }
 
-addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'r') location.reload(); });
+async function run() {
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
 // Wait for fonts so the recording never captures a fallback-font frame.
-(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => play());
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
 </script>
 </body>
 </html>

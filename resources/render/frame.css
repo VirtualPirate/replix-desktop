@@ -1,0 +1,18 @@
+html, body { margin: 0; background: #000; overflow: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+
+#frame { position: absolute; left: 0; top: 0; overflow: hidden; background: #000; }
+/* The letterbox rect (frame.js sizes it); zoom moves the stage inside it. */
+#clip { position: absolute; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; border: 0; display: block; transform-origin: 0 0; background: #fff; }
+/* A 1px row under the frame that carries the frame number, so the engine knows a painted bitmap is
+   the frame it asked for. The engine crops it off. */
+#mark { position: absolute; left: 0; width: 8px; height: 1px; }
+
+/* Captions (caption-overlay.tsx): the full-frame layer carries the X/Y nudge. */
+#caps { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.cap-row { position: absolute; left: 0; right: 0; display: flex; justify-content: center; padding: 0 8%; }
+.cap-row.top { top: 5%; }
+.cap-row.middle { top: 50%; transform: translateY(-50%); }
+.cap-row.bottom { bottom: 5%; }
+.cap-row p { margin: 0; max-width: 100%; text-align: center; line-height: 1.25; text-wrap: pretty; }

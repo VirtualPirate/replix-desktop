@@ -1,53 +1,41 @@
-// OWNER: render engine agent. The film's audio track: narration (Kokoro TTS per scene, or the
-// uploaded voiceover), a music bed (bundled or uploaded), click sounds. Mixed with ffmpeg.
+// The video's audio track: the voice (Kokoro TTS, one clip per caption), a bundled music bed, click
+// sounds. Mixed with ffmpeg.
 //
 // TTS: kokoro-js (Kokoro-82M, ONNX q8) runs in this process (render mode). The model (~90 MB) is
 // downloaded from Hugging Face on first use into a cache shared by every Replix process
-// (cacheDir()/models); synthesized clips are cached by text+voice+speed (cacheDir()/tts).
+// (cacheDir()/models); synthesized clips are cached by text+voice (cacheDir()/tts).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import type { Music, Timeline, Voice } from "@shared/types";
 import { musicDir } from "../paths";
 import { ffmpegPath, probeDuration, runFfmpeg } from "./ffmpeg";
 
-export type FilmAudio = {
-  voice?: string | null;
-  speed?: number;
-  voiceover?: string | null;
-  music?: string | null;
-  musicVolume?: number;
-  narrationVolume?: number;
-  duck?: boolean;
-  sfx?: "auto" | "manual" | "off";
-};
-export type AudioScene = { start: number; duration: number; narration: string };
-/** A narration clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
-export type Clip = { file: string; start: number; avail: number; whole?: boolean };
+/** A voice clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
+export type Clip = { file: string; start: number; avail: number };
 
 /** Replix voice → Kokoro voice. Two female (US, UK), two male. The package keeps only these voice files
  *  (package.json build.files, kokoro-js/voices): add a voice there too. */
-export const VOICES: Record<string, string> = { ava: "af_heart", maya: "bf_emma", leo: "am_michael", sam: "am_fenrir" };
+const VOICES: Record<Exclude<Voice, "off">, string> = { ava: "af_heart", maya: "bf_emma", leo: "am_michael", sam: "am_fenrir" };
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
-const LEAD_S = 0.3; // narration starts this long into its scene
-const TAIL_S = 0.2;
 const MAX_TEMPO = 1.35;
 
 /**
  * Bundled beds (resources/music, see its LICENSES.md). Two licensed tracks; `calm-drive` and `pulse`
  * are pre-rendered variants of those files (seek + tempo/EQ already baked into the mp3).
  */
-const TRACKS: Record<string, { file: string; ss: number; af: string }> = {
-  "soft-focus": { file: "paulyudin-background-background-music-574010.mp3", ss: 0, af: "" },
-  "calm-drive": { file: "calm-drive.mp3", ss: 0, af: "" },
-  "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", ss: 0, af: "" },
-  pulse: { file: "pulse.mp3", ss: 0, af: "" },
+const TRACKS: Record<Exclude<Music, "off">, string> = {
+  "soft-focus": "paulyudin-background-background-music-574010.mp3",
+  "calm-drive": "calm-drive.mp3",
+  "bright-start": "kornevmusic-upbeat-happy-corporate-487426.mp3",
+  pulse: "pulse.mp3",
 };
 
 /** Cache shared by the app and render-mode processes (their userData differ). */
-export function cacheDir(): string {
+function cacheDir(): string {
   if (process.env.REPLIX_CACHE_DIR) return process.env.REPLIX_CACHE_DIR;
   if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "replix");
   if (process.platform === "win32") return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "replix", "cache");
@@ -96,11 +84,11 @@ function writeWav(file: string, samples: Float32Array, rate: number) {
 /** True once the voice model is in the cache (first use downloads ~90 MB). */
 export const ttsCached = () => existsSync(join(cacheDir(), "models", MODEL, "onnx", "model_quantized.onnx"));
 
-/** Speaks `text` with a Replix voice; returns a cached wav. */
-export async function speak(text: string, voice: string, speed = 1): Promise<string> {
-  const id = VOICES[voice] ?? VOICES.ava;
+/** Speaks `text` with a Replix voice at 1×; returns a cached wav. */
+async function speak(text: string, voice: Exclude<Voice, "off">): Promise<string> {
+  const id = VOICES[voice];
   const dir = join(cacheDir(), "tts");
-  const file = join(dir, `${sha1(`${MODEL}|q8|${id}|${speed}|${text}`)}.wav`);
+  const file = join(dir, `${sha1(`${MODEL}|q8|${id}|1|${text}`)}.wav`);
   if (existsSync(file)) return file;
   const { tts, Splitter } = await kokoro();
   // Sentence by sentence (Kokoro truncates long inputs). The splitter must be closed, or the
@@ -110,7 +98,7 @@ export async function speak(text: string, voice: string, speed = 1): Promise<str
   sentences.close();
   const parts: Float32Array[] = [];
   let rate = 24000;
-  for await (const { audio } of tts.stream(sentences, { voice: id, speed })) {
+  for await (const { audio } of tts.stream(sentences, { voice: id, speed: 1 })) {
     parts.push(audio.audio);
     rate = audio.sampling_rate;
   }
@@ -123,23 +111,16 @@ export async function speak(text: string, voice: string, speed = 1): Promise<str
   return file;
 }
 
-/** TTS for every scene (or the uploaded voiceover). Start it early: it runs while frames render. */
-export async function prepareNarration(audio: FilmAudio | undefined, scenes: AudioScene[], duration: number): Promise<Clip[]> {
-  if (!audio) return [];
-  const voice = audio.voice && VOICES[audio.voice] ? audio.voice : null;
-  if (!voice) {
-    if (audio.voiceover && audio.voice !== "none") {
-      if (!existsSync(audio.voiceover)) throw new Error(`voiceover file not found: ${audio.voiceover}`);
-      return [{ file: audio.voiceover, start: 0, avail: duration, whole: true }];
-    }
-    return [];
-  }
-  const speed = [0.8, 1, 1.2].includes(Number(audio.speed)) ? Number(audio.speed) : Math.min(1.5, Math.max(0.6, Number(audio.speed) || 1));
+/** One clip per caption, at its start; it may run until the next caption starts. Start it early:
+ *  it runs while frames render. */
+export async function prepareVoice(captions: Timeline["captions"], voice: Voice, duration: number): Promise<Clip[]> {
+  if (voice === "off") return [];
   const clips: Clip[] = [];
-  for (const s of scenes) {
-    const text = s.narration.trim();
-    if (!text) continue;
-    clips.push({ file: await speak(text, voice, speed), start: s.start + LEAD_S, avail: Math.max(0.5, s.duration - LEAD_S - TAIL_S) });
+  for (const [i, c] of captions.entries()) {
+    const text = c.text.trim();
+    if (!text || c.start >= duration) continue;
+    const next = Math.min(captions[i + 1]?.start ?? duration, duration);
+    clips.push({ file: await speak(text, voice), start: c.start, avail: Math.max(0.5, next - c.start) });
   }
   return clips;
 }
@@ -147,8 +128,8 @@ export async function prepareNarration(audio: FilmAudio | undefined, scenes: Aud
 /* ---------------- mix ---------------- */
 
 /** Integrated loudness via ffmpeg's ebur128 summary (stderr). */
-function lufs(file: string, inputArgs: string[] = [], af = ""): number | null {
-  const r = spawnSync(ffmpegPath(), ["-hide_banner", "-nostats", ...inputArgs, "-i", file, "-af", `${af ? `${af},` : ""}ebur128=framelog=quiet`, "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 24 });
+function lufs(file: string, inputArgs: string[] = []): number | null {
+  const r = spawnSync(ffmpegPath(), ["-hide_banner", "-nostats", ...inputArgs, "-i", file, "-af", "ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 24 });
   const m = /Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? "");
   const v = m ? parseFloat(m[1]) : NaN;
   return Number.isFinite(v) && v > -70 ? v : null;
@@ -165,48 +146,37 @@ async function clickWav(): Promise<string> {
   return file;
 }
 
-function musicSource(music: string): { file: string; ss: number; af: string } {
-  if (TRACKS[music]) return { ...TRACKS[music], file: join(musicDir(), TRACKS[music].file) };
-  if (isAbsolute(music)) return { file: music, ss: 0, af: "" };
-  throw new Error(`unknown music "${music}" (use soft-focus, calm-drive, bright-start, pulse or an absolute file path)`);
-}
-
 /** Exactly `d` seconds of silence (the length every mix is cut to). */
 const silence = (d: number, layout: "mono" | "stereo") => `anullsrc=r=48000:cl=${layout}:d=${d.toFixed(3)},aformat=sample_fmts=fltp`;
-const db = (lin: number) => 20 * Math.log10(Math.max(lin, 1e-6));
 const n3 = (v: number) => v.toFixed(3);
 
 /**
- * Mixes narration clips, music and clicks into one track for a `duration`-second video.
- * Returns an .m4a in `dir`, or null when the film is silent.
+ * Mixes voice clips, music and clicks into one track for a `duration`-second video.
+ * Returns an .m4a in `dir`, or null when the video is silent.
  */
 export async function mixAudio(o: {
   dir: string;
   duration: number;
   clips: Clip[];
   clicks: number[];
-  audio: FilmAudio | undefined;
+  music: Music;
   signal?: AbortSignal;
-  onStep?: (step: "music") => void;
+  /** Called when the music goes in. */
+  onMusic?: () => void;
 }): Promise<string | null> {
-  const a = o.audio ?? {};
   const D = o.duration;
-  const vol = (v: unknown, d: number) => Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : d));
-  const narrGain = vol(a.narrationVolume, 80) / 80;
-  const musicGain = vol(a.musicVolume, 30) / 30;
-  const clicks = a.sfx === "off" ? [] : o.clicks.filter((t) => t >= 0 && t < D - 0.05);
+  const clicks = o.clicks.filter((t) => t >= 0 && t < D - 0.05);
 
-  // 1. Narration bus: clips placed on the timeline (sped up ≤1.35× or trimmed to fit their scene).
+  // 1. Voice bus: clips placed on the timeline (sped up ≤1.35× or trimmed to fit before the next caption).
   let narr: string | null = null;
-  if (o.clips.length && narrGain > 0) {
+  if (o.clips.length) {
     const args: string[] = [];
     const chains: string[] = [];
     o.clips.forEach((c, i) => {
       args.push("-i", c.file);
       const len = probeDuration(c.file);
       let f = `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono`;
-      if (c.whole) f += `,atrim=0:${n3(D)}`;
-      else if (len > c.avail) {
+      if (len > c.avail) {
         const tempo = len / c.avail;
         f += tempo <= MAX_TEMPO ? `,atempo=${tempo.toFixed(4)}` : `,atempo=${MAX_TEMPO},atrim=0:${n3(c.avail)},afade=t=out:st=${n3(Math.max(0, c.avail - 0.3))}:d=0.3`;
       }
@@ -219,31 +189,30 @@ export async function mixAudio(o: {
     await runFfmpeg([...args, "-filter_complex", `${chains.join(";")};${silence(D, "mono")}[sil];[sil]${ins}amix=inputs=${o.clips.length + 1}:duration=first:normalize=0:dropout_transition=0,atrim=0:${n3(D)}[out]`, "-map", "[out]", "-ar", "48000", narr], o.signal);
   }
 
-  o.onStep?.("music");
-  const src = a.music ? musicSource(a.music) : null;
-  if (src && !existsSync(src.file)) throw new Error(`music file not found: ${src.file}`);
-  if (!narr && !(src && musicGain > 0) && !clicks.length) return null;
+  const music = o.music === "off" ? null : join(musicDir(), TRACKS[o.music]);
+  if (music) {
+    o.onMusic?.();
+    if (!existsSync(music)) throw new Error(`music file not found: ${music}`);
+  }
+  if (!narr && !music && !clicks.length) return null;
 
-  // 2. Final mix. Levels: narration -16 LUFS, music bed -18 LUFS alone / -22 under narration, both
-  //    scaled by their volume (default = 0 dB); music ducks under speech; a limiter guards peaks.
+  // 2. Final mix. Levels: voice -16 LUFS, music bed -18 LUFS alone / -22 under the voice; music ducks
+  //    under speech; a limiter guards peaks.
   const args: string[] = [];
   const graph: string[] = [];
   const buses: string[] = [];
   let idx = 0;
   if (narr) {
-    const gain = -16 - (lufs(narr) ?? -16) + db(narrGain);
+    const gain = -16 - (lufs(narr) ?? -16);
     args.push("-i", narr);
-    graph.push(`[${idx++}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB${a.duck !== false && src && musicGain > 0 ? ",asplit=2[narr][sc]" : "[narr]"}`);
+    graph.push(`[${idx++}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB${music ? ",asplit=2[narr][sc]" : "[narr]"}`);
     buses.push("[narr]");
   }
-  if (src && musicGain > 0) {
-    const input = ["-stream_loop", "-1", ...(src.ss ? ["-ss", String(src.ss)] : [])];
-    const measured = lufs(src.file, [...(src.ss ? ["-ss", String(src.ss)] : []), "-t", n3(Math.min(D, 120))], src.af);
-    const target = narr ? -22 : -18;
-    const gain = target - (measured ?? -14) + db(musicGain);
-    args.push(...input, "-i", src.file);
-    let f = `[${idx++}:a]${src.af ? `${src.af},` : ""}atrim=0:${n3(D)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB`;
-    if (narr && a.duck !== false) {
+  if (music) {
+    const gain = (narr ? -22 : -18) - (lufs(music, ["-t", n3(Math.min(D, 120))]) ?? -14);
+    args.push("-stream_loop", "-1", "-i", music);
+    let f = `[${idx++}:a]atrim=0:${n3(D)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB`;
+    if (narr) {
       graph.push(`${f}[mraw]`);
       f = "[mraw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=350:makeup=1";
     }

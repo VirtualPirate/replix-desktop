@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Replix frame</title>
+<link rel="stylesheet" href="frame.css">
+</head>
+<body>
+<!-- The render engine's compositor (frame.js): the demo letterboxed in the video frame, captions on top. -->
+<div id="frame">
+  <div id="clip"><iframe id="stage" sandbox="allow-scripts allow-same-origin" tabindex="-1"></iframe></div>
+  <div id="caps"><div class="cap-row bottom"><p><span></span></p></div></div>
+</div>
+<div id="mark"></div>
+<script src="frame.js"></script>
+</body>
+</html>

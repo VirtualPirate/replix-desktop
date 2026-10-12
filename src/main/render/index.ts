@@ -1,172 +1,107 @@
-// OWNER: render engine agent. In-process API used by main (jobs, analysis snapshots).
+// The render engine: a demo's index.html → mp4.
 //
-// The player (resources/skill/replix-demo-video/player) runs in an offscreen BrowserWindow. Film
-// frames: renderAt(t) + a frame number painted into a 1px row under the frame; the `paint` bitmap
-// whose row carries that number is the frame (raw BGRA, piped into ffmpeg). In the app process,
-// renderFilm runs the render CLI as a child process (keeps the UI responsive; TTS stays out of it).
+// The compositor page (resources/render/frame.html) shows the demo in a same-origin iframe whose time is
+// virtual (resources/render/clock.js, inserted as the demo's first script), letterboxed in the W×H
+// frame, with auto zoom and the caption layer on top. Two passes: the probe plays the demo to the end
+// without capturing (→ its timeline: captions and pointer events); the capture reloads it and, for
+// each frame, advances the clock by 1/30 s and paints the frame number into a 1px row under the frame;
+// the `paint` bitmap whose row carries that number is the frame (raw BGRA, piped into ffmpeg).
+// In the app process, renderVideo runs the render CLI as a child process (keeps the UI responsive;
+// TTS stays out of it).
 import { app, BrowserWindow, nativeImage, session } from "electron";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
-import type { TargetBox, VideoFormat } from "@shared/types";
-import type { RenderResult } from "@shared/ipc";
-import { playerHtml } from "../paths";
-import { abortError, ffmpegPath, probeDuration, runFfmpeg } from "./ffmpeg";
-import { mixAudio, prepareNarration, ttsCached, type AudioScene, type Clip, type FilmAudio } from "./audio";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { Options, Timeline } from "@shared/types";
+import { renderSteps, SIZES } from "@shared/options";
+import { resourcesDir } from "../paths";
+import { abortError, ffmpegPath, runFfmpeg } from "./ffmpeg";
+import { mixAudio, prepareVoice, ttsCached, type Clip } from "./audio";
+import { FULL, zoomRect, type Rect } from "./zoom";
 
-const SIZES: Record<VideoFormat, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
 const FPS = 30;
-const isRender = () => process.argv.includes("--replix-render");
+const LIMIT_S = 330; // a demo that plays longer than this never finished
+/** Seconds a caption needs on screen so the voice can say it at 1×: base + perWord × words. */
+export const CAPTION_HOLD = { base: 1.2, perWord: 0.45 };
+const FADE_S = 0.15; // caption fade in/out
 
-/* ---------------- player windows ---------------- */
+const isRender = () => process.argv.includes("--replix-render");
+const renderDir = () => join(resourcesDir(), "render");
+
+/* ---------------- the compositor window ---------------- */
 
 let partitionReady = false;
 function renderSession() {
   const ses = session.fromPartition("replix-render"); // in memory, separate from the app
   if (!partitionReady) {
     partitionReady = true;
-    // Views are offline by contract: only local files and data/blob URLs load.
-    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|blob|about|devtools|chrome):/i.test(d.url) }));
+    // Demos are offline by contract: local files, data/blob URLs and the skeleton's Google Fonts.
+    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(file|data|blob|about|devtools|chrome):|^https:\/\/fonts\.(googleapis|gstatic)\.com\//i.test(d.url) }));
   }
   return ses;
 }
 
-async function playerWindow(width: number, height: number, deviceScaleFactor: number): Promise<BrowserWindow> {
-  const win = new BrowserWindow({
-    show: false,
-    width,
-    height,
-    useContentSize: true,
-    frame: false,
-    enableLargerThanScreen: true,
-    webPreferences: { offscreen: { deviceScaleFactor }, session: renderSession(), backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
-  });
-  win.setContentSize(width, height); // the constructor clamps to the screen; offscreen windows can be larger
-  win.webContents.setAudioMuted(true);
-  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-  win.webContents.on("will-navigate", (e) => e.preventDefault());
-  await win.loadFile(playerHtml());
-  return win;
-}
-
-/** Runs a player call that returns a promise; page errors come back as Errors. */
+/** Runs a page call that returns a promise; page errors come back as Errors. */
 async function call<T>(win: BrowserWindow, expr: string): Promise<T> {
   const r = await win.webContents.executeJavaScript(`Promise.resolve().then(() => ${expr}).then((v) => ({ v }), (e) => ({ e: String((e && e.message) || e) }))`);
   if (r.e) throw new Error(r.e);
   return r.v as T;
 }
 
-/* ---------------- snapshots ---------------- */
-
-let snapWin: BrowserWindow | null = null;
-let snapQueue: Promise<unknown> = Promise.resolve();
-let snapIdle: NodeJS.Timeout | undefined;
-
-/** Snapshots a view to PNG (2560×1440, the 1280×720 view @2x) and measures its [data-target] elements.
- *  `html` is the view's HTML content (not a path). Writes `png` and `targetsJson`, returns the boxes. */
-export function snapshotView(html: string, png: string, targetsJson: string): Promise<TargetBox[]> {
-  const job = snapQueue.then(() => snap(html, png, targetsJson));
-  snapQueue = job.catch(() => undefined);
-  return job;
+/** The demo's HTML with the virtual clock as its first script; relative URLs resolve next to the file. */
+function demoHtml(file: string): string {
+  const html = readFileSync(file, "utf8");
+  const head = `<base href="${pathToFileURL(dirname(file)).href}/"><style>*{scroll-behavior:auto!important}</style><script>${readFileSync(join(renderDir(), "clock.js"), "utf8")}</script>`;
+  for (const re of [/<head\b[^>]*>/i, /<html\b[^>]*>/i, /<!doctype[^>]*>/i]) {
+    const m = re.exec(html);
+    if (m) return html.slice(0, m.index + m[0].length) + head + html.slice(m.index + m[0].length);
+  }
+  return head + html;
 }
 
-async function snap(html: string, png: string, targetsJson: string): Promise<TargetBox[]> {
-  clearTimeout(snapIdle);
-  if (!snapWin || snapWin.isDestroyed()) snapWin = await playerWindow(1280, 720, 2);
-  const boxes = await call<TargetBox[]>(snapWin, `window.__film.snapshot(${JSON.stringify(html)})`);
-  let img = await snapWin.webContents.capturePage();
-  const { width } = img.getSize();
-  if (width !== 2560) img = img.resize({ width: 2560, height: 1440, quality: "best" });
-  for (const f of [png, targetsJson]) mkdirSync(dirname(f), { recursive: true });
-  writeFileSync(png, img.toPNG());
-  writeFileSync(targetsJson, JSON.stringify(boxes, null, 2));
-  // ponytail: one shared window, closed after 30s idle; a pool if analysis ever snapshots in parallel.
-  snapIdle = setTimeout(() => {
-    snapWin?.destroy();
-    snapWin = null;
-  }, 30_000);
-  snapIdle.unref?.();
-  return boxes;
-}
+type View = { rect: Rect; cap: { text: string; alpha: number } | null };
+type Probe = { timeline: Timeline; done: boolean; errors: string[] };
 
-/* ---------------- film loading ---------------- */
-
-type Film = {
-  format?: string;
-  product?: { name?: string };
-  views?: Record<string, string>;
-  scenes: { duration: number; narration?: string }[];
-  captions?: Record<string, unknown> | null;
-  brand?: { mode?: string; name?: string; logo?: string | null };
-  audio?: FilmAudio;
-};
-
-type Opened = {
+type Demo = Probe & {
   win: BrowserWindow;
-  spec: Film;
   W: number;
   H: number;
-  duration: number;
-  clicks: number[];
-  warnings: string[];
-  capture: (n: number, t: number) => Promise<Buffer>;
+  /** The letterbox rect: where the stage sits in the frame. */
+  box: Rect;
+  /** Reloads the demo for capturing (the probe played it to the end). */
+  replay(): Promise<void>;
+  /** Frame i (at i/30 s) as raw BGRA, W×H. */
+  capture(i: number, view: View): Promise<Buffer>;
+  /** What frame i shows with these options: zoom and caption. */
+  view(i: number): View;
 };
 
-const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
-const dataUrl = (file: string) => `data:${MIME[extname(file).toLowerCase()] ?? "application/octet-stream"};base64,${readFileSync(file).toString("base64")}`;
-
-/** SRT/VTT cues → [{ start, end, text }] (seconds). */
-function parseSubtitles(text: string): { start: number; end: number; text: string }[] {
-  const sec = (s: string) => {
-    const m = /(?:(\d+):)?(\d+):(\d+)[.,](\d+)/.exec(s);
-    return m ? (+(m[1] ?? 0) * 3600 + +m[2] * 60 + +m[3] + +`0.${m[4]}`) : NaN;
-  };
-  const cues: { start: number; end: number; text: string }[] = [];
-  for (const block of text.replace(/\r/g, "").split(/\n{2,}/)) {
-    const lines = block.split("\n");
-    const i = lines.findIndex((l) => l.includes("-->"));
-    if (i < 0) continue;
-    const [a, b] = lines[i].split("-->");
-    const cue = { start: sec(a), end: sec(b), text: lines.slice(i + 1).join(" ").replace(/<[^>]+>/g, "").trim() };
-    if (Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.text) cues.push(cue);
-  }
-  return cues;
-}
-
-function readFilm(film: string, format?: VideoFormat): { spec: Film; views: Record<string, string> } {
-  const file = resolve(film);
-  let spec: Film;
+/** Opens the compositor on a demo and probes it (plays it to the end): its timeline. */
+async function openDemo(file: string, options: Options): Promise<Demo> {
+  const html = demoHtml(resolve(file));
+  const [W, H] = SIZES[options.format];
+  const win = new BrowserWindow({
+    show: false,
+    width: W,
+    height: H + 1,
+    useContentSize: true,
+    frame: false,
+    enableLargerThanScreen: true,
+    webPreferences: { offscreen: { deviceScaleFactor: 1 }, session: renderSession(), backgroundThrottling: false, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+  });
   try {
-    spec = JSON.parse(readFileSync(file, "utf8"));
-  } catch (e) {
-    throw new Error(`cannot read ${file}: ${(e as Error).message}`);
-  }
-  if (format) spec.format = format;
-  if (!spec.format || !(spec.format in SIZES)) spec.format = "16:9";
-  const dir = dirname(file);
-  const abs = (p: string) => (isAbsolute(p) ? p : join(dir, p));
-  const views: Record<string, string> = {};
-  for (const [id, p] of Object.entries(spec.views ?? {})) {
-    if (existsSync(abs(p))) views[id] = readFileSync(abs(p), "utf8");
-  }
-  const logo = spec.brand?.logo;
-  if (logo && !logo.startsWith("data:")) spec.brand!.logo = existsSync(abs(logo)) ? dataUrl(abs(logo)) : null;
-  const subs = spec.captions?.subtitles;
-  if (typeof subs === "string" && subs && existsSync(abs(subs))) spec.captions!.cues = parseSubtitles(readFileSync(abs(subs), "utf8"));
-  if (spec.audio) {
-    if (spec.audio.voiceover) spec.audio.voiceover = abs(spec.audio.voiceover);
-    if (spec.audio.music && /[\\/]/.test(spec.audio.music)) spec.audio.music = abs(spec.audio.music);
-  }
-  return { spec, views };
-}
+    win.setContentSize(W, H + 1); // the constructor clamps to the screen; offscreen windows can be larger
+    win.webContents.setAudioMuted(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    await win.loadFile(join(renderDir(), "frame.html"));
+    const box = await call<Rect>(win, `__frame.setup(${W}, ${H}, ${JSON.stringify(options)})`);
+    await call(win, `__frame.load(${JSON.stringify(html)})`);
+    const probe = await call<Probe>(win, `__frame.probe(${LIMIT_S * 1000})`);
+    const { captions, pointer } = probe.timeline;
 
-async function openFilm(film: string, format?: VideoFormat): Promise<Opened> {
-  const { spec, views } = readFilm(film, format);
-  const [W, H] = SIZES[spec.format as VideoFormat];
-  const win = await playerWindow(W, H + 1, 1);
-  try {
-    const info = await call<{ duration: number; clicks: number[]; warnings: string[] }>(win, `window.__film.load(${JSON.stringify(spec)}, ${JSON.stringify(views)}, { marker: true })`);
     const wc = win.webContents;
     wc.setFrameRate(240);
     let want = -1;
@@ -182,110 +117,133 @@ async function openFilm(film: string, format?: VideoFormat): Promise<Opened> {
       deliver = null;
       d(bmp.subarray(0, W * H * 4));
     });
-    const capture = async (n: number, t: number) => {
-      want = n;
+    let mark = 0;
+    const capture = async (i: number, view: View) => {
+      want = ++mark;
       const got = new Promise<Buffer>((r) => (deliver = r));
-      await wc.executeJavaScript(`window.__film.renderAt(${t}); window.__film.mark(${n & 0xffffff})`);
+      await call(win, `__frame.show(${i}, ${JSON.stringify(view)}, ${want & 0xffffff})`);
       for (let tries = 0; ; tries++) {
         let timer: NodeJS.Timeout | undefined;
         const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), 1500)));
         const buf = await Promise.race([got, late]);
         clearTimeout(timer);
         if (buf) return buf;
-        if (tries >= 4) throw new Error(`frame ${n} (t=${t.toFixed(2)}s) never painted`);
-        process.stderr.write(`warning: frame ${n} was slow to paint, repainting\n`);
+        if (tries >= 4) throw new Error(`frame ${i} (t=${(i / FPS).toFixed(2)}s) never painted`);
+        process.stderr.write(`warning: frame ${i} was slow to paint, repainting\n`);
         wc.invalidate();
       }
     };
-    return { win, spec, W, H, ...info, capture };
+    const view = (i: number): View => {
+      const t = i / FPS;
+      const c = options.captions ? captions.find((c) => t >= c.start && t < c.end) : undefined;
+      return {
+        rect: options.autoZoom ? zoomRect(pointer, t) : FULL,
+        cap: c ? { text: c.text, alpha: Math.min(1, (t - c.start) / FADE_S, (c.end - t) / FADE_S) } : null,
+      };
+    };
+    const captionText = captions.map((c) => c.text).join(" ");
+    return { ...probe, win, W, H, box, capture, view, replay: () => call(win, `__frame.load(${JSON.stringify(html)}, ${JSON.stringify(captionText)})`) };
   } catch (e) {
     win.destroy();
     throw e;
   }
 }
 
-const bitmapImage = (buf: Buffer, width: number, height: number) => nativeImage.createFromBitmap(buf, { width, height });
+/** What's wrong with a probed demo, for the agent (the `timeline` command) and the logs. */
+function warnings(d: Probe): string[] {
+  const w = d.errors.map((e) => `page error: ${e}`);
+  if (!d.done) w.push(`the demo never finished: play() did not return within ${LIMIT_S} s`);
+  d.timeline.captions.forEach((c, i) => {
+    const words = c.text.trim().split(/\s+/).filter(Boolean).length;
+    const need = CAPTION_HOLD.base + CAPTION_HOLD.perWord * words;
+    const held = c.end - c.start;
+    if (held < need - 1e-6) w.push(`caption ${i + 1} ("${c.text}") is on screen ${held.toFixed(2)} s; ${words} words need ${need.toFixed(1)} s`);
+  });
+  for (const p of d.timeline.pointer) {
+    const b = p.box;
+    if (!(b.w > 0 && b.h > 0) || b.x + b.w <= 0 || b.y + b.h <= 0 || b.x >= 1280 || b.y >= 800) w.push(`${p.type} at ${p.time} s: its target is not on the stage (${JSON.stringify(b)})`);
+  }
+  return w;
+}
 
-/* ---------------- frames (cheap verification) ---------------- */
+const unfinished = (d: Probe) => new Error(`the demo never finished: play() did not return within ${LIMIT_S} s${d.errors.length ? ` (page error: ${d.errors[0]})` : ""}`);
+const frameCount = (tl: Timeline) => Math.max(1, Math.round(tl.duration * FPS));
+const image = (buf: Buffer, width: number, height: number) => nativeImage.createFromBitmap(buf, { width, height });
 
-/** Writes PNG frames of the film at the given times. Returns the files and player warnings. */
-export async function renderFrames(film: string, outDir: string, times: number[], format?: VideoFormat): Promise<{ files: string[]; warnings: string[]; duration: number }> {
-  const f = await openFilm(film, format);
+/* ---------------- timeline and frames (the agent's checks) ---------------- */
+
+/** Plays the demo to the end: its timeline and what's wrong with it. */
+export async function probeTimeline(file: string, options: Options): Promise<Timeline & { warnings: string[] }> {
+  const d = await openDemo(file, options);
+  d.win.destroy();
+  return { ...d.timeline, warnings: warnings(d) };
+}
+
+/** Writes composed PNG stills (letterbox, zoom, captions) at the given times. */
+export async function renderFrames(file: string, outDir: string, times: number[], options: Options): Promise<{ files: string[]; warnings: string[]; duration: number }> {
+  const d = await openDemo(file, options);
   try {
+    const last = frameCount(d.timeline) - 1;
+    const at = times.map((t) => Math.min(last, Math.max(0, Math.round(t * FPS))));
+    const files = times.map((t) => join(outDir, `frame-${t.toFixed(2)}s.png`));
     mkdirSync(outDir, { recursive: true });
-    const files: string[] = [];
-    let n = 1;
-    for (const t of times) {
-      const buf = await f.capture(n++, Math.min(Math.max(0, t), f.duration));
-      const file = join(outDir, `frame-${t.toFixed(2)}s.png`);
-      writeFileSync(file, bitmapImage(buf, f.W, f.H).toPNG());
-      files.push(file);
+    await d.replay();
+    for (const i of [...new Set(at)].sort((a, b) => a - b)) {
+      const png = image(await d.capture(i, d.view(i)), d.W, d.H).toPNG();
+      at.forEach((j, k) => j === i && writeFileSync(files[k], png));
     }
-    return { files, warnings: f.warnings, duration: f.duration };
+    return { files, warnings: warnings(d), duration: d.timeline.duration };
   } finally {
-    f.win.destroy();
+    d.win.destroy();
   }
 }
 
-/* ---------------- film → mp4 ---------------- */
+/* ---------------- index.html → mp4 ---------------- */
 
-export type RenderOptions = {
-  film: string;
-  format?: VideoFormat;
-  out?: string;
-  thumb?: string;
-  progress?: string;
-  signal?: AbortSignal;
-};
+export type VideoResult = { video: string; thumb: string; frame: string; timeline: string; duration: number; caption: string | null };
+export type VideoOptions = { html: string; options: Options; out: string; progress?: string; signal?: AbortSignal };
 
-/** Renders film.json to an mp4 (+ thumbnail). */
-export async function renderFilm(opts: RenderOptions): Promise<RenderResult> {
-  return isRender() ? renderHere(opts) : renderInChild(opts);
+/** Renders a demo to an mp4, with thumb.jpg, frame.jpg and timeline.json next to it. */
+export function renderVideo(o: VideoOptions): Promise<VideoResult> {
+  return isRender() ? renderHere(o) : renderInChild(o);
 }
 
-/** Default thumbnail: thumb.jpg next to video.mp4, <name>.thumb.jpg next to any other mp4 (so other sizes don't overwrite it). */
-const defaultThumb = (out: string) => join(dirname(out), basename(out, extname(out)) === "video" ? "thumb.jpg" : `${basename(out, extname(out))}.thumb.jpg`);
-
-async function renderHere(opts: RenderOptions): Promise<RenderResult> {
-  const film = resolve(opts.film);
-  const out = resolve(opts.out ?? join(dirname(film), "out", "video.mp4"));
-  const thumb = resolve(opts.thumb ?? defaultThumb(out));
-  const { signal } = opts;
-  const emit = (o: object) => {
-    if (opts.progress) appendFileSync(opts.progress, `${JSON.stringify(o)}\n`);
+async function renderHere(o: VideoOptions): Promise<VideoResult> {
+  const out = resolve(o.out);
+  const dir = dirname(out);
+  const files = { thumb: join(dir, "thumb.jpg"), frame: join(dir, "frame.jpg"), timeline: join(dir, "timeline.json") };
+  const { signal, options } = o;
+  const labels = renderSteps(options);
+  // One progress line per render step, labelled as the progress card lists them.
+  const step = (prefix: string) => {
+    const label = labels.find((l) => l.startsWith(prefix));
+    if (label && o.progress) appendFileSync(o.progress, `${JSON.stringify({ t: "step", label })}\n`);
   };
   const check = () => {
     if (signal?.aborted) throw abortError();
   };
-  emit({ t: "step", step: "open" });
-  const f = await openFilm(film, opts.format);
-  mkdirSync(dirname(out), { recursive: true });
-  const tmp = mkdtempSync(join(dirname(out), ".render-"));
+  const d = await openDemo(o.html, options);
+  mkdirSync(dir, { recursive: true });
+  const tmp = mkdtempSync(join(dir, ".render-"));
   let ff: ReturnType<typeof spawn> | null = null;
   try {
-    for (const w of f.warnings) process.stderr.write(`warning: ${w}\n`);
-    const scenes: AudioScene[] = [];
-    let start = 0;
-    for (const s of f.spec.scenes) {
-      const d = Math.max(0.5, Number(s.duration) || 5);
-      scenes.push({ start, duration: d, narration: String(s.narration ?? "") });
-      start += d;
-    }
+    for (const w of warnings(d)) process.stderr.write(`warning: ${w}\n`);
+    if (!d.done) throw unfinished(d);
+    const tl = d.timeline;
+    const N = frameCount(tl);
+    const D = N / FPS;
     // TTS runs while frames render. Never rejects (an unhandled rejection would kill the process).
-    const narration = prepareNarration(f.spec.audio, scenes, f.duration).then(
+    const voice = prepareVoice(tl.captions, options.voice, D).then(
       (clips): { clips: Clip[]; err?: Error } => ({ clips }),
       (err: Error) => ({ clips: [] as Clip[], err }),
     );
 
-    emit({ t: "step", step: "prepare" });
-    // Warm-up: paint each scene once so every image and font is decoded before frame 0.
-    let n = 1;
-    for (const s of scenes) await f.capture(n++, s.start + s.duration / 2);
-
+    step("Recording");
+    await d.replay();
     const video = join(tmp, "video.mp4");
     const proc = spawn(ffmpegPath(), [
       "-hide_banner", "-loglevel", "error", "-y",
-      "-f", "rawvideo", "-pix_fmt", "bgra", "-s", `${f.W}x${f.H}`, "-r", String(FPS), "-i", "-",
+      "-f", "rawvideo", "-pix_fmt", "bgra", "-s", `${d.W}x${d.H}`, "-r", String(FPS), "-i", "-",
       "-an", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
@@ -293,76 +251,66 @@ async function renderHere(opts: RenderOptions): Promise<RenderResult> {
     ], { stdio: ["pipe", "ignore", "pipe"] });
     ff = proc;
     let ffErr = "";
-    proc.stderr!.on("data", (d) => (ffErr = (ffErr + d).slice(-4000)));
+    proc.stderr!.on("data", (b) => (ffErr = (ffErr + b).slice(-4000)));
     proc.stdin!.on("error", () => {}); // reported through the exit code
     const done = new Promise<number>((r) => proc.on("close", (code) => r(code ?? 1)));
     const kill = () => proc.kill("SIGKILL");
     signal?.addEventListener("abort", kill, { once: true });
 
-    const N = Math.max(1, Math.round(f.duration * FPS));
-    const thumbFrame = Math.min(N - 1, Math.round((scenes[0].duration / 2) * FPS));
-    let thumbBuf: Buffer | null = null;
+    // The clean frame (no captions, no zoom): at the first caption, or a third in.
+    const first = tl.captions[0];
+    const cleanAt = Math.min(N - 1, Math.round((first ? first.start + Math.min(1, (first.end - first.start) / 2) : D / 3) * FPS));
+    let clean: Buffer | null = null;
     const t0 = Date.now();
-    let scene = -1;
-    let pct = -1;
     for (let i = 0; i < N; i++) {
       check();
-      const t = i / FPS;
-      let si = scenes.length - 1;
-      while (si > 0 && t < scenes[si].start) si--;
-      if (si !== scene) emit({ t: "scene", index: (scene = si), of: scenes.length });
-      const buf = await f.capture(n++, t);
-      if (i === thumbFrame) thumbBuf = Buffer.from(buf);
+      if (i === cleanAt) clean = await d.capture(i, { rect: FULL, cap: null });
+      const buf = await d.capture(i, d.view(i));
       if (!proc.stdin!.write(buf)) await Promise.race([once(proc.stdin!, "drain"), done]);
-      const p = Math.floor((i / N) * 100);
-      if (p > pct) emit({ t: "pct", pct: +(((pct = p) / 100) * 0.9).toFixed(3) });
     }
     proc.stdin!.end();
     const code = await done;
     const secs = (Date.now() - t0) / 1000;
-    process.stderr.write(`rendered ${N} frames (${f.W}x${f.H}) in ${secs.toFixed(1)}s: ${(N / secs).toFixed(1)} fps, ${(secs / f.duration).toFixed(2)}s per video second\n`);
+    process.stderr.write(`rendered ${N} frames (${d.W}x${d.H}) in ${secs.toFixed(1)}s: ${(N / secs).toFixed(1)} fps, ${(secs / D).toFixed(2)}s per video second\n`);
     signal?.removeEventListener("abort", kill);
     check();
     if (code !== 0) throw new Error(`ffmpeg failed (${code}): ${ffErr.trim().split("\n").slice(-6).join("\n")}`);
-    f.win.destroy();
+    d.win.destroy();
+    step("Adding captions"); // drawn into the frames
 
-    emit({ t: "step", step: "narration" });
-    // TTS had the whole frame render to work; give it a bounded extra wait (longer while the voice
-    // model still has to download), then go on without narration rather than hang.
-    const wait = ttsCached() ? 120_000 : 600_000;
-    let timer: NodeJS.Timeout | undefined;
-    const nar = await Promise.race([
-      narration,
-      new Promise<{ clips: Clip[]; err: Error }>((r) => (timer = setTimeout(() => r({ clips: [], err: new Error(`timed out after ${wait / 1000}s`) }), wait))),
-      new Promise<{ clips: Clip[]; err: Error }>((r) => signal?.addEventListener("abort", () => r({ clips: [], err: new Error("cancelled") }), { once: true })),
-    ]);
-    clearTimeout(timer);
-    if (nar.err) process.stderr.write(`warning: narration skipped (${nar.err.message}); the video has no voice\n`);
+    let clips: Clip[] = [];
+    if (options.voice !== "off") {
+      step("Adding the voice");
+      // TTS had the whole capture to work; give it a bounded extra wait (longer while the voice
+      // model still has to download), then go on without a voice rather than hang.
+      const wait = ttsCached() ? 120_000 : 600_000;
+      let timer: NodeJS.Timeout | undefined;
+      const v = await Promise.race([
+        voice,
+        new Promise<{ clips: Clip[]; err: Error }>((r) => (timer = setTimeout(() => r({ clips: [], err: new Error(`timed out after ${wait / 1000}s`) }), wait))),
+        new Promise<{ clips: Clip[]; err: Error }>((r) => signal?.addEventListener("abort", () => r({ clips: [], err: new Error("cancelled") }), { once: true })),
+      ]);
+      clearTimeout(timer);
+      if (v.err) process.stderr.write(`warning: voice skipped (${v.err.message}); the video has no voice\n`);
+      clips = v.clips;
+    }
     check();
-    emit({ t: "pct", pct: 0.93 });
-    const audio = await mixAudio({
-      dir: tmp, duration: f.duration, clips: nar.clips, clicks: f.clicks, audio: f.spec.audio, signal,
-      onStep: (step) => emit({ t: "step", step }),
-    });
-    emit({ t: "pct", pct: 0.96 });
-    emit({ t: "step", step: "captions" }); // captions are burned into the frames
-    emit({ t: "step", step: "final" });
+    const clicks = tl.pointer.filter((p) => p.type === "click").map((p) => p.time);
+    const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, music: options.music, signal, onMusic: () => step("Adding music") });
     if (audio) {
       const muxed = join(tmp, "muxed.mp4");
-      await runFfmpeg(["-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-t", f.duration.toFixed(3), "-movflags", "+faststart", muxed], signal);
+      await runFfmpeg(["-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-t", D.toFixed(3), "-movflags", "+faststart", muxed], signal);
       renameSync(muxed, out);
     } else renameSync(video, out);
-    if (thumbBuf) {
-      let img = bitmapImage(thumbBuf, f.W, f.H);
-      if (f.W > 1280) img = img.resize({ width: 1280, quality: "best" });
-      mkdirSync(dirname(thumb), { recursive: true });
-      writeFileSync(thumb, img.toJPEG(85));
-    }
-    emit({ t: "pct", pct: 1 });
-    return { video: out, thumb, duration: probeDuration(out) || f.duration };
+
+    const still = image(clean!, d.W, d.H);
+    writeFileSync(files.thumb, still.resize({ width: 640, quality: "best" }).toJPEG(85));
+    writeFileSync(files.frame, still.crop({ x: d.box.x, y: d.box.y, width: d.box.w, height: d.box.h }).resize({ width: 1280, height: 800, quality: "best" }).toJPEG(90));
+    writeFileSync(files.timeline, JSON.stringify(tl, null, 2));
+    return { video: out, ...files, duration: D, caption: first?.text ?? null };
   } finally {
     ff?.kill("SIGKILL");
-    if (!f.win.isDestroyed()) f.win.destroy();
+    if (!d.win.isDestroyed()) d.win.destroy();
     rmSync(tmp, { recursive: true, force: true });
   }
 }
@@ -370,9 +318,9 @@ async function renderHere(opts: RenderOptions): Promise<RenderResult> {
 /* ---------------- the CLI as a child process (app mode) ---------------- */
 
 /** argv that starts the render CLI: [executable, ...args]. */
-export function renderArgv(): string[] {
+function renderArgv(): string[] {
   // This machine class (Linux without a setuid chrome-sandbox / userns) can't start Chromium's sandbox.
-  // The render windows only load local files with scripts disabled in views and the network blocked.
+  // The render window only loads local files, with the network blocked but for Google Fonts.
   const noSandbox = process.platform === "linux" ? ["--no-sandbox"] : [];
   return app.isPackaged ? [process.execPath, ...noSandbox, "--replix-render"] : [process.execPath, app.getAppPath(), ...noSandbox, "--replix-render"];
 }
@@ -380,41 +328,42 @@ export function renderArgv(): string[] {
 const shellQuote = (s: string) =>
   process.platform === "win32" ? (/[\s"]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s) : /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
 
-/** The shell command line Claude uses to run the render CLI (goes into job.json `tools.render`). */
+/** The shell command line prefix of the render CLI (job.json `tools`). */
 export function renderCommand(): string {
   return renderArgv().map(shellQuote).join(" ");
 }
 
-function renderInChild(opts: RenderOptions): Promise<RenderResult> {
+function renderInChild(o: VideoOptions): Promise<VideoResult> {
+  const out = resolve(o.out);
+  const optionsFile = join(dirname(out), "options.json");
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(optionsFile, JSON.stringify(o.options, null, 2));
   const [exe, ...base] = renderArgv();
-  const args = [...base, "film", resolve(opts.film)];
-  if (opts.format) args.push("--format", opts.format);
-  if (opts.out) args.push("--out", resolve(opts.out));
-  if (opts.thumb) args.push("--thumb", resolve(opts.thumb));
-  if (opts.progress) args.push("--progress", resolve(opts.progress));
+  const args = [...base, "video", resolve(o.html), "--options", optionsFile, "--out", out];
+  if (o.progress) args.push("--progress", resolve(o.progress));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolvePromise, reject) => {
-    if (opts.signal?.aborted) return reject(abortError());
+    if (o.signal?.aborted) return reject(abortError());
     const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "";
+    let stdout = "";
     let err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err = (err + d).slice(-8000)));
+    child.stdout.on("data", (b) => (stdout += b));
+    child.stderr.on("data", (b) => (err = (err + b).slice(-8000)));
     // SIGTERM lets the CLI clean up; SIGKILL if it doesn't exit soon.
     const stop = () => {
       child.kill("SIGTERM");
       setTimeout(() => child.exitCode === null && child.kill("SIGKILL"), 5000).unref();
     };
-    opts.signal?.addEventListener("abort", stop, { once: true });
+    o.signal?.addEventListener("abort", stop, { once: true });
     child.on("error", reject);
     child.on("close", (code) => {
-      opts.signal?.removeEventListener("abort", stop);
-      if (opts.signal?.aborted) return reject(abortError());
-      const last = out.trim().split("\n").pop() ?? "";
+      o.signal?.removeEventListener("abort", stop);
+      if (o.signal?.aborted) return reject(abortError());
+      const last = stdout.trim().split("\n").pop() ?? "";
       if (code === 0) {
         try {
-          return resolvePromise(JSON.parse(last) as RenderResult);
+          return resolvePromise(JSON.parse(last) as VideoResult);
         } catch {
           /* fall through */
         }
