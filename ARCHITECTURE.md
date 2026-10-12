@@ -169,12 +169,17 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 `main/index.ts`; render mode uses its own temp userData, no DB, no window, no single-instance lock):
 
 ```
-<electron> <appPath> --replix-render snapshot <view.html> <out.png> <out.targets.json>
-<electron> <appPath> --replix-render film <film.json> [--format 9:16] [--out <mp4>] [--progress <progress.jsonl>]
+<electron> <appPath> --no-sandbox --replix-render snapshot <view.html> <out.png> <out.targets.json>
+<electron> <appPath> --no-sandbox --replix-render film <film.json> [--format 9:16] [--out <mp4>] [--thumb <jpg>] [--progress <progress.jsonl>]
+<electron> <appPath> --no-sandbox --replix-render frames <film.json> <outDir> <t1,t2,…> [--format 9:16]   # stills, ~2 s
 ```
 
-`job.json` gives Claude the exact command line in `tools.render`. Main calls the same functions in-process for
-snapshots and render jobs.
+`job.json` gives Claude the exact command line in `tools.render` (`renderCommand()`; `--no-sandbox` is added on
+Linux). Snapshots run in-process (one reused offscreen window at 2×); `renderFilm` runs the CLI as a child
+process so the UI stays responsive and the TTS library stays out of the app process. GPU rendering is the default;
+`REPLIX_RENDER_SOFTWARE=1` forces software. TTS clips, the voice model (Kokoro-82M q8, ~90 MB, downloaded on first
+use) and the click sound are cached in `~/.cache/replix` (per-OS cache dir), shared by app and CLI. Narration that
+isn't ready 120 s after the frames finish is skipped with a warning rather than blocking the render.
 
 `film` loads `resources/skill/replix-demo-video/player/player.html` in an offscreen BrowserWindow at the output
 size, steps time frame by frame (`window.__film.renderAt(t)`), captures each frame and pipes it into ffmpeg
