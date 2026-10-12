@@ -27,7 +27,8 @@ export type AudioScene = { start: number; duration: number; narration: string };
 /** A narration clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
 export type Clip = { file: string; start: number; avail: number; whole?: boolean };
 
-/** Replix voice → Kokoro voice. Two female (US, UK), two male. */
+/** Replix voice → Kokoro voice. Two female (US, UK), two male. The package keeps only these voice files
+ *  (package.json build.files, kokoro-js/voices): add a voice there too. */
 export const VOICES: Record<string, string> = { ava: "af_heart", maya: "bf_emma", leo: "am_michael", sam: "am_fenrir" };
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const LEAD_S = 0.3; // narration starts this long into its scene

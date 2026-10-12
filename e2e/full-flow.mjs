@@ -6,6 +6,7 @@
 //
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> [--target <project folder>] [--out <dir>] [--fake]
+//        [--app dist/linux-unpacked/replix]   (test a packaged build instead of out/ via the dev electron)
 //        (--fake without --target films a tiny generated folder that matches the fake analysis)
 //        [--phases onboarding,project,analyze,brief,storyboard,chat,create,inspect,update,ready,
 //                  sizes,share,watch,teaser,restart,settings,errors]
@@ -38,6 +39,7 @@ const arg = (name, d) => {
   return i >= 0 ? process.argv[i + 1] : d;
 };
 const fake = process.argv.includes("--fake");
+const packaged = arg("app") && resolve(arg("app"));
 const userData = resolve(arg("user-data", join(desktop, "e2e-run", "userdata")));
 const out = resolve(arg("out", join(dirname(userData), "e2e-out")));
 // --fake without --target: a tiny folder laid out like the fake analysis (its views come from src/app/<view>/page.tsx).
@@ -87,7 +89,8 @@ async function launch() {
   const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves };
   delete env.REPLIX_MODEL;
   if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
-  app = await _electron.launch({ executablePath: join(desktop, "node_modules", "electron", "dist", "electron"), args: ["--no-sandbox", desktop], env, timeout: 60_000 });
+  const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
+  app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   app.process().stderr?.on("data", (d) => {
     const s = String(d);
     // Chromium's own noise (GPU/wayland) is not ours; exceptions from main are.

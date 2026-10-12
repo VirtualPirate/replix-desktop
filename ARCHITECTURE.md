@@ -175,7 +175,9 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 ```
 
 `job.json` gives Claude the exact command line in `tools.render` (`renderCommand()`; `--no-sandbox` is added on
-Linux). Snapshots run in-process (one reused offscreen window at 2×); `renderFilm` runs the CLI as a child
+Linux). A packaged app has no `<appPath>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
+`process.resourcesPath` (skill and music ship there as extraResources, outside the asar).
+Snapshots run in-process (one reused offscreen window at 2×); `renderFilm` runs the CLI as a child
 process so the UI stays responsive and the TTS library stays out of the app process. GPU rendering is the default;
 `REPLIX_RENDER_SOFTWARE=1` forces software. TTS clips, the voice model (Kokoro-82M q8, ~90 MB, downloaded on first
 use) and the click sound are cached in `~/.cache/replix` (per-OS cache dir), shared by app and CLI. Narration that

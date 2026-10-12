@@ -27,6 +27,48 @@ npx electron --no-sandbox .   # run the built app
 Data lives in `~/.config/Replix` (Linux), `~/Library/Application Support/Replix` (macOS):
 `replix.db` (SQLite) and `projects/<id>/…` (analysis, views, rendered versions).
 
+## Package
+
+```bash
+npm run dist:linux   # electron-vite build + electron-builder → dist/ (AppImage, deb, linux-unpacked/)
+npm run dist         # same, for the OS you run it on
+```
+
+electron-builder's config is the `build` key in `package.json`; the icon is `build/icon.png`. Linux x64 output:
+
+| Artifact | Size |
+|---|---|
+| `dist/Replix-0.1.0.AppImage` | 199 MB |
+| `dist/replix-desktop_0.1.0_amd64.deb` | 158 MB (482 MB installed) |
+| `dist/linux-unpacked/replix` | the app folder, 482 MB |
+
+Electron itself is 283 MB of that. The rest is mostly the bundled ffmpeg (77 MB) and ffprobe (62 MB), onnxruntime
+(21 MB), libvips (16 MB, loaded by transformers.js through sharp), the app bundle, and `resources/skill` +
+`resources/music`, which sit next to `app.asar` (extraResources) because Claude Code reads the skill from disk.
+
+Only the main process's runtime dependencies are packaged (`kokoro-js` and its tree, `ffmpeg-static`,
+`ffprobe-static`); Vite bundles everything the UI uses, so those packages are devDependencies. `build.files`
+drops onnxruntime-web, the onnxruntime and ffprobe binaries for other platforms and CPUs, onnxruntime's CUDA/TensorRT
+providers, transformers.js' web builds, and the Kokoro voices Replix doesn't offer (keep it in sync with `VOICES` in
+`src/main/render/audio.ts`). Native libraries and the ffmpeg/ffprobe binaries are unpacked from the asar.
+
+Linux sandbox: Chromium's sandbox needs unprivileged user namespaces or a setuid `chrome-sandbox`. The AppImage's
+launcher adds `--no-sandbox` by itself when user namespaces aren't usable (e.g. Ubuntu 24.04's AppArmor restriction),
+and the deb's install script sets up `chrome-sandbox` or an AppArmor profile. Running `dist/linux-unpacked/replix`
+directly on such a machine needs `--no-sandbox`, like `npx electron` does. The render CLI child always gets
+`--no-sandbox` on Linux.
+
+macOS (dmg) and Windows (nsis) targets are configured but have not been built or tested. Build each on its own OS:
+ffmpeg-static downloads the binary for the OS it is installed on, and the file filters keep the build machine's
+platform. Nothing is signed or notarized, and there is no auto-update.
+
+Check a packaged build:
+
+```bash
+node e2e/full-flow.mjs --fake --app dist/linux-unpacked/replix --user-data /tmp/rx-e2e
+dist/linux-unpacked/replix --no-sandbox --replix-render film e2e/fixtures/film-taskly/film.json --out /tmp/rx.mp4
+```
+
 ## Stack
 
 Electron 44 · electron-vite 5 · React 19 + Vite 7 · Tailwind CSS 4 · TypeScript · Zustand ·
@@ -63,7 +105,7 @@ npm run typecheck
 npm run check:db                                       # migrations + save/load round trip
 node --experimental-strip-types e2e/validate.check.mts # Claude output validation/repair
 node e2e/jobs.check.mjs --folder <dir> --fake          # jobs inside the app's main process (fake Claude)
-node e2e/full-flow.mjs --user-data <dir> [--fake]       # the whole flow through the UI, PASS/FAIL per feature (see its header)
+node e2e/full-flow.mjs --user-data <dir> [--fake] [--app <packaged binary>]  # the whole flow through the UI, PASS/FAIL per feature (see its header)
 ```
 
 Testing hooks (`REPLIX_E2E`, `REPLIX_USER_DATA`, `REPLIX_PICK_FOLDER`, `REPLIX_SAVE_DIR`, `REPLIX_CLAUDE_BIN`,
