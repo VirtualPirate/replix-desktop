@@ -111,7 +111,8 @@ const SUGGESTIONS = ["Make it shorter", "Add a closing scene", "Fade transitions
 /** Opens the test-account form (on the canvas) and puts the cursor in its email field. */
 function openTestAccount() {
   useLoginForm.getState().set(true);
-  requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Test account email"]')?.focus());
+  // Two frames: on narrow windows the canvas pane is shown first.
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input[aria-label="Test account email"]')?.focus()));
 }
 
 /**

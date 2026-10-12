@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check } from "@phosphor-icons/react/ssr";
-import { approveUpdate, downloadVersion, renderSize, setWatching, shareLink } from "@/lib/orchestrator";
-import { useSizeJob } from "@/lib/jobs";
+import { approveUpdate, downloadVersion, renderSize, setWatching, shareLink, startRefresh } from "@/lib/orchestrator";
+import { useJobs, useSizeJob } from "@/lib/jobs";
 import { useStore, type Workspace } from "@/lib/store";
 import { sceneStart } from "@/lib/storyboard";
 import { usePlayback } from "@/lib/playback";
@@ -306,6 +306,7 @@ function ReviewModal({ project, open, onClose }: { project: Workspace; open: boo
   const current = project.analysis?.views.find((v) => v.id === viewId)?.image;
   // The re-transcribed view; a shimmer while the refresh job works on it.
   const updated = w?.updatedImage;
+  const refreshing = useJobs((s) => Object.values(s.jobs).some((j) => j.projectId === project.projectId && j.kind === "refresh"));
   return (
     <Modal
       open={open}
@@ -339,7 +340,16 @@ function ReviewModal({ project, open, onClose }: { project: Workspace; open: boo
           <figcaption className="mb-xs text-footnote text-muted">Updated</figcaption>
           <div className="relative">
             <ViewThumb src={updated} />
-            {updated ? null : <p className="absolute inset-0 grid place-items-center text-footnote text-muted">Updating…</p>}
+            {updated ? null : refreshing ? (
+              <p className="absolute inset-0 grid place-items-center text-footnote text-muted">Updating…</p>
+            ) : (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-sm p-md text-center">
+                <p className="text-footnote text-muted">Replix couldn't update this screen.</p>
+                <Button size="regular" variant="secondary" onClick={() => startRefresh(project.id)}>
+                  Try again
+                </Button>
+              </div>
+            )}
           </div>
         </figure>
       </div>

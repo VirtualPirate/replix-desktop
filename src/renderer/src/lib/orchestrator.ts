@@ -94,13 +94,28 @@ async function plan(demoId: string) {
   const d = demoOf(demoId);
   const p = projectOf(d);
   if (!d || !p?.analysis || d.phase !== "brief" || findJob((j) => j.demoId === demoId && j.kind === "plan")) return;
-  await start("plan", { projectId: p.id, demoId, analysis: p.analysis, brief: d.brief, settings: d.settings });
+  // Notes the user wrote while Replix was still reading the code go to the planner with the brief.
+  const notes = noted(d, NOTED_PLAN).map((i) => d.chat[i].text);
+  const brief = notes.length ? { ...d.brief, prompt: `${d.brief.prompt}\n\nAlso keep in mind: ${notes.join(" / ")}` } : d.brief;
+  await start("plan", { projectId: p.id, demoId, analysis: p.analysis, brief, settings: d.settings });
 }
 
 const canned = (demoId: string, text: string, reply: string) => {
   st().addMessage(demoId, "user", text);
   st().addMessage(demoId, "ai", reply);
 };
+const NOTED_PLAN = "Got it. I'll keep that in mind when I plan the video.";
+const NOTED_LATER = "Noted. I'll apply that once this version is ready.";
+/** Indexes of the user messages (from `from` on) answered with a "noted" reply: kept for later. */
+const noted = (d: Demo, reply: string, from = 0) => d.chat.flatMap((m, i) => (i >= from && m.role === "user" && d.chat[i + 1]?.text === reply ? [i] : []));
+
+/** After a render: what the user asked for while it was filming goes to Claude now, as one chat message. */
+export function applyQueued(demoId: string): void {
+  const d = demoOf(demoId);
+  if (!d || d.phase !== "done") return;
+  const queued = noted(d, NOTED_LATER, d.chat.map((m) => m.card).lastIndexOf("creating") + 1);
+  if (queued.length) void chat(demoId, queued.map((i) => d.chat[i].text).join("\n"), queued[queued.length - 1]);
+}
 
 /** A message from the composer, routed by phase (login answer, brief, chat job…). */
 export function sendChat(demoId: string, text: string): void {
@@ -112,8 +127,8 @@ export function sendChat(demoId: string, text: string): void {
     const email = text.match(/\S+@\S+/)?.[0];
     if (email || /test|account|credential/i.test(text)) return st().chooseLogin(demoId, "test", email);
   }
-  if (d.phase === "creating") return canned(demoId, text, "Noted. I'll apply that once this version is ready.");
-  if (d.phase !== "storyboard" && d.phase !== "done") return canned(demoId, text, "Got it. I'll keep that in mind when I plan the video.");
+  if (d.phase === "creating") return canned(demoId, text, NOTED_LATER);
+  if (d.phase !== "storyboard" && d.phase !== "done") return canned(demoId, text, NOTED_PLAN);
   st().addMessage(demoId, "user", text);
   void chat(demoId, text, demoOf(demoId)!.chat.length - 1);
 }

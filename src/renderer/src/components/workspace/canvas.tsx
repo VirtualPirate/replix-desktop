@@ -5,10 +5,11 @@ import { fileCountFor, sourceLabel, useStore, type Workspace } from "@/lib/store
 import type { VideoFormat } from "@shared/types";
 import { formatTime, sceneStart, targetLabel, totalDuration, viewOf } from "@/lib/storyboard";
 import { useAnalysisJob, useDemoJob } from "@/lib/jobs";
-import { reimagineScene } from "@/lib/orchestrator";
+import { reimagineScene, retry } from "@/lib/orchestrator";
 import { usePlayback } from "@/lib/playback";
 import { ViewThumb } from "@/components/views/view-thumb";
 import { VersionVideo } from "@/components/video/version-video";
+import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Segmented } from "@/components/ui/controls";
 import { cn } from "@/components/ui/cn";
@@ -56,6 +57,9 @@ function Analysing({ project }: { project: Workspace }) {
   ] as const;
   // Until it finishes we don't know how many views are coming: keep a few placeholders, then one.
   const waiting = job ? Math.max(views.length < PLACEHOLDERS ? PLACEHOLDERS - views.length : 1, 0) : 0;
+  // Reading failed: say so here too (the chat may be hidden on narrow windows).
+  const last = [...project.chat].reverse().find((m) => m.role !== "event");
+  const failed = !job && last?.card === "error" && last.retry === "analyze";
   return (
     <NodeCanvas edges={[{ from: "source", to: "screens" }]} className={cn("grid grid-cols-1 items-start gap-4xl @xl:grid-cols-[180px_minmax(0,1fr)] @xl:gap-6xl", canvasPad)}>
       <SourceNode project={project} />
@@ -71,6 +75,14 @@ function Analysing({ project }: { project: Workspace }) {
             ))}
           </ul>
         </div>
+        {failed ? (
+          <div className="flex flex-wrap items-center justify-between gap-md border-b border-border px-lg py-md">
+            <p className="text-footnote text-muted">Replix couldn't finish reading your code.</p>
+            <Button size="regular" variant="secondary" onClick={() => retry(project.id, "analyze")}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
         <ol className="grid grid-cols-[repeat(auto-fill,minmax(var(--rx-tile-min),1fr))] gap-sm p-lg">
           {views.map((v) => (
             <li key={v.id}>
@@ -324,8 +336,8 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
   const cr = creating ? (job && (job.kind === "film" || job.kind === "render") ? job : { pct: 0, filming: 0, filmed: 0 }) : null;
   const views = project.analysis?.views ?? [];
   const version = project.versions.find((v) => v.number === project.version);
-  // Done and unchanged: the real rendered video. Edited since: the storyboard preview.
-  const video = done && !project.needsUpdate && version?.video ? version.video : null;
+  // Done and unchanged: the real rendered video. Edited since, or picking a focus target: the storyboard preview.
+  const video = done && !project.needsUpdate && !picking && version?.video ? version.video : null;
   const total = totalDuration(project.scenes);
   const selectedIndex = project.scenes.findIndex((x) => x.id === project.selectedSceneId);
   const { seek } = usePlayback.getState();

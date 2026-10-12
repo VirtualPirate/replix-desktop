@@ -344,6 +344,7 @@ export const useStore = create<State>()((set, get) => {
         return {
           scenes,
           settings: { ...v.settings },
+          brief: v.format ? { ...d.brief, format: v.format } : d.brief,
           version: number,
           phase: "done",
           needsUpdate: false,
@@ -415,8 +416,8 @@ export const useStore = create<State>()((set, get) => {
             msg(
               "ai",
               mode === "once"
-                ? "Great. A browser window will open for you to sign in when filming starts."
-                : "Saved. I'll use that account while filming.",
+                ? "Great. Replix films the signed-in screens straight from your code, so you won't have to sign in while it films."
+                : "Saved. The video shows that account as the signed-in user.",
             ),
             msg("ai", "What video do you want? Describe it, or start from one of these.", "brief"),
           ],
@@ -425,7 +426,8 @@ export const useStore = create<State>()((set, get) => {
     },
 
     setBrief: (id, change, event) =>
-      patch(id, (p) => ({ brief: { ...p.brief, ...change }, chat: withEvent(p, `brief-${Object.keys(change)[0]}`, event) })),
+      // A new format after it's done needs a new render (the mp4 on screen keeps its own).
+      patch(id, (p) => ({ brief: { ...p.brief, ...change }, chat: withEvent(p, `brief-${Object.keys(change)[0]}`, event), ...(change.format && change.format !== p.brief.format ? sceneEdit(p) : {}) })),
 
     submitBrief: (id, prompt) =>
       patch(id, (p) =>

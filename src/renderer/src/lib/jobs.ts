@@ -142,7 +142,8 @@ function done(e: Extract<JobEvent, { type: "done" }>, job: LiveJob | undefined) 
     case "film": {
       const before = demo(id);
       s().finishCreating(id, e.result as JobResults["film"]);
-      return saved(id, before);
+      saved(id, before);
+      return orchestrator.applyQueued(id);
     }
     case "render": {
       const r = e.result as JobResults["render"];
@@ -154,7 +155,8 @@ function done(e: Extract<JobEvent, { type: "done" }>, job: LiveJob | undefined) 
       }
       const before = demo(id);
       s().finishCreating(id, r);
-      return saved(id, before);
+      saved(id, before);
+      return orchestrator.applyQueued(id);
     }
     case "refresh": {
       // By project (refresh has no demo): every demo waiting on one of these views.

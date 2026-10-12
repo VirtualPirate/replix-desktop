@@ -16,6 +16,7 @@ import { cn } from "@/components/ui/cn";
 import { ToolsPanel } from "@/components/workspace/tools-panel";
 import { ReadyCanvas } from "@/components/workspace/ready-canvas";
 import { ReadyModals } from "@/components/workspace/ready-modals";
+import { useLoginForm } from "@/components/workspace/login-choice";
 
 // One demo's workspace. `project.phase` (the demo's phase) decides what the
 // canvas shows; the chat bar is always there on the left. `project` is the
@@ -29,6 +30,11 @@ function DemoWorkspace({ project }: { project: Workspace }) {
   const briefing = !!useDemoJob(id, "plan");
   const [picking, setPicking] = useState(false);
   const [pane, setPane] = useState<Pane>("canvas");
+  // The test-account form is on the canvas: show it when the chat's quick reply opens it.
+  const loginForm = useLoginForm((s) => s.open);
+  useEffect(() => {
+    if (loginForm) setPane("canvas");
+  }, [loginForm]);
   const [chatWidth, setChatWidth] = useChatWidth();
   // Chat is the workspace's sidebar and Tools its inspector; both can be hidden (View menu, toolbar).
   const chatOpen = useLayout((s) => s.chat);
