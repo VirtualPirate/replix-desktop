@@ -37,13 +37,13 @@ const MAX_TEMPO = 1.35;
 
 /**
  * Bundled beds (resources/music, see its LICENSES.md). Two licensed tracks; `calm-drive` and `pulse`
- * are derived variants: another start point plus a gentle tempo/EQ change.
+ * are pre-rendered variants of those files (seek + tempo/EQ already baked into the mp3).
  */
 const TRACKS: Record<string, { file: string; ss: number; af: string }> = {
   "soft-focus": { file: "paulyudin-background-background-music-574010.mp3", ss: 0, af: "" },
-  "calm-drive": { file: "paulyudin-background-background-music-574010.mp3", ss: 38, af: "atempo=0.94,lowpass=f=6500" },
+  "calm-drive": { file: "calm-drive.mp3", ss: 0, af: "" },
   "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", ss: 0, af: "" },
-  pulse: { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", ss: 26, af: "atempo=1.05,bass=g=4:f=110" },
+  pulse: { file: "pulse.mp3", ss: 0, af: "" },
 };
 
 /** Cache shared by the app and render-mode processes (their userData differ). */
