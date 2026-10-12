@@ -4,148 +4,90 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DbChanges } from "@shared/ipc";
-import type { Demo, ProjectRecord, Scene, VideoSettings } from "@shared/types";
-import { closeDb, findShare, getVersion, jobFinished, jobStarted, load, migrate, openDb, save } from "./index";
+import type { Demo, Project } from "@shared/types";
+import { DEFAULT_OPTIONS } from "../../shared/options";
+import { closeDb, load, migrate, openDb, save } from "./index";
 import { migrations } from "./migrations";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 const dir = mkdtempSync(join(tmpdir(), "replix-db-"));
-const file = join(dir, "replix.db");
-const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-const userVersion = (f: string) => {
-  const d = new DatabaseSync(f);
-  const v = (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
-  d.close();
-  return v;
-};
+const tables = (d: InstanceType<typeof DatabaseSync>) => (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+const userVersion = (d: InstanceType<typeof DatabaseSync>) => (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 
-const settings = { voice: "ava", voiceFile: null, music: "soft-focus", musicVolume: 30, captions: true, captionX: 0 } as unknown as VideoSettings;
-const scene: Scene = {
-  id: "s1",
-  title: "Open the board",
-  duration: 6,
-  narration: "Everything in one place.",
-  screen: "board",
-  fx: { zoom: "gentle", focusMode: "auto", target: "new-task", cursor: true, click: "ring", highlight: false, callout: true, calloutText: "One click", calloutPos: "auto", transition: "cut", speed: 1 },
-  defaults: {} as Scene["defaults"],
-  touched: ["title"],
-};
-scene.defaults = { title: scene.title, duration: 6, narration: scene.narration, screen: "board", fx: scene.fx };
-
-const project: ProjectRecord = {
-  id: "p1",
-  name: "Taskly",
-  appUrl: "http://localhost:3000",
-  code: { source: "folder", value: "taskly", path: "/home/me/taskly", fileCount: 214 },
-  createdAt: 1000,
-  updatedAt: 2000,
-  analysis: null,
-  analysisLog: [{ label: "Found 214 files", state: "done" }],
-  login: { mode: null, email: "" },
-  archived: false,
-};
+const project: Project = { id: "p1", name: "Taskly", folder: "/home/me/taskly", archived: false, createdAt: 1000, updatedAt: 2000 };
+const options = { ...DEFAULT_OPTIONS, voice: "leo" as const, length: 30, format: "9:16" as const };
 const demo: Demo = {
-  id: "d1abc",
+  id: "d1",
   projectId: "p1",
   name: "Launch teaser",
-  named: true,
-  phase: "done",
+  model: "claude-sonnet-5-5",
+  options,
+  changed: ["length", "format"],
+  tab: "captions",
+  chat: [
+    { id: "m1", role: "ai", text: "What should the video show?" },
+    { id: "m2", role: "user", text: "Sign up and invite a teammate", options, changed: ["length"] },
+    { id: "m3", role: "run", kind: "make", version: 1, steps: [{ label: "Reading the sign-up page", done: true }, { label: "Recording", done: false }], message: "m2" },
+    { id: "m4", role: "version", version: 1, text: "v1 is ready." },
+    { id: "m5", role: "user", text: "", options: DEFAULT_OPTIONS, changed: [] },
+    { id: "m6", role: "error", version: 2, text: "Claude Code stopped before it wrote index.html.", message: "m5" },
+  ],
+  versions: [{ number: 1, createdAt: 1500, options, html: "/v1/index.html", video: "/v1/video.mp4", thumb: "/v1/thumb.jpg", frame: "/v1/frame.jpg", duration: 31.5, caption: null }],
   createdAt: 1100,
   updatedAt: 2100,
-  brief: { prompt: "A 30s tour", seconds: 30, format: "16:9", purpose: null },
-  scenes: [scene],
-  chat: [
-    { id: "m1", role: "user", text: "Make a tour" },
-    { id: "m2", role: "ai", text: "Here's a storyboard.", card: "storyboard", key: "sb" },
-    { id: "m3", role: "event", text: "Failed", card: "error", retry: "film" },
-  ],
-  settings,
-  selectedSceneId: "s1",
-  tab: "scene",
-  createStartedAt: null,
-  needsUpdate: false,
-  versions: [
-    { number: 1, scenes: [scene], settings, createdAt: 1500 },
-    { number: 2, scenes: [scene], settings, format: "9:16", createdAt: 1600, downloadedAt: 1700, name: "15s teaser", access: "link", video: "/v2/out/video.mp4", thumb: "/v2/out/thumb.jpg", duration: 6.033, protected: [{ text: "me@x.com", scene: 0 }], sizes: { "1x1": "/v2/out/video-1x1.mp4" } },
-  ],
-  version: 2,
-  ready: false,
-  afterCreate: { name: "Teaser" },
-  watch: { on: true, since: 1800, changed: false, pending: false, checkedAt: null },
 };
 
 try {
   // Fresh DB: every migration runs.
-  openDb(file);
-  const changes: DbChanges = {
-    projects: { upsert: [project] },
-    demos: { upsert: [demo] },
-    settings: { cli: { version: "2.1.296", path: "/usr/bin/claude" }, defaults: { voice: "leo", format: "1:1", captions: false } },
-  };
-  save(changes);
-  const expected = plain({ projects: [project], demos: [demo], settings: changes.settings });
-  assert.deepStrictEqual(load(), expected);
+  const fresh = join(dir, "fresh.db");
+  openDb(fresh);
+  const settings = { cli: { version: "2.1.296", path: "/usr/bin/claude" }, model: "claude-haiku-5-5" as const };
+  save({ projects: { upsert: [project] }, demos: { upsert: [demo] }, settings });
+  assert.deepStrictEqual(load(), { projects: [project], demos: [demo], settings });
 
-  // Demo upsert replaces its messages and versions; a copied demo may reuse message ids.
-  const edited: Demo = { ...demo, chat: demo.chat.slice(0, 1), versions: demo.versions.slice(1), version: null, ready: undefined, watch: undefined };
+  // An upsert replaces the whole demo; a copy may reuse message ids.
+  const edited: Demo = { ...demo, chat: demo.chat.slice(0, 2), versions: [], changed: [] };
   const copy: Demo = { ...demo, id: "d2", createdAt: 1200 };
-  save({ demos: { upsert: [edited, copy] } });
-  assert.deepStrictEqual(load().demos, plain([edited, copy]));
+  save({ demos: { upsert: [edited, copy] }, settings: { cli: null } });
+  assert.deepStrictEqual(load().demos, [edited, copy]);
+  assert.deepStrictEqual(load().settings, { cli: null, model: "claude-haiku-5-5" });
 
   // A failing batch changes nothing.
   assert.throws(() => save({ projects: { upsert: [{ ...project, name: "Renamed" }] }, demos: { upsert: [{ ...demo, id: "d3", projectId: "missing" }] } }));
   assert.equal(load().projects[0].name, "Taskly");
 
-  // Share lookup.
-  assert.equal(getVersion("d2", 2)?.version.access, "link");
-  assert.equal(getVersion("d2", 2)?.format, "9:16");
-  assert.equal(getVersion("d2", 1)?.format, "16:9");
-  assert.equal(findShare(`d2${(2).toString(36)}`)?.demoName, "Launch teaser");
-  assert.equal(findShare("d1abc2")?.version.number, 2);
-  assert.equal(findShare("d1abc1"), null); // v1 was removed from d1abc
-  assert.equal(findShare("nope1"), null);
-
-  // Jobs: a job left running when the app quit is cancelled on the next open.
-  jobStarted({ jobId: "j1", kind: "film", projectId: "p1", demoId: "d1abc", startedAt: 3000 });
-  jobStarted({ jobId: "j1", kind: "film", projectId: "p1", demoId: "d1abc", startedAt: 3000 }, "/jobs/j1");
-  jobStarted({ jobId: "j2", kind: "plan", projectId: "p1", startedAt: 3001 });
-  jobFinished("j2", "error", "boom");
-  closeDb();
-
-  // Upgrade an existing DB: only the new migration runs, data survives, a failing one rolls back.
-  const raw = new DatabaseSync(file);
-  const jobs = raw.prepare("SELECT id, status, error, dir FROM jobs ORDER BY id").all();
-  assert.deepStrictEqual(plain(jobs), [
-    { id: "j1", status: "running", error: null, dir: "/jobs/j1" },
-    { id: "j2", status: "error", error: "boom", dir: null },
-  ]);
-  const next = [...migrations, "ALTER TABLE projects ADD COLUMN color TEXT"];
-  migrate(raw, next);
-  assert.throws(() => migrate(raw, [...next, "CREATE TABLE ok (x); THIS IS NOT SQL"]));
-  assert.equal((raw.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, next.length);
-  assert.equal(raw.prepare("SELECT name FROM sqlite_master WHERE name = 'ok'").get(), undefined);
-  raw.close();
-
-  openDb(file);
-  assert.equal(userVersion(file), next.length);
-  const after = load();
-  assert.deepStrictEqual(after.demos, plain([edited, copy]));
-  assert.deepStrictEqual(after.settings, expected.settings);
-  closeDb();
-  const reopened = new DatabaseSync(file);
-  assert.equal((reopened.prepare("SELECT status FROM jobs WHERE id = 'j1'").get() as { status: string }).status, "cancelled");
-  reopened.close();
-
-  // Removing a project cascades to its demos, messages and versions.
-  openDb(file);
+  // Removing a project cascades to its demos.
   save({ projects: { remove: ["p1"] } });
-  const empty = load();
-  assert.equal(empty.projects.length + empty.demos.length, 0);
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, model: "claude-haiku-5-5" } });
   closeDb();
-  const leftovers = new DatabaseSync(file);
-  assert.equal((leftovers.prepare("SELECT (SELECT count(*) FROM messages) + (SELECT count(*) FROM versions) AS n").get() as { n: number }).n, 0);
-  leftovers.close();
+
+  // A DB at version 1 (the old schema, with rows): the new migration drops it all.
+  const old = join(dir, "old.db");
+  const raw = new DatabaseSync(old);
+  raw.exec("PRAGMA foreign_keys = ON");
+  migrate(raw, migrations.slice(0, 1));
+  raw.exec(`
+    INSERT INTO settings VALUES ('defaults', '{}');
+    INSERT INTO projects (id, name, code, login, created_at, updated_at) VALUES ('p1', 'Old', '{}', '{}', 1, 1);
+    INSERT INTO demos (id, project_id, name, named, phase, brief, scenes, settings, tab, created_at, updated_at) VALUES ('d1', 'p1', 'Old', 1, 'done', '{}', '[]', '{}', 'scene', 1, 1);
+    INSERT INTO messages VALUES ('d1', 0, 'm1', 'user', 'hi', NULL, NULL, NULL);
+    INSERT INTO versions (demo_id, number, scenes, settings, created_at) VALUES ('d1', 1, '[]', '{}', 1);
+    INSERT INTO jobs (id, kind, project_id, status, started_at) VALUES ('j1', 'film', 'p1', 'running', 1);
+  `);
+  assert.equal(userVersion(raw), 1);
+  raw.close();
+  openDb(old);
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, model: null } });
+  closeDb();
+  const upgraded = new DatabaseSync(old);
+  assert.equal(userVersion(upgraded), migrations.length);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "projects", "settings"]);
+
+  // A failing migration rolls back and leaves user_version alone.
+  assert.throws(() => migrate(upgraded, [...migrations, "CREATE TABLE ok (x); THIS IS NOT SQL"]));
+  assert.equal(userVersion(upgraded), migrations.length);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "projects", "settings"]);
+  upgraded.close();
 
   console.log("db.check: ok");
 } finally {

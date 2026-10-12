@@ -1,8 +1,9 @@
-// Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`)
-// and turns its stream into callbacks + a result. Every job goes through here.
+// Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`) with the
+// skill's permissions and resolves when it finished successfully. Every make job goes through here.
 import { spawn } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import type { Model } from "@shared/types";
 import { claudePath, shellEnv } from "../cli";
 
 /** An error whose message can be shown in the chat as is. */
@@ -12,30 +13,19 @@ const abortError = () => Object.assign(new Error("cancelled"), { name: "AbortErr
 
 export type RunOptions = {
   prompt: string;
+  model: Model;
   cwd: string;
   /** Raw stream + stderr go here (overwritten). */
   logFile: string;
   signal?: AbortSignal;
-  /** Stream text deltas (`--include-partial-messages`). */
-  onText?: (delta: string) => void;
-  /** The CLI started and reported its session (system/init). */
-  onInit?: () => void;
-  jsonSchema?: object;
-  /** Replaces Claude Code's coding-agent system prompt (prompt jobs). */
-  systemPrompt?: string;
-  effort?: "low" | "medium" | "high";
-  /** Skill jobs: tools + permissions. Without it the run has no tools at all. */
-  skill?: { folder: string; bash: string[] };
+  /** The user's repo: readable, never writable. */
+  folder: string;
+  /** Bash command prefixes allowed besides `ls` and `wc`. */
+  bash: string[];
 };
 
-export type RunResult = { text: string; structured: unknown; costUsd: number; durationMs: number };
-
-/* ---------------- environment ---------------- */
-
-export { shellEnv };
-
 /** The `claude` executable: REPLIX_CLAUDE_BIN, else what `cli.detect` found. */
-export async function claudeBin(): Promise<string> {
+async function claudeBin(): Promise<string> {
   const bin = process.env.REPLIX_CLAUDE_BIN || (await claudePath());
   if (!bin) throw new JobError("Claude Code isn't installed. Install it from claude.com/code, then try again.");
   return bin;
@@ -45,7 +35,7 @@ export async function claudeBin(): Promise<string> {
 
 /** Fresh copy of the bundled skill into <projectDir>/.claude/skills (app updates win). */
 export function installSkill(skillSrc: string, projectDir: string) {
-  const dest = join(projectDir, ".claude", "skills", "replix-demo-video");
+  const dest = join(projectDir, ".claude", "skills", basename(skillSrc));
   rmSync(dest, { recursive: true, force: true });
   // Claude can write in this folder; settings it left behind must not loosen the next job's permissions.
   for (const f of ["settings.json", "settings.local.json"]) rmSync(join(projectDir, ".claude", f), { force: true });
@@ -56,29 +46,21 @@ export function installSkill(skillSrc: string, projectDir: string) {
 
 /* ---------------- args ---------------- */
 
-export function buildArgs(o: RunOptions): string[] {
+function buildArgs(o: RunOptions): string[] {
   // Prompt goes through stdin (no argv length limits). User settings, plugins and MCP servers
   // are left out so the user's own hooks/plugins can't change how Replix's jobs behave.
+  // `o.model` was checked against MODELS in jobs:start; REPLIX_MODEL overrides it for tests.
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
-    "--setting-sources", "project,local", "--strict-mcp-config", "--permission-prompts", "none"];
-  if (o.onText) args.push("--include-partial-messages");
-  if (process.env.REPLIX_MODEL) args.push("--model", process.env.REPLIX_MODEL);
+    "--setting-sources", "project,local", "--strict-mcp-config", "--permission-prompts", "none",
+    "--model", process.env.REPLIX_MODEL || o.model];
   if (process.env.REPLIX_MAX_BUDGET_USD) args.push("--max-budget-usd", process.env.REPLIX_MAX_BUDGET_USD);
-  if (o.effort) args.push("--effort", o.effort);
-  if (o.systemPrompt) args.push("--system-prompt", o.systemPrompt);
-  if (o.jsonSchema) args.push("--json-schema", JSON.stringify(o.jsonSchema));
-  if (!o.skill) {
-    args.push("--tools", "");
-    return args;
-  }
-  // Read anywhere in the project folder; write only inside cwd. `//` = absolute path in permission rules.
+  // Read anywhere; write only inside cwd. `//` = absolute path in permission rules.
   // Bash is limited to exact command prefixes (no bare `node`, no `cp`): a prompt injection in the
-  // analysed repo must not get arbitrary code execution or a way to overwrite the user's files.
-  const folder = "//" + o.skill.folder.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
-  const allow = ["Read", "Glob", "Grep", "Write", "Edit", "Task", "Agent", "TodoWrite",
-    ...["mkdir", "ls", "wc", "ffmpeg", "ffprobe", ...o.skill.bash].map((c) => `Bash(${c} *)`)];
+  // user's repo must not get arbitrary code execution or a way to overwrite the user's files.
+  const folder = "//" + o.folder.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+  const allow = ["Read", "Glob", "Grep", "Write", "Edit", "Task", "Agent", "TodoWrite", ...["ls", "wc", ...o.bash].map((c) => `Bash(${c} *)`)];
   const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(${folder}/**)`);
-  args.push("--permission-mode", "acceptEdits", "--add-dir", o.skill.folder, "--allowedTools", allow.join(","),
+  args.push("--permission-mode", "acceptEdits", "--add-dir", o.folder, "--allowedTools", allow.join(","),
     "--settings", JSON.stringify({ permissions: { deny } }));
   return args;
 }
@@ -87,7 +69,7 @@ export function buildArgs(o: RunOptions): string[] {
 
 type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null; error?: string; [k: string]: unknown };
 
-export async function runClaude(o: RunOptions): Promise<RunResult> {
+export async function runClaude(o: RunOptions): Promise<void> {
   if (o.signal?.aborted) throw abortError();
   const bin = await claudeBin();
   const env = await shellEnv();
@@ -126,21 +108,13 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
   let apiError = "";
   let resetsAt = 0;
   let text = "";
-  let inited = false;
   let stderr = "";
   let buf = "";
   const onLine = (line: string) => {
     if (!line.trim()) return;
     let m: Msg;
     try { m = JSON.parse(line); } catch { return; }
-    const top = !m.parent_tool_use_id;
-    if (m.type === "system" && m.subtype === "init" && !inited) {
-      inited = true;
-      o.onInit?.();
-    } else if (m.type === "stream_event" && top && o.onText) {
-      const ev = m.event as { type?: string; delta?: { type?: string; text?: string } };
-      if (ev?.type === "content_block_delta" && ev.delta?.type === "text_delta" && ev.delta.text) o.onText(ev.delta.text);
-    } else if (m.type === "assistant" && top) {
+    if (m.type === "assistant" && !m.parent_tool_use_id) {
       if (m.error) apiError = m.error;
       const content = (m.message as { content?: { type: string; text?: string }[] })?.content ?? [];
       const t = content.filter((c) => c.type === "text").map((c) => c.text).join("");
@@ -174,13 +148,12 @@ export async function runClaude(o: RunOptions): Promise<RunResult> {
   if (buf) onLine(buf);
   if (aborted) throw abortError();
 
-  const r = result as (Msg & { is_error?: boolean; result?: string; total_cost_usd?: number; duration_ms?: number; structured_output?: unknown }) | null;
+  const r = result as (Msg & { is_error?: boolean; result?: string }) | null;
   if (!r || r.is_error || r.subtype !== "success" || apiError) throw new JobError(friendly(r?.subtype, apiError || (resetsAt ? "rate_limit" : ""), String(r?.result ?? text ?? ""), stderr, code, resetsAt));
-  return { text: typeof r.result === "string" ? r.result : text, structured: r.structured_output, costUsd: r.total_cost_usd ?? 0, durationMs: r.duration_ms ?? 0 };
 }
 
 /** Human-readable message for a failed run. */
-export function friendly(subtype: string | undefined, apiError: string, text: string, stderr: string, code: number | null, resetsAt = 0): string {
+function friendly(subtype: string | undefined, apiError: string, text: string, stderr: string, code: number | null, resetsAt = 0): string {
   // Long result text is Claude's own prose (it may talk about a product's /login page): only short texts are CLI errors.
   const all = `${apiError} ${text.length < 300 ? text : ""} ${stderr}`;
   if (/authentication|not logged in|please run \/login|invalid api key|oauth token/i.test(all))
@@ -192,7 +165,6 @@ export function friendly(subtype: string | undefined, apiError: string, text: st
   }
   if (/billing|credit balance/i.test(all)) return "Claude Code couldn't run because of a billing problem on your account. Check it in a terminal with `claude`, then try again.";
   if (/overloaded|529/i.test(all)) return "Claude is busy right now. Try again in a minute.";
-  if (subtype === "error_max_structured_output_retries") return "Claude Code couldn't produce a valid result. Try again.";
   if (subtype === "error_max_turns") return "Claude Code ran out of steps before it finished. Try again.";
   const last = (text || stderr).trim().split("\n").pop()?.slice(0, 200);
   if (code && code !== 0) return `Claude Code stopped unexpectedly (exit code ${code})${last ? `: ${last}` : ""}. Try again.`;

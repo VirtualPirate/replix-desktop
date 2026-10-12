@@ -30,7 +30,6 @@ const api: ReplixApi = {
     pickFolder: invoke("files:pickFolder") as ReplixApi["files"]["pickFolder"],
     statFolder: invoke("files:statFolder") as ReplixApi["files"]["statFolder"],
     pathFor: (file) => webUtils.getPathForFile(file),
-    importAsset: invoke("files:importAsset") as ReplixApi["files"]["importAsset"],
     save: invoke("files:save") as ReplixApi["files"]["save"],
     reveal: invoke("files:reveal") as ReplixApi["files"]["reveal"],
     url: fileUrl,
@@ -41,11 +40,6 @@ const api: ReplixApi = {
     list: invoke("jobs:list") as ReplixApi["jobs"]["list"],
     onEvent: (cb) => on(Events.job, cb),
   },
-  watch: {
-    set: invoke("watch:set") as ReplixApi["watch"]["set"],
-    onChange: (cb) => on(Events.watch, cb),
-  },
-  share: { link: invoke("share:link") as ReplixApi["share"]["link"] },
   shell: { openExternal: invoke("shell:openExternal") as ReplixApi["shell"]["openExternal"] },
 };
 

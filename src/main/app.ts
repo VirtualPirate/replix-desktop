@@ -1,4 +1,4 @@
-// App lifecycle, the main window, and wiring of db/ipc/files/share/watch.
+// App lifecycle, the main window, and wiring of db/ipc/files.
 import { app, BrowserWindow, dialog, Menu } from "electron";
 import { join, resolve } from "node:path";
 import { cancelAll } from "./claude";
@@ -6,8 +6,6 @@ import { closeDb, openDb } from "./db";
 import { handleRxFile, registerRxFileScheme } from "./files";
 import { openExternal, registerIpc } from "./ipc";
 import { dbFile } from "./paths";
-import { closeShare } from "./share";
-import { stopAllWatchers } from "./watch";
 
 const BG = "#0f0f10"; // --rx-bg (src/styles/tokens.css)
 let mainWindow: BrowserWindow | null = null;
@@ -90,7 +88,7 @@ export function startApp() {
     if (process.platform !== "darwin") app.quit();
   });
   app.on("will-quit", () => {
-    for (const stop of [cancelAll, stopAllWatchers, closeShare, closeDb]) {
+    for (const stop of [cancelAll, closeDb]) {
       try {
         stop();
       } catch (e) {

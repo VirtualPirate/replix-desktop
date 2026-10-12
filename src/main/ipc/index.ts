@@ -1,25 +1,25 @@
 // ipcMain handlers for every ReplixApi method. Channel = "<namespace>:<method>".
 // Inputs come from the renderer: shapes are checked here, at the trust boundary.
+import { isAbsolute } from "node:path";
 import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
-import { Events, type AppInfo, type DbChanges, type JobEvent, type JobInputs, type WatchInput } from "@shared/ipc";
-import type { JobKind } from "@shared/types";
+import { Events, type AppInfo, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
+import { MODELS, OPTION_KEYS, checkOptions } from "@shared/options";
+import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
-import { importAsset, pickFolder, reveal, saveFile, statFolder } from "../files";
-import { link } from "../share";
-import { setWatch } from "../watch";
+import { allowed, pickFolder, reveal, saveFile, statFolder } from "../files";
 
-const JOB_KINDS: JobKind[] = ["analyze", "plan", "chat", "reimagine", "describe", "film", "render", "refresh"];
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
 }
 const obj = (v: unknown, what: string) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : fail(what));
 const str = (v: unknown, what: string) => (typeof v === "string" && v.length > 0 ? v : fail(what));
-const int = (v: unknown, what: string) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : fail(what));
 const id = (v: unknown, what: string) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : fail(what));
 const arr = (v: unknown, what: string) => (v === undefined || Array.isArray(v) ? ((v ?? []) as unknown[]) : fail(what));
+/** An existing file under <userData> (an earlier version's index.html). */
+const own = async (v: unknown, what: string) => ((await allowed(str(v, what))) ? (v as string) : fail(what));
 
 function checkChanges(v: unknown): DbChanges {
   const c = obj(v, "changes");
@@ -32,35 +32,32 @@ function checkChanges(v: unknown): DbChanges {
   for (const d of arr((c.demos as { upsert?: unknown[] } | undefined)?.upsert, "demos")) {
     const demo = obj(d, "demo");
     str(demo.projectId, "demo projectId");
-    arr(demo.chat, "demo chat");
-    arr(demo.versions, "demo versions");
+    for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
+    obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) obj(c.settings, "settings");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "model") fail("setting");
   return c as DbChanges;
 }
 
-/** Sends to every window (the UI listens; offscreen render windows ignore it). */
-export function broadcast(channel: string, payload: unknown): void {
-  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
+/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model reaches argv. */
+async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInputs[JobKind]]> {
+  if (kind !== "make" && kind !== "render") fail("job kind");
+  const i = obj(input, "job input");
+  const version = Number.isInteger(i.version) && (i.version as number) >= 1 ? (i.version as number) : fail("version");
+  const base = { projectId: id(i.projectId, "projectId"), demoId: id(i.demoId, "demoId"), runId: id(i.runId, "runId"), version, options: checkOptions(i.options) };
+  if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
+  const model = MODELS.find((m) => m.id === i.model)?.id ?? fail("model");
+  const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed
+  const history = Array.isArray(i.history) && i.history.length <= 5 && i.history.every((h) => typeof h === "string") ? (i.history as string[]) : fail("history");
+  const changed = Array.isArray(i.changed) && i.changed.every((k) => OPTION_KEYS.includes(k)) ? (i.changed as OptionKey[]) : fail("changed");
+  const folder = typeof i.folder === "string" && isAbsolute(i.folder) ? i.folder : fail("folder"); // make() reports a missing one
+  const previous = i.previous === null ? null : await own(i.previous, "previous");
+  return [kind, { ...base, folder, model, prompt, history, previous, changed } satisfies MakeInput];
 }
 
-const finished = new Set(["done", "error", "cancelled"]);
-const recorded = new Set<string>();
-/** Forwards a job's events to the UI and keeps its row in the jobs table. */
-function emitJob(e: JobEvent): void {
-  try {
-    if (!recorded.has(e.jobId)) {
-      recorded.add(e.jobId);
-      db.jobStarted(e); // idempotent: a no-op when jobs:start already wrote the row
-    }
-    if (finished.has(e.type)) {
-      recorded.delete(e.jobId);
-      db.jobFinished(e.jobId, e.type as "done" | "error" | "cancelled", e.type === "error" ? e.message : undefined);
-    }
-  } catch (err) {
-    console.error("[jobs] could not record", e.jobId, err);
-  }
-  broadcast(Events.job, e);
+/** Sends to every window (the UI listens; offscreen render windows ignore it). */
+function broadcast(channel: string, payload: unknown): void {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
 }
 
 const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
@@ -76,44 +73,18 @@ export function registerIpc(): void {
 
   handle("files:pickFolder", (e) => pickFolder(win(e)));
   handle("files:statFolder", (_e, path) => statFolder(str(path, "path")));
-  handle("files:importAsset", (_e, input) => {
-    const i = obj(input, "asset");
-    return importAsset({ projectId: str(i.projectId, "projectId"), demoId: str(i.demoId, "demoId"), path: str(i.path, "path"), kind: str(i.kind, "kind") as never });
-  });
   handle("files:save", (e, input) => {
     const i = obj(input, "save input");
-    if (i.from === undefined && typeof i.text !== "string") fail("save input: from or text");
-    return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: i.from === undefined ? undefined : str(i.from, "from"), text: i.text as string | undefined });
+    return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
   handle("files:reveal", (_e, path) => reveal(str(path, "path")));
 
-  handle("jobs:start", (_e, kind, input) => {
-    if (!JOB_KINDS.includes(kind as JobKind)) fail("job kind");
-    // Ids and version numbers become folder names that jobs create and delete: no path tricks.
-    const ji = obj(input, "job input");
-    for (const key of ["projectId", "demoId", "fromProjectId", "fromDemoId"] as const) if (key === "projectId" || ji[key] !== undefined) id(ji[key], key);
-    for (const key of ["version", "fromVersion"] as const) if (ji[key] !== undefined) int(ji[key], key);
-    const { jobId } = startJob(kind as JobKind, input as JobInputs[JobKind], emitJob);
-    // Row now, before its first event (a job that already finished keeps its status: jobStarted never resets it).
-    const i = input as { projectId: string; demoId?: string };
-    if (!recorded.has(jobId)) db.jobStarted({ jobId, kind: kind as JobKind, projectId: i.projectId, demoId: i.demoId, startedAt: Date.now() });
-    return { jobId };
+  handle("jobs:start", async (_e, kind, input) => {
+    const [k, i] = await checkJob(kind, input);
+    return startJob(k, i, (e) => broadcast(Events.job, e));
   });
   handle("jobs:cancel", (_e, jobId) => cancelJob(str(jobId, "jobId")));
   handle("jobs:list", () => listJobs());
-
-  handle("watch:set", (_e, input) => {
-    const i = obj(input, "watch input");
-    str(i.demoId, "demoId");
-    str(i.folder, "folder");
-    if (i.on && (!Array.isArray(i.sceneViews) || !Array.isArray(i.views))) fail("watch views");
-    setWatch(i as WatchInput, (c) => broadcast(Events.watch, c));
-  });
-
-  handle("share:link", (_e, input) => {
-    const i = obj(input, "share input");
-    return link({ demoId: str(i.demoId, "demoId"), version: int(i.version, "version") });
-  });
 
   handle("shell:openExternal", (_e, url) => openExternal(str(url, "url")));
 }

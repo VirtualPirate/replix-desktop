@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { CaptionPreset, Model, Music, Options, VideoFormat, Voice } from "./types";
+import type { CaptionPreset, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
 
 export const MODELS: { id: Model; label: string; description: string }[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
@@ -25,6 +25,9 @@ export const TRACKS: { id: Music; label: string }[] = [
   { id: "pulse", label: "Pulse" },
   { id: "off", label: "Off" },
 ];
+
+/** One composer pill per key, in tab order. */
+export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "autoZoom"];
 
 export const FORMATS: VideoFormat[] = ["16:9", "9:16", "1:1"];
 /** Output size per format. */

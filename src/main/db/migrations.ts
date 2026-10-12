@@ -81,4 +81,35 @@ export const migrations: string[] = [
   );
   CREATE INDEX jobs_status ON jobs(status);
   `,
+  /* 2: the minimal app. Old rows are not converted. */ `
+  DROP TABLE messages;
+  DROP TABLE versions;
+  DROP TABLE jobs;
+  DROP TABLE demos;
+  DROP TABLE projects;
+  DROP TABLE settings;
+  CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    folder TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE demos (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    model TEXT NOT NULL,
+    tab TEXT NOT NULL,
+    options TEXT NOT NULL,
+    changed TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    versions TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX demos_project ON demos(project_id);
+  `,
 ];

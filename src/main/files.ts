@@ -1,14 +1,13 @@
-// Folders, assets, save dialog, and the rx-file:// protocol that serves local files to the renderer.
+// Folders, the save dialog, and the rx-file:// protocol that serves files under <userData> to the renderer.
 import { app, BrowserWindow, dialog, protocol, shell } from "electron";
-import { constants, createReadStream, promises as fs, realpathSync } from "node:fs";
-import { basename, extname, join, relative, resolve, isAbsolute } from "node:path";
+import { createReadStream, promises as fs, realpathSync } from "node:fs";
+import { basename, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
-import type { AssetKind, FolderInfo } from "@shared/ipc";
-import { projectFolders } from "./db";
-import { assetsDir, userData } from "./paths";
+import type { FolderInfo } from "@shared/ipc";
+import { userData } from "./paths";
 
-/** Folders never worth counting or watching. */
-export const HEAVY_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "vendor", "target", ".venv", "venv", "__pycache__", ".svelte-kit", ".nuxt", ".output", ".idea", ".vscode"]);
+/** Folders never worth counting. */
+const HEAVY_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "vendor", "target", ".venv", "venv", "__pycache__", ".svelte-kit", ".nuxt", ".output", ".idea", ".vscode"]);
 const MAX_ENTRIES = 50_000;
 
 export async function statFolder(path: string): Promise<FolderInfo | null> {
@@ -48,35 +47,10 @@ export async function pickFolder(win: BrowserWindow | null): Promise<FolderInfo 
   return r.canceled || !r.filePaths[0] ? null : statFolder(r.filePaths[0]);
 }
 
-const ASSET_KINDS: AssetKind[] = ["music", "voice", "subtitles", "logo"];
-const safeId = (id: unknown): id is string => typeof id === "string" && /^[\w-]{1,64}$/.test(id);
-
-/** Copies a picked/dropped file into the demo's assets folder under a safe, unique name. */
-export async function importAsset(input: { projectId: string; demoId: string; path: string; kind: AssetKind }): Promise<{ path: string; name: string }> {
-  if (!safeId(input.projectId) || !safeId(input.demoId)) throw new Error("Invalid project or demo id");
-  if (!ASSET_KINDS.includes(input.kind)) throw new Error("Invalid asset kind");
-  const src = resolve(input.path);
-  if (!(await fs.stat(src)).isFile()) throw new Error("Not a file");
-  const dir = assetsDir(input.projectId, input.demoId);
-  await fs.mkdir(dir, { recursive: true });
-  const name = basename(src);
-  const ext = extname(name).replace(/[^\w.]/g, "").slice(0, 10);
-  const stem = `${input.kind}-${basename(name, extname(name)).replace(/[^\w.-]+/g, "-").replace(/^[.-]+/, "").slice(0, 60) || "file"}`;
-  for (let i = 1; ; i++) {
-    const dest = join(dir, `${stem}${i > 1 ? `-${i}` : ""}${ext}`);
-    try {
-      await fs.copyFile(src, dest, constants.COPYFILE_EXCL);
-      return { path: dest, name };
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST" || i > 999) throw e;
-    }
-  }
-}
-
-/** Save dialog (Downloads by default; REPLIX_SAVE_DIR skips it). Copies `from` or writes `text`. */
-export async function saveFile(win: BrowserWindow | null, input: { defaultName: string; from?: string; text?: string }): Promise<string | null> {
+/** Save dialog (Downloads by default; REPLIX_SAVE_DIR skips it) that copies `from`. */
+export async function saveFile(win: BrowserWindow | null, input: { defaultName: string; from: string }): Promise<string | null> {
   const name = basename(String(input.defaultName || "replix-export")) || "replix-export";
-  if (input.from && !(await allowed(input.from))) throw new Error("File is outside Replix's folders");
+  if (!(await allowed(input.from))) throw new Error("File is outside Replix's folder");
   let dest: string | undefined;
   if (process.env.REPLIX_SAVE_DIR) {
     await fs.mkdir(process.env.REPLIX_SAVE_DIR, { recursive: true });
@@ -87,27 +61,21 @@ export async function saveFile(win: BrowserWindow | null, input: { defaultName: 
     if (r.canceled || !r.filePath) return null;
     dest = r.filePath;
   }
-  if (input.from) await fs.copyFile(input.from, dest);
-  else await fs.writeFile(dest, input.text ?? "");
+  await fs.copyFile(input.from, dest);
   return dest;
 }
 
 export const reveal = (path: string) => shell.showItemInFolder(resolve(path));
 
-/* ---------------- serving files: rx-file:// and the share server ---------------- */
+/* ---------------- rx-file:// ---------------- */
 
 const TYPES: Record<string, string> = {
-  ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
-  ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".ico": "image/x-icon",
-  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".json": "application/json", ".txt": "text/plain; charset=utf-8", ".srt": "text/plain; charset=utf-8", ".vtt": "text/vtt; charset=utf-8",
-  ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
+  ".mp4": "video/mp4", ".png": "image/png", ".jpg": "image/jpeg", ".html": "text/html; charset=utf-8", ".json": "application/json",
 };
-export const contentType = (path: string) => TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
+const contentType = (path: string) => TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
 
 /** A single `bytes=` range → inclusive [start, end]; null = whole file; "bad" = 416. */
-export function parseRange(header: string | null | undefined, size: number): { start: number; end: number } | null | "bad" {
+function parseRange(header: string | null | undefined, size: number): { start: number; end: number } | null | "bad" {
   const m = header?.match(/^bytes=(\d*)-(\d*)$/);
   if (!m) return null; // absent, or multi-range: serve the whole file
   let start: number, end: number;
@@ -122,8 +90,8 @@ export function parseRange(header: string | null | undefined, size: number): { s
   return start > end || start >= size ? "bad" : { start, end };
 }
 
-/** Status, headers and the byte range to stream for a file request (shared by rx-file:// and the share server). */
-export async function fileResponse(path: string, rangeHeader: string | null | undefined) {
+/** Status, headers and the byte range to stream for a file request. */
+async function fileResponse(path: string, rangeHeader: string | null | undefined) {
   const { size } = await fs.stat(path);
   const range = parseRange(rangeHeader, size);
   const headers: Record<string, string> = { "Content-Type": contentType(path), "Accept-Ranges": "bytes" };
@@ -149,17 +117,14 @@ const real = (p: string) => {
   }
 };
 
-/** Only files under <userData> or a known project folder (symlinks resolved) may be served or copied out. */
+/** Only existing files under <userData> (symlinks resolved) may be served, copied out or rendered. */
 export async function allowed(path: string): Promise<boolean> {
   const target = real(resolve(path));
-  if (!target) return false;
-  return [userData(), ...projectFolders()].some((root) => {
-    const r = real(root);
-    return r !== null && inside(r, target);
-  });
+  const root = real(userData());
+  return target !== null && root !== null && inside(root, target);
 }
 
-export const RX_SCHEME = "rx-file";
+const RX_SCHEME = "rx-file";
 
 /** Must run before app ready. */
 export function registerRxFileScheme(): void {

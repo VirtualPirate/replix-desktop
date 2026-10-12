@@ -54,7 +54,7 @@ async function loginPath(): Promise<string | null> {
 }
 
 /** "2.1.296 (Claude Code)" → "2.1.296". */
-export const parseVersion = (out: string) => out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? null;
+const parseVersion = (out: string) => out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? null;
 
 async function version(path: string): Promise<string | null> {
   try {
