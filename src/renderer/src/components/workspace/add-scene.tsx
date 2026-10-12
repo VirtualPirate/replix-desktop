@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { mockScreens, sceneIdeas, type MockKind } from "@/lib/taskly";
-import { sceneFromDescription, sceneFromScreen } from "@/lib/storyboard";
-import type { Scene } from "@shared/types";
+import { useRef, useState } from "react";
+import { sceneFromScreen } from "@/lib/storyboard";
+import { describeScene } from "@/lib/orchestrator";
+import type { Scene, SceneIdea } from "@shared/types";
 import { useStore, type Workspace } from "@/lib/store";
-import { TasklyThumb } from "@/components/taskly/screens";
+import { ViewThumb } from "@/components/views/view-thumb";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Segmented } from "@/components/ui/controls";
@@ -14,12 +14,11 @@ import { cn } from "@/components/ui/cn";
 // "Add a scene": describe it and let Replix plan it, or pick a screen.
 
 type Tab = "describe" | "pick";
-const PLAN_MS = 1000;
 
 /** Ideas whose keywords don't appear in any current scene. */
-function unusedIdeas(scenes: Scene[]) {
+function unusedIdeas(ideas: SceneIdea[], scenes: Scene[]) {
   const text = scenes.map((s) => `${s.title} ${s.narration}`.toLowerCase()).join(" ");
-  return sceneIdeas.filter((i) => !i.match.some((m) => text.includes(m))).slice(0, 6);
+  return ideas.filter((i) => !i.match.some((m) => text.includes(m.toLowerCase()))).slice(0, 6);
 }
 
 export function AddSceneDialog({
@@ -39,15 +38,17 @@ export function AddSceneDialog({
   const addScene = useStore((s) => s.addScene);
   const [tab, setTab] = useState<Tab>("describe");
   const [text, setText] = useState("");
-  const [screen, setScreen] = useState<MockKind | null>(null);
+  const [screen, setScreen] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [position, setPosition] = useState(at);
   const [planning, setPlanning] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  // Closing while Claude plans the scene drops its answer.
+  const open_ = useRef(open);
+  open_.current = open;
 
   const scenes = project.scenes;
-  const ideas = unusedIdeas(scenes);
+  const views = project.analysis?.views ?? [];
+  const ideas = unusedIdeas(project.analysis?.ideas ?? [], scenes);
   const ready = tab === "describe" ? text.trim().length > 0 : screen !== null;
 
   const finish = (scene: Scene) => {
@@ -56,11 +57,14 @@ export function AddSceneDialog({
     onClose();
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!ready || planning) return;
-    if (tab === "pick" && screen) return finish(sceneFromScreen(screen, note));
+    const view = views.find((v) => v.id === screen);
+    if (tab === "pick" && view) return finish(sceneFromScreen(view, note));
     setPlanning(true);
-    timer.current = window.setTimeout(() => finish(sceneFromDescription(text)), PLAN_MS);
+    const scene = await describeScene(project.id, position, text.trim());
+    setPlanning(false);
+    if (scene && open_.current) finish(scene);
   };
 
   return (
@@ -131,7 +135,7 @@ export function AddSceneDialog({
                   submit();
                 }
               }}
-              placeholder="For example: show how a teammate is invited to a project"
+              placeholder={ideas[0] ? `For example: ${ideas[0].label.charAt(0).toLowerCase()}${ideas[0].label.slice(1)}` : "For example: show how a teammate is invited"}
               className="text-subheadline"
             />
             {ideas.length ? (
@@ -154,21 +158,21 @@ export function AddSceneDialog({
         ) : (
           <div role="tabpanel" id="add-scene-panel-pick" aria-labelledby="add-scene-tab-pick" className="flex flex-col gap-lg">
             <div role="radiogroup" aria-label="Screen" className="grid grid-cols-3 gap-sm">
-              {mockScreens.map((m) => {
-                const on = screen === m.kind;
+              {views.map((m) => {
+                const on = screen === m.id;
                 return (
                   <button
-                    key={m.kind}
+                    key={m.id}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => setScreen(m.kind)}
+                    onClick={() => setScreen(m.id)}
                     className={cn(
                       "flex flex-col gap-xs rounded-md border p-xs text-left transition-[border-color,box-shadow] duration-(--rx-dur)",
                       on ? "border-selected-border bg-selected-fill" : "border-border hover:border-border-strong",
                     )}
                   >
-                    <TasklyThumb kind={m.kind} className="rounded-xs" />
+                    <ViewThumb src={m.image} className="rounded-xs" />
                     <span className={cn("truncate px-2xs text-footnote", on ? "font-semibold text-text" : "text-muted")}>{m.name}</span>
                   </button>
                 );
@@ -176,7 +180,7 @@ export function AddSceneDialog({
             </div>
             <Form>
               <Field label="What happens on this screen?" htmlFor="add-note" optional>
-                <Input id="add-note" name="note" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Drag a card to Done" />
+                <Input id="add-note" name="note" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} placeholder={views.find((v) => v.id === screen)?.line || "What the viewer sees happen"} />
               </Field>
             </Form>
           </div>

@@ -1,14 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import { FolderSimple } from "@phosphor-icons/react/ssr";
 import { useEffect, useState } from "react";
-import { fileCountFor, sourceLabel, useStore, videoFileName, voiceNames, type Workspace } from "@/lib/store";
+import { fileCountFor, sourceLabel, useStore, type Workspace } from "@/lib/store";
 import type { VideoFormat } from "@shared/types";
-import { formatTime, sceneStart, totalDuration } from "@/lib/storyboard";
-import { mockName, promptSuggestions, screenById, targetLabel, tasklyScreens } from "@/lib/taskly";
-import { creatingState, understandingState } from "@/lib/timelines";
-import { useNow } from "@/lib/use-now";
+import { formatTime, sceneStart, targetLabel, totalDuration, viewOf } from "@/lib/storyboard";
+import { useAnalysisJob, useDemoJob } from "@/lib/jobs";
+import { reimagineScene } from "@/lib/orchestrator";
 import { usePlayback } from "@/lib/playback";
-import { TasklyThumb } from "@/components/taskly/screens";
+import { ViewThumb } from "@/components/views/view-thumb";
+import { VersionVideo } from "@/components/video/version-video";
 import { Chip } from "@/components/ui/chip";
 import { Segmented } from "@/components/ui/controls";
 import { cn } from "@/components/ui/cn";
@@ -30,7 +30,7 @@ function SourceNode({ project }: { project: Workspace }) {
         </span>
         <div className="min-w-0">
           <p className="truncate text-subheadline font-semibold">{project.code.value || sourceLabel(project)}</p>
-          <p className="tabular font-mono text-footnote text-muted">{fileCountFor(project)} files</p>
+          {fileCountFor(project) ? <p className="tabular font-mono text-footnote text-muted">{fileCountFor(project)} files</p> : null}
         </div>
       </div>
     </Node>
@@ -43,14 +43,19 @@ const canvasPad = "px-xl py-3xl @xl:px-4xl @xl:py-4xl";
 
 /* ---------------- understanding + login ---------------- */
 
+/** Shimmer tiles while Claude Code is still transcribing screens. */
+const PLACEHOLDERS = 6;
+
 function Analysing({ project }: { project: Workspace }) {
-  const now = useNow(true, 100);
-  const st = understandingState(now - project.createdAt, fileCountFor(project));
+  const job = useAnalysisJob(project.projectId);
+  const views = job?.views ?? [];
   const counters = [
-    ["Screens", st.screens],
-    ["Features", st.features],
-    ["Flows", st.workflows],
+    ["Screens", job?.counts?.screens ?? views.length],
+    ["Features", job?.counts?.features ?? 0],
+    ["Flows", job?.counts?.workflows ?? 0],
   ] as const;
+  // Until it finishes we don't know how many views are coming: keep a few placeholders, then one.
+  const waiting = job ? Math.max(views.length < PLACEHOLDERS ? PLACEHOLDERS - views.length : 1, 0) : 0;
   return (
     <NodeCanvas edges={[{ from: "source", to: "screens" }]} className={cn("grid grid-cols-1 items-start gap-4xl @xl:grid-cols-[180px_minmax(0,1fr)] @xl:gap-6xl", canvasPad)}>
       <SourceNode project={project} />
@@ -67,19 +72,19 @@ function Analysing({ project }: { project: Workspace }) {
           </ul>
         </div>
         <ol className="grid grid-cols-[repeat(auto-fill,minmax(var(--rx-tile-min),1fr))] gap-sm p-lg">
-          {tasklyScreens.map((s, i) => (
-            <li key={s.id}>
-              {i < st.screens ? (
-                <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-                  <TasklyThumb kind={s.view} />
-                  <p className="mt-xs truncate px-2xs text-footnote text-muted">{s.name}</p>
-                </motion.div>
-              ) : (
-                <div aria-hidden="true">
-                  <div className="shimmer aspect-video rounded-sm" />
-                  <div className="shimmer mt-xs h-4 w-2/3 rounded-pill" />
-                </div>
-              )}
+          {views.map((v) => (
+            <li key={v.id}>
+              <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+                <ViewThumb src={v.image} />
+                <p className="mt-xs truncate px-2xs text-footnote text-muted">{v.name}</p>
+              </motion.div>
+            </li>
+          ))}
+          {/* Before the job starts or after it failed, the tiles stay still. */}
+          {Array.from({ length: job ? waiting : PLACEHOLDERS }, (_, i) => (
+            <li key={`wait-${i}`} aria-hidden="true">
+              <div className={cn("aspect-video rounded-sm", job ? "shimmer" : "bg-surface-muted")} />
+              <div className={cn("mt-xs h-4 w-2/3 rounded-pill", job ? "shimmer" : "bg-surface-muted")} />
             </li>
           ))}
         </ol>
@@ -103,7 +108,7 @@ function ProductNode({ project, compact = false }: { project: Workspace; compact
     <Node id="product" label="What Replix found in your codebase" className={compact ? "w-full max-w-[340px]" : undefined}>
       {compact ? (
         <div className="flex items-center gap-md p-md">
-          <TasklyThumb kind="dashboard" className="w-28 shrink-0" />
+          <ViewThumb src={a.views[0]?.image} className="w-28 shrink-0" />
           <div className="min-w-0">
             <p className="truncate text-subheadline font-semibold">{a.productName}</p>
             <p className="truncate text-footnote text-muted">{a.summary}</p>
@@ -114,7 +119,7 @@ function ProductNode({ project, compact = false }: { project: Workspace; compact
         </div>
       ) : (
       <div className="p-xl">
-        <TasklyThumb kind="dashboard" className="mb-lg" />
+        <ViewThumb src={a.views[0]?.image} className="mb-lg" />
         <h1 className="text-large-title font-semibold tracking-tight">
           {a.productName}, {a.summary}
         </h1>
@@ -164,13 +169,15 @@ function ProductNode({ project, compact = false }: { project: Workspace; compact
 }
 
 function FeaturesNode({ project }: { project: Workspace }) {
-  const features = project.analysis!.features;
+  const a = project.analysis!;
+  const features = a.features;
+  const imageFor = (screenId: string) => viewOf(a, a.screens.find((x) => x.id === screenId)?.view ?? screenId)?.image;
   return (
     <Node id="features" label="Features">
       <ul className="flex flex-col divide-y divide-border">
         {features.map((f) => (
           <li key={f.id} className="flex items-center gap-md px-md py-md">
-            <TasklyThumb kind={screenById(f.screenId).view} className="w-20 shrink-0" />
+            <ViewThumb src={imageFor(f.screenId)} className="w-20 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-subheadline font-semibold">{f.name}</p>
               <p className="truncate text-footnote text-muted">{f.description}</p>
@@ -256,7 +263,7 @@ export function BriefCanvas({ project, onPick, waiting }: { project: Workspace; 
             <p className="mt-2xs text-subheadline text-muted">Describe it in the chat, or start from one of these.</p>
           </div>
           <ul className="grid gap-sm @lg:grid-cols-2">
-            {promptSuggestions.map((s) => (
+            {(project.analysis?.suggestions ?? []).map((s) => (
               <li key={s.label}>
                 <button
                   type="button"
@@ -312,8 +319,13 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
   const s = useStore.getState();
   const creating = project.phase === "creating";
   const done = project.phase === "done";
-  const now = useNow(creating, 100);
-  const cr = creating && project.createStartedAt ? creatingState(now - project.createStartedAt, project.scenes, voiceNames[project.settings.voice]) : null;
+  // The film (or teaser render) job: progress, the scene being filmed, how many are done.
+  const job = useDemoJob(project.id);
+  const cr = creating ? (job && (job.kind === "film" || job.kind === "render") ? job : { pct: 0, filming: 0, filmed: 0 }) : null;
+  const views = project.analysis?.views ?? [];
+  const version = project.versions.find((v) => v.number === project.version);
+  // Done and unchanged: the real rendered video. Edited since: the storyboard preview.
+  const video = done && !project.needsUpdate && version?.video ? version.video : null;
   const total = totalDuration(project.scenes);
   const selectedIndex = project.scenes.findIndex((x) => x.id === project.selectedSceneId);
   const { seek } = usePlayback.getState();
@@ -328,7 +340,7 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
   };
 
   // While creating, the preview shows whichever scene is being filmed.
-  const filming = cr?.filming ?? -1;
+  const filming = cr ? cr.filming : -1;
   useEffect(() => {
     if (filming < 0) return;
     let t = 0;
@@ -368,7 +380,7 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
             ? `Scene ${Math.min(project.scenes.length, cr.filming + 1)} of ${project.scenes.length} · ${Math.round(cr.pct * 100)}%`
             : `${formatTime(total)} · ${project.scenes.length} scenes`}
         </span>
-        {done ? <DownloadButton size="regular" fileName={videoFileName(project.name, project.demoName, project.version)} demoId={project.id} version={project.version} /> : null}
+        {done ? <DownloadButton size="regular" demoId={project.id} version={project.version} /> : null}
       </div>
 
       {cr ? (
@@ -379,25 +391,31 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
 
       {/* Preview */}
       <div className="min-h-0 flex-1 py-sm">
+        {video ? (
+          <VersionVideo src={video} format={version?.format ?? project.brief.format} final />
+        ) : (
         <Preview
           scenes={project.scenes}
+          views={views}
+          productName={project.name}
           settings={project.settings}
           format={project.brief.format}
-          final={done}
           targetFor={selected && selected.fx.focusMode === "manual" && project.tab === "scene" && !creating ? selected.id : null}
           picking={picking}
           onPick={(target) => {
             if (!selected) return;
-            s.updateFx(project.id, selected.id, { focusMode: "manual", target }, `Scene ${selectedIndex + 1}: focus set to ${targetLabel(selected.screen, target)}`);
+            s.updateFx(project.id, selected.id, { focusMode: "manual", target }, `Scene ${selectedIndex + 1}: focus set to ${targetLabel(viewOf(project.analysis, selected.screen), target)}`);
             onPicked();
           }}
         />
+        )}
       </div>
       </div>
 
       {/* Timeline */}
       <Timeline
         scenes={project.scenes}
+        views={views}
         selectedId={project.selectedSceneId}
         mode={creating ? "creating" : "edit"}
         filmed={cr?.filmed ?? 0}
@@ -406,14 +424,7 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
           jump(i);
         }}
         onDelete={(id) => s.deleteScene(project.id, id)}
-        onReimagine={(id) =>
-          new Promise<void>((resolve) =>
-            window.setTimeout(() => {
-              s.reimagineScene(project.id, id);
-              resolve();
-            }, 1100),
-          )
-        }
+        onReimagine={(id) => reimagineScene(project.id, id)}
         onAdd={(at) => setAdding((a) => ({ open: true, at, key: a.key + 1 }))}
         onReorder={(next, from, to) => s.setScenes(project.id, next, `You moved scene ${from + 1} to position ${to + 1}`)}
       />
@@ -434,7 +445,7 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
       />
       {selected && !creating ? (
         <p className="sr-only" aria-live="polite">
-          Scene {selectedIndex + 1} selected, showing {mockName(selected.screen)}
+          Scene {selectedIndex + 1} selected, showing {viewOf(project.analysis, selected.screen)?.name ?? selected.screen}
         </p>
       ) : null}
     </div>

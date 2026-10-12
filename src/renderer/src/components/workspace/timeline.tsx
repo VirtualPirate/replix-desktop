@@ -4,9 +4,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { Check, DotsThree, Gauge, MagicWand, Pause, Play, Plus, Trash } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { formatTime, sceneAt, sceneStart, totalDuration } from "@/lib/storyboard";
-import type { Scene } from "@shared/types";
+import type { ProductView, Scene } from "@shared/types";
 import { usePlayback } from "@/lib/playback";
-import { TasklyThumb } from "@/components/taskly/screens";
+import { ViewThumb } from "@/components/views/view-thumb";
 import { Button, IconButton } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
@@ -84,6 +84,7 @@ function Progress({ scenes, index }: { scenes: Scene[]; index: number }) {
 
 function Clip({
   scene,
+  image,
   index,
   scenes,
   selected,
@@ -97,6 +98,7 @@ function Clip({
   onAddAfter,
 }: {
   scene: Scene;
+  image: string | undefined;
   index: number;
   scenes: Scene[];
   selected: boolean;
@@ -138,7 +140,7 @@ function Clip({
         )}
       >
         <div className="relative h-14 overflow-hidden border-b border-border">
-          <TasklyThumb kind={scene.screen} className="rounded-none border-0" />
+          <ViewThumb src={image} className="rounded-none border-0" />
           <span className="tabular absolute left-2xs top-2xs rounded-pill bg-scrim px-xs font-mono text-caption text-text">{index + 1}</span>
           {done ? (
             <span className="absolute right-2xs top-2xs grid size-5 place-items-center rounded-pill bg-active text-on-active shadow-sm">
@@ -173,6 +175,7 @@ function Clip({
 
 export function Timeline({
   scenes,
+  views = [],
   selectedId,
   mode = "edit",
   filmed = 0,
@@ -183,6 +186,8 @@ export function Timeline({
   onReorder,
 }: {
   scenes: Scene[];
+  /** analysis.views, for the scene thumbnails. */
+  views?: ProductView[];
   selectedId: string | null;
   mode?: Mode;
   filmed?: number;
@@ -302,6 +307,7 @@ export function Timeline({
                   <Clip
                     key={scene.id}
                     scene={scene}
+                    image={views.find((v) => v.id === scene.screen)?.image}
                     index={i}
                     scenes={scenes}
                     selected={mode === "edit" && selectedId === scene.id}

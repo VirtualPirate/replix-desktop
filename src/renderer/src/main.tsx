@@ -7,11 +7,15 @@ import "@fontsource-variable/oswald/wght.css";
 import "./app/globals.css";
 import { api } from "@/lib/api";
 import { startDbSync } from "@/lib/db-sync";
+import { startJobsBridge } from "@/lib/jobs";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import RootLayout from "./app/layout";
 
-startDbSync(api, useStore).catch((e) => {
+startDbSync(api, useStore)
+  // Jobs apply their results to the store, so they start once projects are loaded.
+  .then(startJobsBridge)
+  .catch((e) => {
   console.error(e);
   useToast.getState().show("Couldn’t open your projects. Restart Replix to try again.");
 });

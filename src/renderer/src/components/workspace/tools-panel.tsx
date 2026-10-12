@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowsClockwise, FilmStrip, Plus, X } from "@phosphor-icons/react/ssr";
 import { useId, useRef, type CSSProperties, type ReactNode } from "react";
-import { defaultTarget, mockName, mockScreens, targetLabel, type MockKind } from "@/lib/taskly";
-import { formatTime, totalDuration } from "@/lib/storyboard";
+import { formatTime, targetLabel, totalDuration, viewOf } from "@/lib/storyboard";
+import { attachFile, createVideo } from "@/lib/orchestrator";
 import type { Scene, SceneFx } from "@shared/types";
 import { captionColours, captionFills, captionFonts, captionPresets, captionWeights, captionStyles, fillColours } from "@/lib/captions";
-import { useStore, videoFileName, voiceNames, type Workspace } from "@/lib/store";
+import { useStore, voiceNames, type Workspace } from "@/lib/store";
 import type { ToolsTab, VideoFormat, VideoSettings } from "@shared/types";
 import { Button, IconButton } from "@/components/ui/button";
 import { Segmented, SwitchButton } from "@/components/ui/controls";
@@ -189,10 +189,10 @@ function ExportBlock({ project }: { project: Workspace }) {
       {done ? (
         <>
           <Segmented label="Format" value={project.brief.format} options={formats} onChange={(f) => s.setBrief(project.id, { format: f }, `Format set to ${f}`)} size="regular" tone="subtle" className="flex w-full" />
-          <DownloadButton size="large" label="Download" className="w-full" fileName={videoFileName(project.name, project.demoName, project.version)} demoId={project.id} version={project.version} />
+          <DownloadButton size="large" label="Download" className="w-full" demoId={project.id} version={project.version} />
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-sm">
             <ShareLinkButton />
-            <Button variant="secondary" data-cmd="update-video" disabled={!project.needsUpdate} icon={<ArrowsClockwise aria-hidden="true" weight="bold" className="size-3.5" />} onClick={() => s.startCreating(project.id)}>
+            <Button variant="secondary" data-cmd="update-video" disabled={!project.needsUpdate} icon={<ArrowsClockwise aria-hidden="true" weight="bold" className="size-3.5" />} onClick={() => createVideo(project.id)}>
               Update video
             </Button>
           </div>
@@ -203,7 +203,7 @@ function ExportBlock({ project }: { project: Workspace }) {
           ) : null}
         </>
       ) : (
-        <Button variant="cta" size="large" className="w-full" data-cmd="create-video" icon={<FilmStrip aria-hidden="true" weight="bold" className="size-4" />} onClick={() => s.startCreating(project.id)}>
+        <Button variant="cta" size="large" className="w-full" data-cmd="create-video" icon={<FilmStrip aria-hidden="true" weight="bold" className="size-4" />} onClick={() => createVideo(project.id)}>
           Create demo video
         </Button>
       )}
@@ -219,6 +219,9 @@ function SceneTab({ project, scene, index, picking, onPick }: { project: Workspa
   const n = index + 1;
   const fx = (patch: Partial<SceneFx>, event: string) => updateFx(id, scene.id, patch, `Scene ${n}: ${event}`);
   const speed = scene.fx.speed ?? 1;
+  const views = project.analysis?.views ?? [];
+  const view = viewOf(project.analysis, scene.screen);
+  const label = targetLabel(view, scene.fx.target);
 
   return (
     <>
@@ -233,13 +236,13 @@ function SceneTab({ project, scene, index, picking, onPick }: { project: Workspa
             name="screen"
             value={scene.screen}
             onChange={(e) => {
-              const k = e.target.value as MockKind;
-              updateScene(id, scene.id, { screen: k }, `Scene ${n}: screen set to ${mockName(k)}`);
+              const k = e.target.value;
+              updateScene(id, scene.id, { screen: k }, `Scene ${n}: screen set to ${views.find((v) => v.id === k)?.name ?? k}`);
             }}
           >
-            {mockScreens.map((s) => (
-              <option key={s.kind} value={s.kind}>
-                {s.name}
+            {views.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
               </option>
             ))}
           </Select>
@@ -280,7 +283,7 @@ function SceneTab({ project, scene, index, picking, onPick }: { project: Workspa
           <Seg
             label="Focus"
             value={picking || scene.fx.focusMode === "manual" ? "pick" : "auto"}
-            onChange={(v) => (v === "auto" ? fx({ focusMode: "auto", target: scene.screen === scene.defaults.screen ? scene.defaults.fx.target : defaultTarget[scene.screen] }, "focus set to Auto") : onPick())}
+            onChange={(v) => (v === "auto" ? fx({ focusMode: "auto", target: scene.screen === scene.defaults.screen ? scene.defaults.fx.target : (view?.defaultTarget ?? scene.fx.target) }, "focus set to Auto") : onPick())}
             options={[
               { value: "auto", label: "Auto" },
               { value: "pick", label: picking ? "Click the preview…" : "Pick" },
@@ -288,8 +291,8 @@ function SceneTab({ project, scene, index, picking, onPick }: { project: Workspa
           />
         </Row>
         <Row label="Target">
-          <p className="flex h-(--rx-control-md) items-center truncate rounded-xs bg-surface-muted px-md text-footnote text-text" title={targetLabel(scene.screen, scene.fx.target)}>
-            {picking ? "Click an element in the preview" : targetLabel(scene.screen, scene.fx.target)}
+          <p className="flex h-(--rx-control-md) items-center truncate rounded-xs bg-surface-muted px-md text-footnote text-text" title={label}>
+            {picking ? "Click an element in the preview" : label}
           </p>
         </Row>
         <Row label="Transition">
@@ -375,8 +378,8 @@ function AudioTab({ project }: { project: Workspace }) {
   const { updateSettings } = useStore.getState();
   const s = project.settings;
   const set = (patch: Partial<VideoSettings>, event: string) => updateSettings(project.id, patch, event);
-  const voiceFile = useFilePicker("audio/*", (f) => set({ voice: "upload", voiceFile: f.name }, `Added your voiceover: ${f.name}`));
-  const musicFile = useFilePicker("audio/*", (f) => set({ music: "upload", musicFile: f.name }, `Added your music: ${f.name}`));
+  const voiceFile = useFilePicker("audio/*", (f) => attachFile(project.id, f, "voice"));
+  const musicFile = useFilePicker("audio/*", (f) => attachFile(project.id, f, "music"));
 
   return (
     <>
@@ -401,7 +404,7 @@ function AudioTab({ project }: { project: Workspace }) {
           </Select>
         </Row>
         {s.voiceFile ? (
-          <FileChip name={s.voiceFile} onRemove={() => set({ voice: s.voice === "upload" ? "ava" : s.voice, voiceFile: null }, "Removed your voiceover")} />
+          <FileChip name={s.voiceFile} onRemove={() => set({ voice: s.voice === "upload" ? "ava" : s.voice, voiceFile: null, voiceSrc: null }, "Removed your voiceover")} />
         ) : (
           <UploadButton label="Upload my voiceover" onClick={voiceFile.open} />
         )}
@@ -448,7 +451,7 @@ function AudioTab({ project }: { project: Workspace }) {
           </Select>
         </Row>
         {s.musicFile ? (
-          <FileChip name={s.musicFile} onRemove={() => set({ music: s.music === "upload" ? "soft-focus" : s.music, musicFile: null }, "Removed your music")} />
+          <FileChip name={s.musicFile} onRemove={() => set({ music: s.music === "upload" ? "soft-focus" : s.music, musicFile: null, musicSrc: null }, "Removed your music")} />
         ) : (
           <UploadButton label="Upload my music" onClick={musicFile.open} />
         )}
@@ -501,7 +504,7 @@ function CaptionsTab({ project }: { project: Workspace }) {
   const { updateSettings } = useStore.getState();
   const s = project.settings;
   const set = (patch: Partial<VideoSettings>, event: string) => updateSettings(project.id, { captionPreset: "custom", ...patch }, event);
-  const subs = useFilePicker(".srt,.vtt", (f) => updateSettings(project.id, { subtitlesFile: f.name }, `Added your captions: ${f.name}`));
+  const subs = useFilePicker(".srt,.vtt", (f) => attachFile(project.id, f, "subtitles"));
   const fillNeedsColour = s.captionFill === "solid" || s.captionFill === "highlight" || s.captionFill === "outline";
   const fillHasOpacity = s.captionFill === "solid" || s.captionFill === "glass" || s.captionFill === "highlight";
 
@@ -611,7 +614,7 @@ function CaptionsTab({ project }: { project: Workspace }) {
       <Section title="Subtitles file">
         {subs.input}
         {s.subtitlesFile ? (
-          <FileChip name={s.subtitlesFile} onRemove={() => updateSettings(project.id, { subtitlesFile: null }, "Removed your subtitles")} />
+          <FileChip name={s.subtitlesFile} onRemove={() => updateSettings(project.id, { subtitlesFile: null, subtitlesSrc: null }, "Removed your subtitles")} />
         ) : (
           <UploadButton label="Upload subtitles (.srt, .vtt)" onClick={subs.open} />
         )}
@@ -624,19 +627,10 @@ function ToggleInline({ checked, onChange }: { checked: boolean; onChange: (v: b
   return <SwitchButton size="sm" label="Show captions" checked={checked} onChange={onChange} />;
 }
 
-export function readLogo(f: File, done: (url: string) => void) {
-  if (f.size > 400_000) return done(URL.createObjectURL(f));
-  const r = new FileReader();
-  r.onload = () => done(String(r.result));
-  r.readAsDataURL(f);
-}
-
 function BrandTab({ project }: { project: Workspace }) {
   const { updateSettings } = useStore.getState();
   const s = project.settings;
-  const logo = useFilePicker("image/*", (f) =>
-    readLogo(f, (url) => updateSettings(project.id, { brand: "upload", logoFile: f.name, logoUrl: url }, `Added your logo: ${f.name}`)),
-  );
+  const logo = useFilePicker("image/*", (f) => attachFile(project.id, f, "logo"));
   return (
     <Section title="Logo">
       {logo.input}

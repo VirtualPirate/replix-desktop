@@ -4,7 +4,8 @@ import { useStore, type Workspace } from "@/lib/store";
 import { Logo } from "@/components/Logo";
 import { Menu } from "@/components/ui/menu";
 import { IconButton } from "@/components/ui/button";
-import { CommandButton, SidebarToggle } from "@/components/app/app-shell";
+import { CommandButton, DRAG_REGION, SidebarToggle, TRAFFIC_LIGHTS_INSET, useTrafficLights } from "@/components/app/app-shell";
+import { cn } from "@/components/ui/cn";
 import { shortcutLabel } from "@/lib/commands";
 
 // The workspace toolbar. Leading: show/hide chat (the workspace's sidebar),
@@ -64,8 +65,10 @@ export function WorkspaceBar({
   toolsOpen: boolean;
   onToggleTools: () => void;
 }) {
+  // macOS: the bar is the window's title bar (drag to move), clear of the traffic lights.
+  const mac = useTrafficLights();
   return (
-    <header className="flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-surface px-lg">
+    <header className={cn("flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-surface px-lg", mac && DRAG_REGION)} style={mac ? TRAFFIC_LIGHTS_INSET : undefined}>
       <SidebarToggle open={chatOpen} onToggle={onToggleChat} label="chat" />
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-sm text-subheadline">
         <Link href="/" className="rounded-pill">
