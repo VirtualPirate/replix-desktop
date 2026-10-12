@@ -1,0 +1,102 @@
+// Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
+import type { CaptionPreset, Model, Music, Options, VideoFormat, Voice } from "./types";
+
+export const MODELS: { id: Model; label: string; description: string }[] = [
+  { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
+];
+export const DEFAULT_MODEL: Model = "claude-opus-5-5";
+
+/** The Kokoro voices in src/main/render/audio.ts (VOICES), then Off. */
+export const VOICES: { id: Voice; name: string; label: string }[] = [
+  { id: "ava", name: "Ava", label: "Ava (warm)" },
+  { id: "leo", name: "Leo", label: "Leo (calm)" },
+  { id: "maya", name: "Maya", label: "Maya (energetic)" },
+  { id: "sam", name: "Sam", label: "Sam (neutral)" },
+  { id: "off", name: "Off", label: "Off" },
+];
+
+/** The bundled tracks in resources/music (src/main/render/audio.ts TRACKS), then Off. */
+export const TRACKS: { id: Music; label: string }[] = [
+  { id: "soft-focus", label: "Soft focus" },
+  { id: "bright-start", label: "Bright start" },
+  { id: "calm-drive", label: "Calm drive" },
+  { id: "pulse", label: "Pulse" },
+  { id: "off", label: "Off" },
+];
+
+export const FORMATS: VideoFormat[] = ["16:9", "9:16", "1:1"];
+/** Output size per format. */
+export const SIZES: Record<VideoFormat, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
+/** Length presets (null = Auto); a custom length is whole seconds in LENGTH_MIN–LENGTH_MAX. */
+export const LENGTHS: (number | null)[] = [null, 15, 30, 60, 90];
+export const LENGTH_MIN = 5;
+export const LENGTH_MAX = 300;
+
+export const CAPTION_PRESETS: CaptionPreset[] = ["minimal", "bold", "boxed", "glass", "highlight", "outline", "editorial", "loud", "soft", "terminal", "custom"];
+
+export const DEFAULT_OPTIONS: Options = {
+  voice: "ava",
+  music: "soft-focus",
+  captions: true,
+  captionPreset: "minimal",
+  captionFont: "sans",
+  captionWeight: 500,
+  captionCase: "normal",
+  captionFill: "none",
+  captionFillColor: "#000000",
+  captionFillOpacity: 60,
+  captionSize: 28,
+  captionPosition: "bottom",
+  captionX: 0,
+  captionY: 0,
+  captionColor: "#ffffff",
+  length: null,
+  format: "16:9",
+  autoZoom: true,
+};
+
+export const voiceName = (v: Voice) => VOICES.find((x) => x.id === v)?.name ?? "Off";
+export const trackLabel = (m: Music) => TRACKS.find((x) => x.id === m)?.label ?? "Off";
+
+/** The render steps a progress card lists for these options, in order. */
+export function renderSteps(o: Options): string[] {
+  return [
+    "Recording",
+    ...(o.captions ? ["Adding captions"] : []),
+    ...(o.voice !== "off" ? [`Adding the voice (${voiceName(o.voice)})`] : []),
+    ...(o.music !== "off" ? [`Adding music (${trackLabel(o.music)})`] : []),
+  ];
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Validates options from the renderer (they reach argv, job.json and the render page). Throws on a bad value. */
+export function checkOptions(v: unknown): Options {
+  const o = (v && typeof v === "object" && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const bad = (key: string) => {
+    throw new Error(`Invalid option ${key}`);
+  };
+  const oneOf = (key: string, list: readonly unknown[]) => list.includes(o[key]) || bad(key);
+  const num = (key: string, min: number, max: number) => (typeof o[key] === "number" && Number.isFinite(o[key]) && (o[key] as number) >= min && (o[key] as number) <= max) || bad(key);
+  oneOf("voice", VOICES.map((x) => x.id));
+  oneOf("music", TRACKS.map((x) => x.id));
+  oneOf("format", FORMATS);
+  oneOf("autoZoom", [true, false]);
+  oneOf("captions", [true, false]);
+  oneOf("captionPreset", CAPTION_PRESETS);
+  oneOf("captionFont", ["sans", "serif", "mono", "rounded", "condensed"]);
+  oneOf("captionWeight", [400, 500, 600, 700, 800]);
+  oneOf("captionCase", ["normal", "upper"]);
+  oneOf("captionFill", ["none", "solid", "glass", "highlight", "outline"]);
+  oneOf("captionPosition", ["top", "middle", "bottom"]);
+  for (const key of ["captionColor", "captionFillColor"]) if (typeof o[key] !== "string" || !HEX.test(o[key] as string)) bad(key);
+  num("captionFillOpacity", 0, 100);
+  num("captionSize", 10, 96);
+  num("captionX", -50, 50);
+  num("captionY", -50, 50);
+  if (o.length !== null && !(Number.isInteger(o.length) && (o.length as number) >= LENGTH_MIN && (o.length as number) <= LENGTH_MAX)) bad("length");
+  // Only known keys go on.
+  return Object.fromEntries(Object.keys(DEFAULT_OPTIONS).map((k) => [k, o[k]])) as Options;
+}
