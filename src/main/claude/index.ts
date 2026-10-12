@@ -21,9 +21,22 @@ const jobs = new Map<string, { info: JobInfo; ctrl: AbortController }>();
 
 export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: Emit): { jobId: string } {
   const jobId = randomUUID();
-  const info: JobInfo = { jobId, kind, projectId: input.projectId, demoId: (input as { demoId?: string }).demoId, startedAt: Date.now() };
+  const extra = input as { demoId?: string; version?: number; fromVersion?: number; sizeId?: "9x16" | "1x1" };
+  const info: JobInfo = {
+    jobId,
+    kind,
+    projectId: input.projectId,
+    demoId: extra.demoId,
+    startedAt: Date.now(),
+    // Lets a reloaded window tell a size render from a teaser, and which version a render becomes.
+    ...(extra.sizeId ? { sizeId: extra.sizeId, version: extra.fromVersion } : extra.version !== undefined ? { version: extra.version } : {}),
+  };
   const ctrl = new AbortController();
   jobs.set(jobId, { info, ctrl });
+  // A hung CLI or render must not keep a demo "creating" forever.
+  let timedOut = false;
+  const limit = TIME_LIMIT_MIN[kind];
+  const timer = setTimeout(() => ((timedOut = true), ctrl.abort()), limit * 60_000);
   let closed = false;
   const send = (e: Body) => {
     if (closed) return;
@@ -36,14 +49,20 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
     run(input, { send, signal: ctrl.signal })
       .then((result) => send({ type: "done", result }))
       .catch((err) => {
+        if (timedOut) return send({ type: "error", message: `This took longer than ${limit} minutes, so Replix stopped it. Try again.` });
         if (isAbort(err) || ctrl.signal.aborted) return send({ type: "cancelled" });
         if (!(err instanceof JobError)) console.error(`[jobs] ${kind} failed`, err);
         send({ type: "error", message: err instanceof JobError ? err.message : `Something went wrong: ${(err as Error)?.message ?? err}` });
       })
-      .finally(() => jobs.delete(jobId)),
+      .finally(() => {
+        clearTimeout(timer);
+        jobs.delete(jobId);
+      }),
   );
   return { jobId };
 }
+
+const TIME_LIMIT_MIN: Record<JobKind, number> = { analyze: 60, film: 60, render: 30, refresh: 20, plan: 5, chat: 5, reimagine: 5, describe: 5 };
 
 export function cancelJob(jobId: string): void {
   jobs.get(jobId)?.ctrl.abort();
@@ -85,15 +104,14 @@ const ffprobe = () => found(ffprobePath, "ffprobe");
 function tools(skill: string, progress: string) {
   return {
     render: renderCommand(),
-    node: "node",
     ffmpeg: q(ffmpeg()),
     ffprobe: q(ffprobe()),
     progress: `node ${q(join(skill, "scripts", "progress.mjs"))} ${q(progress)}`,
     check: `node ${q(join(skill, "scripts", "check.mjs"))}`,
   };
 }
-/** Extra Bash prefixes a skill job may run (the render CLI, ffmpeg/ffprobe by absolute path). */
-const skillBash = () => [renderCommand(), q(ffmpeg()), q(ffprobe())];
+/** Extra Bash prefixes a skill job may run: the render CLI, ffmpeg/ffprobe by absolute path, the skill's own scripts. */
+const skillBash = (skill: string) => [renderCommand(), q(ffmpeg()), q(ffprobe()), ...["progress.mjs", "check.mjs"].map((f) => `node ${q(join(skill, "scripts", f))}`)];
 
 const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "vendor", "target", ".venv", "venv", "__pycache__", ".svelte-kit", ".nuxt", ".output", ".idea", ".vscode"]);
 /** Files a person would call "the code" (skips dependencies and build output). */
@@ -249,7 +267,7 @@ async function analyze(i: AnalyzeInput, ctx: Ctx): Promise<JobResults["analyze"]
         log.log("Connected to Claude Code");
         log.active("Reading your code");
       },
-      skill: { folder: i.folder, bash: skillBash() },
+      skill: { folder: i.folder, bash: skillBash(skill) },
     });
   } finally {
     t.stop();
@@ -443,7 +461,7 @@ async function film(i: FilmInput, ctx: Ctx): Promise<JobResults["film"]> {
   const t = tail(progress, (o) => cp.line(o));
   let claudeError: unknown = null;
   try {
-    await runClaude({ prompt: `/replix-demo-video film ${jobFile}`, cwd: pdir, logFile: join(dir, "claude.log"), signal: ctx.signal, skill: { folder: i.folder, bash: skillBash() } });
+    await runClaude({ prompt: `/replix-demo-video film ${jobFile}`, cwd: pdir, logFile: join(dir, "claude.log"), signal: ctx.signal, skill: { folder: i.folder, bash: skillBash(skill) } });
   } catch (e) {
     if (isAbort(e) || ctx.signal.aborted) {
       t.stop();
@@ -548,7 +566,7 @@ async function refresh(i: RefreshInput, ctx: Ctx): Promise<JobResults["refresh"]
         log.log("Connected to Claude Code");
         log.active("Reading what changed");
       },
-      skill: { folder: i.folder, bash: skillBash() },
+      skill: { folder: i.folder, bash: skillBash(skill) },
     });
   } finally {
     t.stop();

@@ -1,5 +1,5 @@
 // App lifecycle, the main window, and wiring of db/ipc/files/share/watch.
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, dialog, Menu } from "electron";
 import { join, resolve } from "node:path";
 import { cancelAll } from "./claude";
 import { closeDb, openDb } from "./db";
@@ -32,9 +32,11 @@ function createWindow(): BrowserWindow {
     openExternal(url).catch(() => {});
     return { action: "deny" };
   });
+  // In-app routes are hash changes (no navigation). The only allowed navigation is the dev
+  // server itself: file:, data: and rx-file: URLs all share origin "null", so never compare those.
   win.webContents.on("will-navigate", (e, url) => {
-    const origin = (u: string) => URL.parse(u)?.origin;
-    if (origin(url) === origin(win.webContents.getURL())) return;
+    const dev = process.env.ELECTRON_RENDERER_URL;
+    if (dev && /^https?:/.test(url) && URL.parse(url)?.origin === URL.parse(dev)?.origin) return;
     e.preventDefault();
     openExternal(url).catch(() => {});
   });
@@ -65,9 +67,19 @@ export function startApp() {
   }
 
   app.whenReady().then(() => {
-    openDb(dbFile());
+    try {
+      openDb(dbFile());
+    } catch (e) {
+      dialog.showErrorBox("Replix can't open its data", `${dbFile()}\n\n${(e as Error)?.message ?? e}`);
+      app.quit();
+      return;
+    }
     handleRxFile();
     registerIpc();
+    // Outside dev, no Reload/DevTools accelerators: a reload mid-job would drop that job's result.
+    // The app's own command menu (⌘K) covers everything else; macOS keeps Edit for copy/paste.
+    if (!process.env.ELECTRON_RENDERER_URL)
+      Menu.setApplicationMenu(process.platform === "darwin" ? Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]) : null);
     createWindow();
     app.on("activate", () => {
       if (!mainWindow) createWindow();

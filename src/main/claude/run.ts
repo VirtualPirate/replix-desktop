@@ -47,6 +47,8 @@ export async function claudeBin(): Promise<string> {
 export function installSkill(skillSrc: string, projectDir: string) {
   const dest = join(projectDir, ".claude", "skills", "replix-demo-video");
   rmSync(dest, { recursive: true, force: true });
+  // Claude can write in this folder; settings it left behind must not loosen the next job's permissions.
+  for (const f of ["settings.json", "settings.local.json"]) rmSync(join(projectDir, ".claude", f), { force: true });
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(skillSrc, dest, { recursive: true });
   return dest;
@@ -70,10 +72,12 @@ export function buildArgs(o: RunOptions): string[] {
     return args;
   }
   // Read anywhere in the project folder; write only inside cwd. `//` = absolute path in permission rules.
-  const folder = "/" + o.skill.folder.replace(/\\/g, "/").replace(/\/+$/, "");
+  // Bash is limited to exact command prefixes (no bare `node`, no `cp`): a prompt injection in the
+  // analysed repo must not get arbitrary code execution or a way to overwrite the user's files.
+  const folder = "//" + o.skill.folder.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
   const allow = ["Read", "Glob", "Grep", "Write", "Edit", "Task", "Agent", "TodoWrite",
-    ...["node", "mkdir", "ls", "cp", "wc", "ffmpeg", "ffprobe", ...o.skill.bash].map((c) => `Bash(${c} *)`)];
-  const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(/${folder}/**)`);
+    ...["mkdir", "ls", "wc", "ffmpeg", "ffprobe", ...o.skill.bash].map((c) => `Bash(${c} *)`)];
+  const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(${folder}/**)`);
   args.push("--permission-mode", "acceptEdits", "--add-dir", o.skill.folder, "--allowedTools", allow.join(","),
     "--settings", JSON.stringify({ permissions: { deny } }));
   return args;

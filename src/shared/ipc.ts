@@ -130,7 +130,16 @@ export type JobResults = {
   refresh: { views: ProductView[] };
 };
 
-export type JobInfo = { jobId: string; kind: JobKind; projectId: string; demoId?: string; startedAt: number };
+export type JobInfo = {
+  jobId: string;
+  kind: JobKind;
+  projectId: string;
+  demoId?: string;
+  startedAt: number;
+  /** Film/render: the version the job writes. Size renders: the version they resize. */
+  version?: number;
+  sizeId?: "9x16" | "1x1";
+};
 
 export type JobEvent = JobInfo &
   (

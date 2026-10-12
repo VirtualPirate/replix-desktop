@@ -65,6 +65,8 @@ function upsert(info: JobInfo, change: (prev: LiveJob) => Partial<LiveJob>) {
       projectId: info.projectId,
       demoId: info.demoId,
       startedAt: info.startedAt,
+      ...(info.sizeId ? { sizeId: info.sizeId } : {}),
+      ...(info.version !== undefined ? { version: info.version } : {}),
       log: [],
       pct: 0,
       filming: 0,

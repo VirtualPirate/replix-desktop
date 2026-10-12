@@ -17,7 +17,7 @@ keep going, and finish. The user watches progress lines you emit; the app reads 
    - `tools.check` → static checks: `<tools.check> view|analysis|film <path>`.
    - `tools.ffmpeg` / `tools.ffprobe` → ffmpeg binaries.
 
-   Only these commands, `node`, `ffmpeg`/`ffprobe`, `mkdir`, `ls`, `cp` and `wc` are allowed in
+   Only these commands, `ffmpeg`/`ffprobe`, `mkdir`, `ls` and `wc` are allowed in
    Bash. Paste the tool command lines literally, one command per Bash call: no shell variables, no
    `&&`/`;`/pipes, no `cd` — anything else is denied automatically.
 2. **The user's project (`job.projectDir`) is read-only.** Read, Glob and Grep it freely. Write only

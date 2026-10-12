@@ -18,6 +18,7 @@ function fail(what: string): never {
 const obj = (v: unknown, what: string) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : fail(what));
 const str = (v: unknown, what: string) => (typeof v === "string" && v.length > 0 ? v : fail(what));
 const int = (v: unknown, what: string) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : fail(what));
+const id = (v: unknown, what: string) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : fail(what));
 const arr = (v: unknown, what: string) => (v === undefined || Array.isArray(v) ? ((v ?? []) as unknown[]) : fail(what));
 
 function checkChanges(v: unknown): DbChanges {
@@ -88,7 +89,10 @@ export function registerIpc(): void {
 
   handle("jobs:start", (_e, kind, input) => {
     if (!JOB_KINDS.includes(kind as JobKind)) fail("job kind");
-    str(obj(input, "job input").projectId, "projectId");
+    // Ids and version numbers become folder names that jobs create and delete: no path tricks.
+    const ji = obj(input, "job input");
+    for (const key of ["projectId", "demoId"] as const) if (key === "projectId" || ji[key] !== undefined) id(ji[key], key);
+    for (const key of ["version", "fromVersion"] as const) if (ji[key] !== undefined) int(ji[key], key);
     const { jobId } = startJob(kind as JobKind, input as JobInputs[JobKind], emitJob);
     // Row now, before its first event (a job that already finished keeps its status: jobStarted never resets it).
     const i = input as { projectId: string; demoId?: string };

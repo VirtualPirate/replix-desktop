@@ -331,7 +331,11 @@ async function renderHere(opts: RenderOptions): Promise<RenderResult> {
     // model still has to download), then go on without narration rather than hang.
     const wait = ttsCached() ? 120_000 : 600_000;
     let timer: NodeJS.Timeout | undefined;
-    const nar = await Promise.race([narration, new Promise<{ clips: Clip[]; err: Error }>((r) => (timer = setTimeout(() => r({ clips: [], err: new Error(`timed out after ${wait / 1000}s`) }), wait)))]);
+    const nar = await Promise.race([
+      narration,
+      new Promise<{ clips: Clip[]; err: Error }>((r) => (timer = setTimeout(() => r({ clips: [], err: new Error(`timed out after ${wait / 1000}s`) }), wait))),
+      new Promise<{ clips: Clip[]; err: Error }>((r) => signal?.addEventListener("abort", () => r({ clips: [], err: new Error("cancelled") }), { once: true })),
+    ]);
     clearTimeout(timer);
     if (nar.err) process.stderr.write(`warning: narration skipped (${nar.err.message}); the video has no voice\n`);
     check();
@@ -397,7 +401,11 @@ function renderInChild(opts: RenderOptions): Promise<RenderResult> {
     let err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err = (err + d).slice(-8000)));
-    const stop = () => child.kill("SIGTERM");
+    // SIGTERM lets the CLI clean up; SIGKILL if it doesn't exit soon.
+    const stop = () => {
+      child.kill("SIGTERM");
+      setTimeout(() => child.exitCode === null && child.kill("SIGKILL"), 5000).unref();
+    };
     opts.signal?.addEventListener("abort", stop, { once: true });
     child.on("error", reject);
     child.on("close", (code) => {

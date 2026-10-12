@@ -216,7 +216,7 @@ function fxPatch(raw: Any, view: ProductView): Partial<SceneFx> {
   const full = repairFx({ ...raw, calloutText: raw?.calloutText ?? "x" }, view);
   const out: Partial<SceneFx> = {};
   for (const k of Object.keys(raw ?? {}) as (keyof SceneFx)[]) {
-    if (!(k in full)) continue;
+    if (!Object.hasOwn(full, k)) continue;
     if (k === "target" && !view.targets.some((t) => t.id === raw.target)) continue;
     if (k === "calloutText") out.calloutText = str(raw.calloutText).slice(0, 40);
     else (out as Any)[k] = full[k];
@@ -263,7 +263,7 @@ export function validateOps(raw: unknown, scenes: Pick<Scene, "screen" | "durati
       ops.push({ op: "moveScene", from: op.from, to: op.to });
       work.splice(op.to, 0, work.splice(op.from, 1)[0]);
     } else if (op?.op === "updateSettings" && op.patch && typeof op.patch === "object") {
-      const patch = Object.fromEntries(Object.entries(op.patch).filter(([k, v]) => SETTING_RULES[k]?.(v))) as Partial<VideoSettings>;
+      const patch = Object.fromEntries(Object.entries(op.patch).filter(([k, v]) => Object.hasOwn(SETTING_RULES, k) && SETTING_RULES[k](v))) as Partial<VideoSettings>;
       if (Object.keys(patch).length) ops.push({ op: "updateSettings", patch });
     }
   }

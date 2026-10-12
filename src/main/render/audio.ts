@@ -232,7 +232,7 @@ export async function mixAudio(o: {
   if (narr) {
     const gain = -16 - (lufs(narr) ?? -16) + db(narrGain);
     args.push("-i", narr);
-    graph.push(`[${idx++}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB${a.duck !== false && src ? ",asplit=2[narr][sc]" : "[narr]"}`);
+    graph.push(`[${idx++}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB${a.duck !== false && src && musicGain > 0 ? ",asplit=2[narr][sc]" : "[narr]"}`);
     buses.push("[narr]");
   }
   if (src && musicGain > 0) {
