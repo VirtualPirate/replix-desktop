@@ -1,7 +1,7 @@
 // The job manager: runs Claude Code / render jobs and turns their progress into JobEvents.
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { JobKind, LogLine, ProductView, ProtectedItem, Scene, SceneCore, VideoSettings } from "@shared/types";
 import type { AnalyzeInput, ChatInput, DescribeInput, FilmInput, JobEvent, JobInfo, JobInputs, JobResults, PlanInput, RefreshInput, ReimagineInput, RenderInput, RenderResult } from "@shared/ipc";
@@ -560,7 +560,13 @@ async function refresh(i: RefreshInput, ctx: Ctx): Promise<JobResults["refresh"]
     .map((v) => {
       const s = shots.snaps[v.id];
       const ok = s.targets.filter((x) => x.w > 0 && x.h > 0);
-      return { ...v, html: s.html, image: s.image, targets: ok, defaultTarget: ok.some((x) => x.id === v.defaultTarget) ? v.defaultTarget : (ok[0]?.id ?? ""), updatedAt: Date.now() };
+      // Unique names: Approve points the analysis at these, and the next refresh rewrites the .next files.
+      const stamp = `${v.id}.r${Date.now().toString(36)}`;
+      const html = join(vdir, `${stamp}.html`);
+      const image = join(vdir, `${stamp}.png`);
+      copyFileSync(s.html, html);
+      copyFileSync(s.image, image);
+      return { ...v, html, image, targets: ok, defaultTarget: ok.some((x) => x.id === v.defaultTarget) ? v.defaultTarget : (ok[0]?.id ?? ""), updatedAt: Date.now() };
     });
   if (!views.length) throw new JobError("Claude Code couldn't update the changed screens. Try again.");
   log.finish();

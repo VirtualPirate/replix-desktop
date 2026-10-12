@@ -217,6 +217,8 @@ export type DemoWatch = {
   viewId?: string;
   /** Snapshot of the re-transcribed view, for the review dialog. */
   updatedImage?: string;
+  /** The re-transcribed view from the refresh job; swapped into the analysis on Approve. */
+  updatedView?: ProductView;
   changedFiles?: string[];
 };
 

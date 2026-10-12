@@ -134,10 +134,7 @@ type State = {
 };
 
 /** What the demo keeps while a code update waits for review. */
-export type WatchState = DemoWatch & {
-  /** The re-transcribed view from the refresh job; swapped into the analysis on Approve. */
-  updatedView?: ProductView;
-};
+export type WatchState = DemoWatch;
 
 function nameFromUrl(url: string) {
   try {
