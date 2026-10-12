@@ -8,7 +8,7 @@ import { projectFolders } from "./db";
 import { assetsDir, userData } from "./paths";
 
 /** Folders never worth counting or watching. */
-export const HEAVY_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".venv", "__pycache__", "target"]);
+export const HEAVY_DIRS = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "vendor", "target", ".venv", "venv", "__pycache__", ".svelte-kit", ".nuxt", ".output", ".idea", ".vscode"]);
 const MAX_ENTRIES = 50_000;
 
 export async function statFolder(path: string): Promise<FolderInfo | null> {

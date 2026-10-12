@@ -345,8 +345,13 @@ export function StoryboardCanvas({ project, picking, onPicked }: { project: Work
     if (filming < 0) return;
     let t = 0;
     for (let k = 0; k < filming; k++) t += project.scenes[k].duration;
+    const end = t + (project.scenes[filming]?.duration ?? 0);
     usePlayback.getState().seek(t + 0.001);
     usePlayback.getState().play();
+    // Filming a scene takes far longer than the scene: loop it rather than play on into unfilmed ones.
+    return usePlayback.subscribe((pb) => {
+      if (pb.playing && (pb.time >= end || pb.time < t)) pb.seek(t + 0.001);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filming]);
 

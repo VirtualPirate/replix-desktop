@@ -2,7 +2,7 @@
 // db.check.ts runs it under plain Node. Schema: ./migrations.ts.
 import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import type { DbChanges, DbSnapshot, JobInfo } from "@shared/ipc";
-import type { ChatMessage, Demo, JobStatus, ProjectRecord, Version } from "@shared/types";
+import type { Analysis, ChatMessage, Demo, JobStatus, ProjectRecord, Version } from "@shared/types";
 import { migrations } from "./migrations";
 
 // Loaded at runtime: the bundler's builtin list (from the build machine's Node) may not know node:sqlite.
@@ -268,6 +268,13 @@ export function findShare(shortId: string): ReturnType<typeof getVersion> {
     }
   }
   return null;
+}
+
+/** The transcribed view's HTML as the project's analysis has it now (refreshed and duplicated projects point elsewhere). */
+export function viewHtml(projectId: string, viewId: string): string | null {
+  const r = st("SELECT analysis FROM projects WHERE id = ?").get(projectId) as Row | undefined;
+  const view = (parse(r?.analysis) as Analysis | null)?.views?.find((v) => v.id === viewId);
+  return typeof view?.html === "string" ? view.html : null;
 }
 
 /** Absolute folders of known projects (rx-file:// may serve files inside them). */

@@ -214,7 +214,9 @@ export function makeTeaser(demoId: string): void {
   // At most one scene per 5s (opening, closing, evenly spaced middles): 2–3s cuts can't carry a narration line.
   const keep = Math.max(2, Math.min(v.scenes.length, Math.floor(TEASER_S / 5)));
   const picked = v.scenes.filter((_, i) => keep >= v.scenes.length || [...Array(keep).keys()].some((k) => Math.round((k * (v.scenes.length - 1)) / (keep - 1)) === i));
-  const scenes = fitToSeconds(structuredClone(picked), TEASER_S);
+  // First sentence only: a full line spoken over 5s gets sped up and cut.
+  const short = picked.map((s) => ({ ...s, narration: /^.*?[.!?](?=\s|$)/.exec(s.narration.trim())?.[0] ?? s.narration }));
+  const scenes = fitToSeconds(structuredClone(short), TEASER_S);
   const version = nextVersion(d);
   st().startRender(demoId, scenes, v.settings, { name: `${TEASER_S}s teaser` });
   void start("render", { projectId: d.projectId, demoId, fromVersion: v.number, ...filesOf(v.video), version, scenes, settings: v.settings, format: v.format ?? d.brief.format });

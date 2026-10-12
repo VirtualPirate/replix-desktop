@@ -5,6 +5,8 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync,
 import { basename, dirname, isAbsolute, join } from "node:path";
 import type { JobKind, LogLine, ProductView, ProtectedItem, Scene, SceneCore, VideoSettings } from "@shared/types";
 import type { AnalyzeInput, ChatInput, DescribeInput, FilmInput, JobEvent, JobInfo, JobInputs, JobResults, PlanInput, RefreshInput, ReimagineInput, RenderInput, RenderResult } from "@shared/ipc";
+import { viewHtml } from "../db";
+import { statFolder } from "../files";
 import { analysisDir, demoDir, projectDir, skillDir, versionDir, viewsDir } from "../paths";
 import { renderCommand, renderFilm, snapshotView } from "../render";
 import { ffmpegPath, ffprobePath } from "../render/ffmpeg";
@@ -113,29 +115,6 @@ function tools(skill: string, progress: string) {
 /** Extra Bash prefixes a skill job may run: the render CLI, ffmpeg/ffprobe by absolute path, the skill's own scripts. */
 const skillBash = (skill: string) => [renderCommand(), q(ffmpeg()), q(ffprobe()), ...["progress.mjs", "check.mjs"].map((f) => `node ${q(join(skill, "scripts", f))}`)];
 
-const SKIP = new Set(["node_modules", ".git", ".next", "dist", "build", "out", "coverage", ".turbo", ".cache", "vendor", "target", ".venv", "venv", "__pycache__", ".svelte-kit", ".nuxt", ".output", ".idea", ".vscode"]);
-/** Files a person would call "the code" (skips dependencies and build output). */
-// ponytail: fixed skip list, read .gitignore if counts look off for some stacks.
-export function countFiles(dir: string, limit = 200_000): number {
-  let n = 0;
-  const walk = (d: string) => {
-    let entries;
-    try {
-      entries = readdirSync(d, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (n >= limit) return;
-      if (e.isDirectory()) {
-        if (!SKIP.has(e.name)) walk(join(d, e.name));
-      } else if (e.isFile() && e.name !== ".DS_Store") n++;
-    }
-  };
-  walk(dir);
-  return n;
-}
-
 /** Follows a progress.jsonl as it grows (fs.watch for latency, polling as the fallback). */
 function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
   let offset = 0;
@@ -238,7 +217,8 @@ async function analyze(i: AnalyzeInput, ctx: Ctx): Promise<JobResults["analyze"]
   rmSync(out, { recursive: true, force: true });
   mkdirSync(vdir, { recursive: true });
   const skill = installSkill(skillDir(), pdir);
-  const fileCount = countFiles(i.folder);
+  // Same count the New project screen showed.
+  const fileCount = (await statFolder(i.folder))?.fileCount ?? 0;
   const progress = join(out, "progress.jsonl");
   writeFileSync(progress, "");
   const jobFile = join(out, "job.json");
@@ -248,14 +228,26 @@ async function analyze(i: AnalyzeInput, ctx: Ctx): Promise<JobResults["analyze"]
   const shots = snapshotter(vdir, "");
   const announce = (s: Snapshot, id: string) =>
     ctx.send({ type: "view", view: { id, name: names[id] ?? titleCase(id), path: "", line: "", html: s.html, image: s.image, targets: s.targets, defaultTarget: s.targets[0]?.id ?? "", sourceFiles: [], updatedAt: Date.now() } });
+  // The counters fill in as the log lines arrive ("Found 13 screens"…), before the final `counts`.
+  const counts = { screens: 0, features: 0, workflows: 0 };
+  const COUNT_LINES = [["screens", /^Found (\d+) screens?\b/i], ["features", /^Found (\d+) features?\b/i], ["workflows", /^Mapped (\d+) flows?\b/i]] as const;
   const t = tail(progress, (o) => {
-    if (o.t === "log" && typeof o.label === "string") log.log(o.label);
-    else if (o.t === "active" && typeof o.label === "string") log.active(o.label);
+    if (o.t === "log" && typeof o.label === "string") {
+      log.log(o.label);
+      const hit = COUNT_LINES.find(([, re]) => re.test(o.label as string));
+      if (hit) {
+        counts[hit[0]] = Number(hit[1].exec(o.label)![1]);
+        ctx.send({ type: "counts", ...counts });
+      }
+    } else if (o.t === "active" && typeof o.label === "string") log.active(o.label);
     else if (o.t === "view" && typeof o.id === "string") {
       const id = o.id;
       if (typeof o.name === "string") names[id] = o.name;
       void shots.take(id, (s) => announce(s, id));
-    } else if (o.t === "counts") ctx.send({ type: "counts", screens: Number(o.screens) || 0, features: Number(o.features) || 0, workflows: Number(o.workflows) || 0 });
+    } else if (o.t === "counts") {
+      Object.assign(counts, { screens: Number(o.screens) || 0, features: Number(o.features) || 0, workflows: Number(o.workflows) || 0 });
+      ctx.send({ type: "counts", ...counts });
+    }
   });
   try {
     await runClaude({
@@ -504,7 +496,7 @@ async function render(i: RenderInput, ctx: Ctx): Promise<JobResults["render"]> {
   mkdirSync(join(dir, "out"), { recursive: true });
   // Relative view paths are relative to the source film.json; make them absolute before moving it.
   src.views = Object.fromEntries(Object.entries(src.views ?? {}).map(([id, p]) => [id, isAbsolute(p) ? p : join(from, p)]));
-  const film = applyEdits(src, i.scenes, i.settings, (id) => join(viewsDir(i.projectId), `${id}.html`), i.format);
+  const film = applyEdits(src, i.scenes, i.settings, (id) => viewHtml(i.projectId, id) ?? join(viewsDir(i.projectId), `${id}.html`), i.format);
   const filmFile = join(dir, i.sizeId ? `film-${i.sizeId}.json` : "film.json");
   writeJson(filmFile, film);
   if (!i.sizeId && existsSync(join(from, "result.json"))) writeFileSync(join(dir, "result.json"), readFileSync(join(from, "result.json")));

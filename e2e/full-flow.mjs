@@ -6,6 +6,7 @@
 //
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> [--target <project folder>] [--out <dir>] [--fake]
+//        (--fake without --target films a tiny generated folder that matches the fake analysis)
 //        [--phases onboarding,project,analyze,brief,storyboard,chat,create,inspect,update,ready,
 //                  sizes,share,watch,teaser,restart,settings,errors]
 //        [--edit-file src/app/new/page.tsx --edit-from "Choose your project folder" --edit-to "Pick the folder with your code"]
@@ -38,13 +39,20 @@ const arg = (name, d) => {
 };
 const fake = process.argv.includes("--fake");
 const userData = resolve(arg("user-data", join(desktop, "e2e-run", "userdata")));
-const target = resolve(arg("target", "/home/artaza-sameen/replix-demo-target"));
 const out = resolve(arg("out", join(dirname(userData), "e2e-out")));
+// --fake without --target: a tiny folder laid out like the fake analysis (its views come from src/app/<view>/page.tsx).
+const target = resolve(arg("target", fake ? join(out, "fake-target") : "/home/artaza-sameen/replix-demo-target"));
+if (fake && !process.argv.includes("--target")) {
+  for (const v of ["dashboard", "board", "task", "new-task"]) {
+    mkdirSync(join(target, "src", "app", v), { recursive: true });
+    writeFileSync(join(target, "src", "app", v, "page.tsx"), `export default function Page() {\n  return <h1>${v === "board" ? "Choose your project folder" : v}</h1>;\n}\n`);
+  }
+}
 const shots = join(out, "shots");
 const saves = join(out, "saves");
 const ALL = "onboarding,project,analyze,brief,storyboard,chat,create,inspect,update,ready,sizes,share,watch,teaser,restart,settings,errors";
 const phases = arg("phases", ALL).split(",");
-const edit = { file: arg("edit-file", "src/app/new/page.tsx"), from: arg("edit-from", "Choose your project folder"), to: arg("edit-to", "Pick the folder with your code") };
+const edit = { file: arg("edit-file", fake && !process.argv.includes("--target") ? "src/app/board/page.tsx" : "src/app/new/page.tsx"), from: arg("edit-from", "Choose your project folder"), to: arg("edit-to", "Pick the folder with your code") };
 const BRIEF = "A 45 second product tour of Replix: pick a project folder, let Claude Code read it, plan the video in the chat, and get the finished demo video.";
 for (const d of [userData, shots, saves]) mkdirSync(d, { recursive: true });
 
