@@ -6,7 +6,7 @@ import type { DbChanges, ReplixApi } from "@shared/ipc";
 import type { useStore } from "./store";
 
 type Store = typeof useStore;
-type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "defaults">;
+type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "model">;
 
 const DEBOUNCE_MS = 300;
 
@@ -25,17 +25,17 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
   const demos = diffRows(prev.demos, next.demos);
   if (projects) changes.projects = projects;
   if (demos) changes.demos = demos;
-  if (prev.cli !== next.cli || prev.defaults !== next.defaults) changes.settings = { cli: next.cli, defaults: next.defaults };
+  if (prev.cli !== next.cli || prev.model !== next.model) changes.settings = { cli: next.cli, model: next.model };
   return Object.keys(changes).length ? changes : null;
 }
 
 export async function startDbSync(api: ReplixApi, store: Store) {
   const db = await api.db.load();
-  store.setState((s) => ({ projects: db.projects, demos: db.demos, cli: db.settings.cli, defaults: db.settings.defaults ?? s.defaults, hydrated: true }));
+  store.setState({ projects: db.projects, demos: db.demos, cli: db.settings.cli, model: db.settings.model, hydrated: true });
 
   const current = (): Saved => {
-    const { projects, demos, cli, defaults } = store.getState();
-    return { projects, demos, cli, defaults };
+    const { projects, demos, cli, model } = store.getState();
+    return { projects, demos, cli, model };
   };
   let saved = current();
   let timer: ReturnType<typeof setTimeout> | undefined;

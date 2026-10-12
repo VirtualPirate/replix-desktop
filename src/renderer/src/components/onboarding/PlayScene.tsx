@@ -1,7 +1,7 @@
 import { SceneRoot, cl, ea, lp, useScene } from "./Stage";
 import { Bar, Block, FrameContent, Glass, part, parts, white } from "./parts";
 
-// Scene 3: the video playing. The cursor clicks a card, the view zooms in,
+// The video playing. The cursor clicks a card, the view zooms in,
 // captions come and go, with voice and music cards floating around it.
 
 const WAVE_BARS = 12;
@@ -71,10 +71,10 @@ const SIDEBAR_BARS = [
   [86, 14, 150],
 ];
 
-export function PlayScene({ active }: { active: boolean }) {
-  const root = useScene(active, 2.6, collect, update);
+export function PlayScene() {
+  const root = useScene(2.6, collect, update);
   return (
-    <SceneRoot active={active} rootRef={root}>
+    <SceneRoot rootRef={root}>
       <div data-part="world" className="onb-world">
         <Glass part="frame" x={-200} y={-128} w={400} h={225} style={{ borderRadius: 14, overflow: "hidden" }}>
           <div data-part="content" className="absolute inset-0" style={{ transformOrigin: "237px 75px" }}>

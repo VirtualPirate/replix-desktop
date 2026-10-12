@@ -1,43 +1,23 @@
 import { useRouter } from "@/router/navigation";
 import { useState, type DragEvent } from "react";
-import { FolderSimple, Globe } from "@phosphor-icons/react/ssr";
+import { FolderSimple } from "@phosphor-icons/react/ssr";
 import type { FolderInfo } from "@shared/ipc";
 import { api } from "@/lib/api";
-import { startAnalysis } from "@/lib/orchestrator";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
-import { Field, Form, Input } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
 import { PageHeader } from "@/components/app/page-state";
 
 // Desktop: code comes from a local folder (native picker or drag and drop);
-// Claude Code reads it in place. The app link is optional.
+// Claude Code reads it in place. The project opens on its first demo.
 
-function validUrl(raw: string) {
-  const v = raw.trim();
-  if (!v) return null;
-  try {
-    const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
-    return /\.[a-z]{2,}$/i.test(u.hostname) ? u.href.replace(/\/$/, "") : null;
-  } catch {
-    return null;
-  }
-}
-
-export default function ShareCode() {
+export default function NewProject() {
   const router = useRouter();
   const createProject = useStore((s) => s.createProject);
 
   const [folder, setFolder] = useState<FolderInfo | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
-  const [showAppUrl, setShowAppUrl] = useState(false);
-  const [appUrl, setAppUrl] = useState("");
-  const [starting, setStarting] = useState(false);
-
-  const validApp = validUrl(appUrl);
-  const badApp = !!appUrl.trim() && !validApp;
-  const ready = !!folder && !badApp;
 
   const take = (info: FolderInfo | null) => {
     if (!info) return;
@@ -59,21 +39,14 @@ export default function ShareCode() {
   };
 
   const start = () => {
-    if (!folder || !ready) return;
-    setStarting(true);
-    // Named after the folder until Replix reads the product's real name.
-    const { projectId, demoId } = createProject({
-      appUrl: validApp ?? "",
-      code: { source: "folder", value: folder.name, path: folder.path, fileCount: folder.fileCount },
-      name: folder.name,
-    });
-    startAnalysis(demoId);
+    if (!folder) return;
+    const { projectId, demoId } = createProject(folder);
     router.push(`/p/${projectId}/d/${demoId}`);
   };
 
   return (
     <div className="mx-auto max-w-(--rx-narrow-w) p-lg">
-      <PageHeader title="Choose your project folder" description="Claude Code reads your code on this computer to understand your product." />
+      <PageHeader title="Choose your project folder" description="Claude Code reads the screens your video shows, on this computer. It never changes your code." />
 
       {/* Dropzone */}
       <div
@@ -128,37 +101,9 @@ export default function ShareCode() {
         )}
       </div>
 
-      {/* App link */}
-      <div className="mt-2xl">
-        {showAppUrl ? (
-          <Form>
-            <Field label="Your app’s link" htmlFor="app-url" error={badApp ? "That doesn’t look like a web address. Try yourapp.com." : null}>
-            <Input
-              id="app-url"
-              name="url"
-              type="url"
-              inputMode="url"
-              autoComplete="url"
-              spellCheck={false}
-              placeholder="https://yourapp.com…"
-              value={appUrl}
-              onChange={(e) => setAppUrl(e.target.value)}
-              leading={<Globe weight="bold" className="size-4" />}
-              invalid={badApp}
-              aria-describedby={badApp ? "app-url-error" : undefined}
-            />
-            </Field>
-          </Form>
-        ) : (
-          <button type="button" onClick={() => setShowAppUrl(true)} className="rounded-pill px-2xs text-subheadline font-medium text-muted underline-offset-4 hover:text-text hover:underline">
-            Already live? Add your app link
-          </button>
-        )}
-      </div>
-
       <div className="mt-3xl flex items-center justify-end gap-md border-t border-border pt-2xl">
         {!folder ? <p className="mr-auto text-subheadline text-subtle">Choose a folder to continue.</p> : null}
-        <Button variant="cta" size="large" disabled={!ready} loading={starting} loadingText="Starting…" onClick={start}>
+        <Button variant="cta" size="large" disabled={!folder} onClick={start}>
           Start my demo
         </Button>
       </div>

@@ -1,7 +1,7 @@
 import Link from "@/router/link";
 import { usePathname, useRouter, useSearchParams } from "@/router/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
-import { Archive, Command as CommandIcon, GearSix, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
+import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { create } from "zustand";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
@@ -11,14 +11,13 @@ import { isApple, shortcutLabel, useCommandRegistry, useCommands, useShortcuts, 
 import { Logo } from "@/components/Logo";
 import { ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import { HelpDialogHost, useHelpDialog } from "./top-bar";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
 
 // The window: a sidebar + detail split (NavigationSplitView) with a toolbar
-// over the detail, on Projects, a project and Settings. Onboarding, setup,
-// share pages and the demo workspace (which has its own split: chat |
-// canvas | tools) render without it. The frame also owns the app's
+// over the detail, on Projects, a project and Settings. Onboarding, setup
+// and the demo workspace (which has its own split: chat | preview | tools)
+// render without it. The frame also owns the app's
 // commands (the menu bar, see lib/commands.ts) and the command menu.
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
@@ -40,13 +39,14 @@ export const DRAG_REGION = "[-webkit-app-region:drag] [&_a,&_button,&_input,&_se
 // ---- Toolbar items -------------------------------------------------------
 
 export const sidebarKeys = { key: "s", mod: true, ctrl: true } as const;
+export const toolsKeys = { key: "i", mod: true } as const;
 export const commandKeys = { key: "k", mod: true } as const;
 
-/** Leading toolbar item: show/hide the sidebar. */
+/** Leading toolbar item: show/hide the sidebar (in the workspace: the chat). */
 export function SidebarToggle({ open, onToggle, label = "sidebar" }: { open: boolean; onToggle: () => void; label?: string }) {
   const text = `${open ? "Hide" : "Show"} ${label} (${shortcutLabel(sidebarKeys)})`;
   return (
-    <IconButton label={text} aria-pressed={open} onClick={onToggle}>
+    <IconButton label={text} aria-pressed={open} data-cmd={`toggle-${label}`} onClick={onToggle}>
       <SidebarSimple aria-hidden="true" weight="bold" className="size-4" />
     </IconButton>
   );
@@ -98,7 +98,6 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const project = projects.find((p) => p.id === projectId);
   const archivedView = path === "/" ? params.get("view") === "archived" : !!project?.archived;
   const onProjects = path === "/" || !!project;
-  const tab = path === "/settings" ? (params.get("tab") ?? "general") : null;
   const icon = "size-4 shrink-0";
   return (
     <nav aria-label="Sidebar" className="flex flex-col gap-xl px-sm py-md">
@@ -113,10 +112,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
       <NavSection
         title="Settings"
         onNavigate={onNavigate}
-        items={[
-          { href: "/settings?tab=general", label: "General", icon: <GearSix aria-hidden="true" weight="bold" className={icon} />, current: tab === "general" },
-          { href: "/settings?tab=claude", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: tab === "claude" },
-        ]}
+        items={[{ href: "/settings", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]}
       />
     </nav>
   );
@@ -263,7 +259,6 @@ function AppCommands() {
   const cli = useStore((s) => s.cli);
   const layout = useLayout();
   const setMenu = useCommandRegistry((s) => s.setOpen);
-  const showHelp = useHelpDialog((s) => s.show);
   useShortcuts();
 
   const workspace = isWorkspace(path);
@@ -273,7 +268,7 @@ function AppCommands() {
 
   const connected: Command[] = cli
     ? [
-        { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => router.push("/settings?tab=general") },
+        { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => router.push("/settings") },
         { id: "file.new-project", menu: "File", label: "New Project", keys: { key: "n", mod: true, alt: true }, global: true, run: () => router.push("/new") },
         mirror("file.new-demo", "File", "New Demo", "new-demo"),
         { id: "file.close", menu: "File", label: "Close", keys: { key: "w", mod: true, alt: true }, global: true, when: () => path !== "/", run: () => router.push(workspace ? `/p/${path.split("/")[2]}` : "/") },
@@ -285,47 +280,20 @@ function AppCommands() {
           keys: sidebarKeys,
           global: true,
           when: () => workspace || shell,
-          run: () => (workspace ? layout.toggle("chat") : desktop() ? layout.toggle("sidebar") : layout.toggle("drawer")),
+          // In the workspace the toolbar button knows the layout (a pane below 1000px).
+          run: () => (workspace ? void clickTarget("toggle-chat") : desktop() ? layout.toggle("sidebar") : layout.toggle("drawer")),
         },
-        { id: "view.inspector", menu: "View", label: layout.inspector ? "Hide Tools" : "Show Tools", keys: { key: "i", mod: true, ctrl: true }, global: true, when: () => !!document.querySelector("[data-inspector]"), run: () => layout.toggle("inspector") },
+        { ...mirror("view.inspector", "View", layout.inspector ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
         mirror("video.play", "Video", "Play/Pause", "play"),
-        mirror("video.add-scene", "Video", "Add a Scene…", "add-scene"),
-        mirror("video.create", "Video", "Create Demo Video", "create-video", { key: "Enter", mod: true }),
-        mirror("video.update", "Video", "Update Video", "update-video"),
         mirror("video.download", "Video", "Download", "download"),
-        mirror("video.share", "Video", "Share a Link…", "share-link"),
         { id: "go.active", menu: "Go", label: "Projects", run: () => router.push("/") },
         { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => router.push("/?view=archived") },
-        { id: "go.claude", menu: "Go", label: "Claude Code", run: () => router.push("/settings?tab=claude") },
-        { id: "help.help", menu: "Help", label: "Replix Help", keys: { key: "/", mod: true, shift: true }, global: true, run: showHelp },
+        { id: "go.claude", menu: "Go", label: "Claude Code", run: () => router.push("/settings") },
       ]
     : [];
-  const always: Command[] = [
-    { id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => setMenu(!useCommandRegistry.getState().open) },
-    ...(import.meta.env.DEV
-      ? [{ id: "view.rhythm", menu: "View" as const, label: "Text Rhythm Grid", keys: { key: "l", mod: true, alt: true }, global: true, checked: layout.rhythm, run: () => layout.toggle("rhythm") }]
-      : []),
-  ];
+  const always: Command[] = [{ id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => setMenu(!useCommandRegistry.getState().open) }];
   useCommands("app", [...always, ...connected]);
   return null;
-}
-
-// ---- Debug: text rhythm --------------------------------------------------
-
-/**
- * Development helper (View > Text Rhythm Grid, ⌥⌘L): a 22px grid over the
- * page, the Body line height, with a 220px ruler (10 lines of Body).
- */
-function RhythmOverlay() {
-  const on = useLayout((s) => s.rhythm);
-  if (!on) return null;
-  return (
-    <div aria-hidden="true" data-rhythm className="pointer-events-none fixed inset-0 z-[70]">
-      <div className="absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_21px,rgb(255_0_128/0.28)_21px,rgb(255_0_128/0.28)_22px)]" />
-      <div className="absolute right-lg top-lg flex h-[220px] w-2xs flex-col justify-between bg-[rgb(255_0_128/0.6)]" />
-      <p className="absolute right-2xl top-lg rounded-xs bg-bg px-sm py-2xs font-mono text-footnote text-text">Body 15/22 · 10 lines = 220px</p>
-    </div>
-  );
 }
 
 // ---- Frame ---------------------------------------------------------------
@@ -349,8 +317,6 @@ export function AppFrame({ children }: { children: ReactNode }) {
       {mac && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main">{children}</main>}
       <CommandMenu />
-      <HelpDialogHost />
-      <RhythmOverlay />
     </>
   );
 }

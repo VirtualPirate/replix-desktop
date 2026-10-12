@@ -2,16 +2,16 @@ import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 // The app's menu bar. Every action that has a button also lives here as a
-// command, grouped into macOS menus (Replix, File, Edit, View, Video, Go,
-// Help). The command menu (⌘K) lists them with their shortcuts, and one
+// command, grouped into macOS menus (Replix, File, Edit, View, Video, Go).
+// The command menu (⌘K) lists them with their shortcuts, and one
 // keydown listener runs the shortcuts.
 //
 // `mod` is Ctrl on Linux and Windows. Electron's default app menu owns ⌘W
 // (Close Window, Ctrl+W elsewhere), so Close uses ⌥⌘W; New project keeps
 // the prototype's ⌥⌘N to match.
 
-export type Menu = "Replix" | "File" | "Edit" | "View" | "Video" | "Go" | "Help";
-export const MENUS: Menu[] = ["Replix", "File", "Edit", "View", "Video", "Go", "Help"];
+export type Menu = "Replix" | "File" | "Edit" | "View" | "Video" | "Go";
+export const MENUS: Menu[] = ["Replix", "File", "Edit", "View", "Video", "Go"];
 
 /**
  * `mod` is ⌘ on Apple platforms and Ctrl elsewhere. `ctrl` is ⌃ on Apple

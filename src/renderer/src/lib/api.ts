@@ -14,14 +14,14 @@ function devStub(): ReplixApi {
     } catch {
       // Unreadable: start empty.
     }
-    return { projects: [], demos: [], settings: { cli: null, defaults: null } };
+    return { projects: [], demos: [], settings: { cli: null, model: null } };
   };
   const apply = <T extends { id: string }>(rows: T[], c?: { upsert?: T[]; remove?: string[] }) => {
     if (!c) return rows;
     const gone = new Set([...(c.remove ?? []), ...(c.upsert ?? []).map((r) => r.id)]);
     return [...(c.upsert ?? []), ...rows.filter((r) => !gone.has(r.id))];
   };
-  const stub: Pick<ReplixApi, "cli" | "db"> = {
+  const stub: Pick<ReplixApi, "cli" | "db"> & { files: Pick<ReplixApi["files"], "url"> } = {
     // `?cli=missing` in the route shows the "not installed" state, like the prototype.
     cli: {
       detect: () =>
@@ -35,8 +35,10 @@ function devStub(): ReplixApi {
         localStorage.setItem(DEV_DB, JSON.stringify(next));
       },
     },
+    // Seeded paths can be data: or same-origin URLs, so versions show in screenshots.
+    files: { url: (path) => path },
   };
-  // ponytail: only what phase 1 calls; other methods are undefined until the UI uses them.
+  // ponytail: no jobs here; Send fails with an error card (seed the DB to show later states).
   return stub as ReplixApi;
 }
 

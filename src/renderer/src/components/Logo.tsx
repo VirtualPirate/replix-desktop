@@ -20,10 +20,9 @@ export function LogoMark({ size = 24, className }: { size?: number; className?: 
 const sizes = {
   sm: { mark: 20, text: "text-md" },
   md: { mark: 24, text: "text-lg" },
-  lg: { mark: 32, text: "text-title" },
 } as const;
 
-/** Mark + wordmark. sm 20/16px, md 24/18px, lg 32/24px. */
+/** Mark + wordmark. sm 20/16px, md 24/18px. */
 export function Logo({ size = "md", className }: { size?: keyof typeof sizes; className?: string }) {
   const s = sizes[size];
   return (

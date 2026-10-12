@@ -2,11 +2,12 @@ import Link from "@/router/link";
 import { useState } from "react";
 import { useSearchParams } from "@/router/navigation";
 import { Archive, MagnifyingGlass } from "@phosphor-icons/react/ssr";
-import { sourceLabel, useStore } from "@/lib/store";
-import type { Demo, ProjectRecord } from "@shared/types";
+import { tildePath } from "@/lib/claude-code";
+import { latestVersion, useStore } from "@/lib/store";
+import type { Demo, Project } from "@shared/types";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { ViewThumb } from "@/components/views/view-thumb";
+import { Thumb } from "@/components/projects/thumb";
 import { ProjectMenu } from "@/components/app/item-menus";
 import { NewProjectCard } from "@/components/projects/NewProjectCard";
 import { PROJECT_CARD_CELL, PROJECT_CARD_SHAPE } from "@/components/projects/card-shape";
@@ -17,20 +18,19 @@ type Sort = "updated" | "name";
 const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function ProjectCard({ project, demos }: { project: ProjectRecord; demos: Demo[] }) {
-  // The newest rendered video, else the first screen Replix transcribed, else a shimmer.
-  const newest = demos.flatMap((d) => d.versions).filter((v) => v.thumb).sort((a, b) => b.createdAt - a.createdAt)[0];
-  const thumb = newest?.thumb ?? project.analysis?.views[0]?.image;
+function ProjectCard({ project, demos }: { project: Project; demos: Demo[] }) {
+  // The newest version of any of its demos, else a shimmer.
+  const thumb = demos.flatMap((d) => latestVersion(d) ?? []).sort((a, b) => b.createdAt - a.createdAt)[0]?.thumb;
   return (
     <div className="group relative">
       <Link href={`/p/${project.id}`} className="block rounded-lg">
         <Card padding="none" interactive className={cn(PROJECT_CARD_SHAPE, "flex flex-col overflow-hidden")}>
           <div className="bg-surface-muted p-xl">
-            <ViewThumb src={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
+            <Thumb src={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
           </div>
           <div className="min-w-0 flex-1 p-xl pb-lg">
             <h2 className="truncate text-title3 font-semibold text-text">{project.name}</h2>
-            <p className="truncate text-subheadline text-muted">{sourceLabel(project)}</p>
+            <p className="truncate font-mono text-subheadline text-muted">{tildePath(project.folder)}</p>
           </div>
           <div className="flex items-center justify-between border-t border-border px-xl py-md text-subheadline text-muted">
             <span className="font-medium text-text">{plural(demos.length, "demo")}</span>
@@ -57,7 +57,7 @@ export default function ProjectsHome() {
   const q = query.trim().toLowerCase();
   const inTab = projects.filter((p) => p.archived === (tab === "archived"));
   const shown = inTab
-    .filter((p) => !q || p.name.toLowerCase().includes(q) || sourceLabel(p).toLowerCase().includes(q))
+    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.folder.toLowerCase().includes(q))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.updatedAt - a.updatedAt));
   // "+ New project" leads the Active grid, whatever the sort; hidden while searching.
   const showNew = tab === "active" && !q;

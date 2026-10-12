@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { CaptionFill, CaptionFont, VideoSettings } from "@shared/types";
+import type { CaptionFill, CaptionFont, CaptionPreset, CaptionStyle } from "@shared/types";
 
 // Caption look: presets, fonts, fills and colours, plus the style resolver
 // used by the preview overlay. Colours here are user content (what ends up
@@ -13,7 +13,7 @@ export const captionFonts: { value: CaptionFont; label: string; css: string }[] 
   { value: "condensed", label: "Condensed", css: "var(--rx-font-condensed)" },
 ];
 
-export const captionWeights: { value: VideoSettings["captionWeight"]; label: string }[] = [
+export const captionWeights: { value: CaptionStyle["captionWeight"]; label: string }[] = [
   { value: 400, label: "Regular" },
   { value: 500, label: "Medium" },
   { value: 600, label: "Semibold" },
@@ -47,11 +47,17 @@ export const fillColours = [
   { value: "#ff7a6b", label: "Coral" },
 ];
 
-export const captionPresets: { value: Exclude<VideoSettings["captionPreset"], "custom">; label: string; set: Partial<VideoSettings> }[] = [
+export const captionPresets: { value: Exclude<CaptionPreset, "custom">; label: string; set: Partial<CaptionStyle> }[] = [
   { value: "minimal", label: "Minimal", set: { captionFont: "sans", captionWeight: 500, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
   { value: "bold", label: "Bold", set: { captionFont: "sans", captionWeight: 700, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
   { value: "boxed", label: "Boxed", set: { captionFont: "sans", captionWeight: 500, captionFill: "solid", captionFillColor: "#000000", captionFillOpacity: 60, captionColor: "#ffffff" } },
   { value: "glass", label: "Glass", set: { captionFont: "sans", captionWeight: 600, captionFill: "glass", captionFillOpacity: 40, captionColor: "#ffffff" } },
+  { value: "highlight", label: "Highlight", set: { captionFont: "sans", captionWeight: 700, captionFill: "highlight", captionFillColor: "#ffd84d", captionFillOpacity: 100, captionColor: "#111111", captionCase: "normal" } },
+  { value: "outline", label: "Outline", set: { captionFont: "sans", captionWeight: 800, captionFill: "outline", captionFillColor: "#000000", captionColor: "#ffffff", captionCase: "normal" } },
+  { value: "editorial", label: "Editorial", set: { captionFont: "serif", captionWeight: 400, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
+  { value: "loud", label: "Loud", set: { captionFont: "condensed", captionWeight: 700, captionFill: "none", captionColor: "#ffffff", captionCase: "upper" } },
+  { value: "soft", label: "Soft", set: { captionFont: "rounded", captionWeight: 800, captionFill: "solid", captionFillColor: "#7b6cf6", captionFillOpacity: 100, captionColor: "#ffffff", captionCase: "normal" } },
+  { value: "terminal", label: "Terminal", set: { captionFont: "mono", captionWeight: 500, captionFill: "solid", captionFillColor: "#000000", captionFillOpacity: 80, captionColor: "#5eead4", captionCase: "normal" } },
 ];
 
 function rgba(hex: string, alpha: number) {
@@ -66,7 +72,7 @@ const isDark = (hex: string) => {
 };
 
 /** Styles for the caption box (outer) and text (inner). */
-export function captionStyles(s: VideoSettings, scale: number): { box: CSSProperties; text: CSSProperties; highlight: boolean } {
+export function captionStyles(s: CaptionStyle, scale: number): { box: CSSProperties; text: CSSProperties } {
   const size = Math.max(10, s.captionSize * scale);
   const font = captionFonts.find((f) => f.value === s.captionFont)?.css ?? "var(--rx-font-sans)";
   const a = s.captionFillOpacity / 100;
@@ -118,5 +124,5 @@ export function captionStyles(s: VideoSettings, scale: number): { box: CSSProper
       });
       break;
   }
-  return { box, text, highlight: s.captionFill === "highlight" };
+  return { box, text };
 }

@@ -1,4 +1,4 @@
-import type { VideoSettings } from "@shared/types";
+import type { CaptionStyle } from "@shared/types";
 import { captionStyles } from "@/lib/captions";
 import { cn } from "@/components/ui/cn";
 
@@ -10,7 +10,7 @@ const position = {
 };
 
 /** Caption line over the preview. `scale` keeps size proportional to the frame. */
-export function CaptionOverlay({ text, settings: s, scale = 1 }: { text: string | null; settings: VideoSettings; scale?: number }) {
+export function CaptionOverlay({ text, settings: s, scale = 1 }: { text: string | null; settings: CaptionStyle; scale?: number }) {
   if (!s.captions || !text) return null;
   const st = captionStyles(s, scale);
   return (

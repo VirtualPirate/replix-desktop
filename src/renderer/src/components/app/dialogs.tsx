@@ -31,7 +31,6 @@ export function RenameDialog({
   return (
     <Modal
       open={open}
-      size="sm"
       title={title}
       onClose={onClose}
       footer={
@@ -80,7 +79,6 @@ export function ConfirmDialog({
   return (
     <Modal
       open={open}
-      size="sm"
       title={title}
       onClose={onClose}
       footer={

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
 import { useStore } from "@/lib/store";
-import type { Demo, ProjectRecord } from "@shared/types";
+import type { Demo, Project } from "@shared/types";
 import { useToast } from "@/lib/toast";
 import { Menu } from "@/components/ui/menu";
 import { ConfirmDialog, RenameDialog } from "./dialogs";
@@ -17,7 +17,7 @@ const triggerClass = "grid size-(--rx-control-md) pointer-coarse:size-(--rx-touc
 
 type Dialog = { kind: "rename" | "delete" | null; key: number };
 
-export function ProjectMenu({ project, onDeleted }: { project: ProjectRecord; onDeleted?: () => void }) {
+export function ProjectMenu({ project, onDeleted }: { project: Project; onDeleted?: () => void }) {
   const s = useStore.getState();
   const toast = useToast((t) => t.show);
   const [dialog, setDialog] = useState<Dialog>({ kind: null, key: 0 });
@@ -43,9 +43,7 @@ export function ProjectMenu({ project, onDeleted }: { project: ProjectRecord; on
             toast("Project duplicated");
           },
         },
-        ...(project.code.path
-          ? [{ label: isApple() ? "Show in Finder" : "Show in Folder", icon: <FolderOpen aria-hidden="true" weight="bold" className={icon} />, onSelect: () => void api.files.reveal(project.code.path!) }]
-          : []),
+        { label: isApple() ? "Show in Finder" : "Show in Folder", icon: <FolderOpen aria-hidden="true" weight="bold" className={icon} />, onSelect: () => void api.files.reveal(project.folder) },
         { label: "Archive", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, onSelect: () => archive(true) },
         { label: "Delete", danger: true, icon: <Trash aria-hidden="true" weight="bold" className="size-4" />, onSelect: () => open("delete") },
       ];

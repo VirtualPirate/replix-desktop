@@ -114,15 +114,8 @@ body {
   }
 }
 
-/* Horizontal rails that scroll without showing a bar. */
-.no-scrollbar {
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
 
-/* Frosted glass card (auth). */
+/* Frosted glass card (setup). */
 .glass-card {
   background: var(--rx-glass-bg-solid);
   border: 1px solid var(--rx-glass-border);
@@ -136,7 +129,7 @@ body {
   }
 }
 
-/* Dotted canvas, as in the node-canvas reference. */
+/* Dotted background behind the preview. */
 .dot-grid {
   background-color: var(--rx-bg);
   background-image: radial-gradient(circle at 1px 1px, var(--rx-grid-dot) 1px, transparent 0);
@@ -162,19 +155,6 @@ body {
   border-radius: 50%;
   background: radial-gradient(circle, var(--rx-onb-light), transparent 65%);
 }
-/* Projects mini reel: same grid, faded out towards the edges, smaller light. */
-.reel-grid {
-  background-image: radial-gradient(var(--rx-onb-grid-dot) 1px, transparent 1px);
-  background-size: var(--rx-onb-grid-gap) var(--rx-onb-grid-gap);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 75%);
-  mask-image: radial-gradient(circle at 50% 50%, #000 30%, transparent 75%);
-}
-.reel-light {
-  width: var(--rx-reel-light-size);
-  height: var(--rx-reel-light-size);
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--rx-reel-light), transparent 65%);
-}
 .onb-world {
   position: absolute;
   left: 50%;
@@ -198,17 +178,6 @@ body {
   background: var(--rx-onb-bar);
 }
 
-/* Live / AI-working indicator: a calm monochrome pulse (0.4 → 1 → 0.4). */
-@keyframes rx-live {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 1; }
-}
-.live-pulse {
-  color: var(--rx-text);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .live-pulse { animation: rx-live 1.4s var(--rx-ease-soft) infinite; }
-}
 
 /* Range: filled track in text, empty track in surface. Set --fill (0–100%) inline. */
 .rx-range {

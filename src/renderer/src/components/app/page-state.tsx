@@ -1,7 +1,7 @@
 import { useParams } from "@/router/navigation";
 import type { ReactNode } from "react";
-import { useProject, useStore, useWorkspace, type Workspace } from "@/lib/store";
-import type { ProjectRecord } from "@shared/types";
+import { useDemo, useProject, useStore } from "@/lib/store";
+import type { Demo, Project } from "@shared/types";
 import { Gone } from "./gone";
 
 // Loads the project (and demo) for /p/[id] pages and handles the loading
@@ -16,7 +16,7 @@ function Loading() {
   );
 }
 
-export function WithProject({ children }: { children: (project: ProjectRecord) => ReactNode }) {
+export function WithProject({ children }: { children: (project: Project) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
   const hydrated = useStore((s) => s.hydrated);
   const project = useProject(id);
@@ -25,15 +25,15 @@ export function WithProject({ children }: { children: (project: ProjectRecord) =
   return <>{children(project)}</>;
 }
 
-export function WithDemo({ children }: { children: (workspace: Workspace) => ReactNode }) {
+export function WithDemo({ children }: { children: (project: Project, demo: Demo) => ReactNode }) {
   const { id, demoId } = useParams<{ id: string; demoId: string }>();
   const hydrated = useStore((s) => s.hydrated);
   const project = useProject(id);
-  const workspace = useWorkspace(demoId);
+  const demo = useDemo(demoId);
   if (!hydrated) return <Loading />;
   if (!project) return <Gone />;
-  if (!workspace || workspace.projectId !== id) return <Gone title="This demo doesn't exist anymore" href={`/p/${id}`} action={`Back to ${project.name}`} />;
-  return <>{children(workspace)}</>;
+  if (!demo || demo.projectId !== id) return <Gone title="This demo doesn't exist anymore" href={`/p/${id}`} action={`Back to ${project.name}`} />;
+  return <>{children(project, demo)}</>;
 }
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {

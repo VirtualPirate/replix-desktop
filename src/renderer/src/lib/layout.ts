@@ -9,9 +9,7 @@ type Layout = {
   inspector: boolean;
   /** The sidebar as an overlay below lg. Not persisted. */
   drawer: boolean;
-  /** Development: the 22px body rhythm overlay. Not persisted. */
-  rhythm: boolean;
-  toggle: (part: "sidebar" | "chat" | "inspector" | "drawer" | "rhythm", next?: boolean) => void;
+  toggle: (part: "sidebar" | "chat" | "inspector" | "drawer", next?: boolean) => void;
 };
 
 export const useLayout = create<Layout>()(
@@ -21,7 +19,6 @@ export const useLayout = create<Layout>()(
       chat: true,
       inspector: true,
       drawer: false,
-      rhythm: false,
       toggle: (part, next) => set((s) => ({ [part]: next ?? !s[part] })),
     }),
     {

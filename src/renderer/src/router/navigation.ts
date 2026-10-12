@@ -46,7 +46,3 @@ export function useSearchParams() {
   return useMemo(() => new URLSearchParams(q), [q]);
 }
 
-export const redirect = (to: string) => navigate(to, true);
-
-/** Unknown routes render the not-found page. */
-export const notFound = () => navigate("/404", true);

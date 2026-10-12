@@ -1,9 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { cn } from "./cn";
 
-// Dialog over a scrim, centred or as a side panel. Esc or a click on the
-// scrim closes it, Tab stays inside, and focus goes back to whatever opened it.
+// A small dialog (confirmations and forms) centred over a scrim. Esc or a
+// click on the scrim closes it, Tab stays inside, and focus goes back to whatever opened it.
 
 const focusable = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -13,23 +12,12 @@ export function Modal({
   onClose,
   children,
   footer,
-  className,
-  side = false,
-  size = "md",
-  width,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  className?: string;
-  /** Slide in from the right edge instead of centring. */
-  side?: boolean;
-  /** Centred dialogs: sm for confirmations and forms, lg for big choices. */
-  size?: "sm" | "md" | "lg";
-  /** Exact max width (a token), overriding `size`. */
-  width?: string;
 }) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -72,7 +60,7 @@ export function Modal({
     <AnimatePresence>
       {open ? (
         <motion.div
-          className={cn("fixed inset-0 z-50 bg-overlay backdrop-blur-[2px]", side ? "flex justify-end" : "grid place-items-center p-lg")}
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay p-lg backdrop-blur-[2px]"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -86,16 +74,11 @@ export function Modal({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            initial={side ? { x: 24, opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
-            animate={side ? { x: 0, opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-            exit={side ? { x: 24, opacity: 0 } : { opacity: 0, y: 4, scale: 0.99 }}
+            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 4, scale: 0.99 }}
             transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-            className={cn(
-              "flex w-full flex-col overflow-hidden border border-border bg-surface shadow-lg",
-              side ? "h-dvh max-w-(--rx-sheet-w) border-y-0 border-r-0" : cn("max-h-[calc(100dvh-2rem)] rounded-lg", size === "sm" ? "max-w-(--rx-dialog-sm-w)" : size === "lg" ? "max-w-(--rx-modal-lg-w)" : "max-w-(--rx-modal-w)"),
-              className,
-            )}
-            style={width ? { maxWidth: width } : undefined}
+            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-(--rx-dialog-sm-w) flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
           >
             <h2 id={titleId} className="shrink-0 px-xl pb-2xs pt-xl text-title3 font-semibold tracking-tight">
               {title}

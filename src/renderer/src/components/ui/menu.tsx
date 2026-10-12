@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Check } from "@phosphor-icons/react/ssr";
 import { cn } from "./cn";
 
 // Menu: a trigger that opens a small list of actions. Esc and outside
@@ -10,21 +11,24 @@ export function Menu({
   trigger,
   label,
   items,
-  align = "end",
   floating = false,
   triggerClassName,
   header,
+  footer,
+  disabled = false,
   className,
 }: {
   trigger: ReactNode;
   label: string;
-  /** `divider` draws a line above the item. */
-  items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; divider?: boolean }[];
-  align?: "start" | "end";
+  /** `description` is a line under the item's label; `checked` makes the items a single choice (radio items with a check). */
+  items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; description?: string; checked?: boolean }[];
   floating?: boolean;
   triggerClassName?: string;
-  /** Non-interactive content above the items, e.g. the signed-in account. */
+  /** Non-interactive content above the items, e.g. a title. */
   header?: ReactNode;
+  /** Non-interactive note below the items. */
+  footer?: ReactNode;
+  disabled?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -60,7 +64,8 @@ export function Menu({
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
-    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    // The checked item, else the first.
+    (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
@@ -68,7 +73,7 @@ export function Menu({
   }, [open]);
 
   const moveFocus = (dir: 1 | -1) => {
-    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
     const i = els.indexOf(document.activeElement as HTMLElement);
     els[(i + dir + els.length) % els.length]?.focus();
   };
@@ -94,20 +99,20 @@ export function Menu({
               className={cn(
                 "z-50 w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs shadow-lg",
                 className,
-                !floating && "absolute top-full mt-sm",
-                !floating && (align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left"),
+                !floating && "absolute right-0 top-full mt-sm origin-top-right",
               )}
             >
               {header ? (
-                <li role="none" className="mb-xs border-b border-border px-md pb-md pt-xs">
+                <li role="none" className="px-sm pb-2xs pt-xs text-caption font-semibold text-subtle">
                   {header}
                 </li>
               ) : null}
               {items.map((item) => (
-                <li key={item.label} role="none" className={item.divider ? "mt-xs border-t border-border pt-xs" : undefined}>
+                <li key={item.label} role="none">
                   <button
                     type="button"
-                    role="menuitem"
+                    role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                    aria-checked={item.checked}
                     tabIndex={-1}
                     onClick={() => {
                       setOpen(false);
@@ -116,13 +121,27 @@ export function Menu({
                     className={cn(
                       "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
                       item.danger ? "text-danger" : "text-text",
+                      item.description && "items-start py-sm",
+                      item.checked && "bg-selected-fill",
                     )}
                   >
-                    {item.icon}
-                    {item.label}
+                    {item.checked === undefined ? item.icon : <Check aria-hidden="true" weight="bold" className={cn("mt-2xs size-3.5 shrink-0", !item.checked && "opacity-0")} />}
+                    {item.description ? (
+                      <span className="min-w-0">
+                        <span className="block">{item.label}</span>
+                        <span className="block text-footnote text-subtle">{item.description}</span>
+                      </span>
+                    ) : (
+                      item.label
+                    )}
                   </button>
                 </li>
               ))}
+              {footer ? (
+                <li role="none" className="mt-xs border-t border-border px-sm pb-xs pt-sm text-footnote text-subtle">
+                  {footer}
+                </li>
+              ) : null}
             </motion.ul>
           ) : null}
         </AnimatePresence>
@@ -137,6 +156,7 @@ export function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
+        disabled={disabled}
         onClick={() => {
           if (floating && button.current) {
             // Open upwards when the trigger sits in the lower half of the screen.

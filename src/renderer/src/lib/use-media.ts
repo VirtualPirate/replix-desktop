@@ -13,5 +13,7 @@ export function useMedia(query: string, fallback = true) {
   );
 }
 
-/** The lg breakpoint: the sidebar and inspector sit beside the content from here up. */
+/** The lg breakpoint: the app sidebar sits beside the content from here up. */
 export const DESKTOP = "(min-width: 64rem)";
+/** The `wide` breakpoint (tokens.css): the workspace shows chat, preview and tools side by side from here up. */
+export const WIDE = "(min-width: 62.5rem)";
