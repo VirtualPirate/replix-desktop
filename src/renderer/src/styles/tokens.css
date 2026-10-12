@@ -61,11 +61,6 @@
   --rx-grid-gap: 24px;
 
   /* Video captions (fixed by spec, not theme-driven) */
-  --rx-caption-pad: 8px;
-  --rx-caption-radius: 6px;
-  /* Light captions with no fill sit on light product screens: a tight dark
-     edge plus a soft halo keeps them readable. */
-  --rx-caption-shadow: 0 0 1px rgb(0 0 0), 0 0 2px rgb(0 0 0 / 0.85), 0 1px 3px rgb(0 0 0 / 0.7), 0 0 14px rgb(0 0 0 / 0.45);
   --rx-caption-edge: 5%;
 
   /* Type */

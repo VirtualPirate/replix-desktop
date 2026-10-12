@@ -6,9 +6,10 @@ import type { CaptionFill, CaptionFont, CaptionPreset, CaptionStyle } from "@sha
 // burned into the video), so they live as data rather than theme tokens.
 
 export const captionFonts: { value: CaptionFont; label: string; css: string }[] = [
-  { value: "sans", label: "Sans", css: "var(--rx-font-sans)" },
+  // The render's fonts (resources/render/fonts), so the preview matches the video.
+  { value: "sans", label: "Sans", css: '"Inter Variable", sans-serif' },
   { value: "serif", label: "Serif", css: "var(--rx-font-serif)" },
-  { value: "mono", label: "Mono", css: "var(--rx-font-mono)" },
+  { value: "mono", label: "Mono", css: '"JetBrains Mono Variable", monospace' },
   { value: "rounded", label: "Rounded", css: "var(--rx-font-rounded)" },
   { value: "condensed", label: "Condensed", css: "var(--rx-font-condensed)" },
 ];
@@ -71,10 +72,11 @@ const isDark = (hex: string) => {
   return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 90;
 };
 
-/** Styles for the caption box (outer) and text (inner). */
+/** Styles for the caption box (outer) and text (inner). Every size is × `scale`, as in the render (resources/render/frame.js). */
 export function captionStyles(s: CaptionStyle, scale: number): { box: CSSProperties; text: CSSProperties } {
-  const size = Math.max(10, s.captionSize * scale);
-  const font = captionFonts.find((f) => f.value === s.captionFont)?.css ?? "var(--rx-font-sans)";
+  const k = scale;
+  const size = s.captionSize * k;
+  const font = captionFonts.find((f) => f.value === s.captionFont)?.css ?? captionFonts[0].css;
   const a = s.captionFillOpacity / 100;
   const text: CSSProperties = {
     fontFamily: font,
@@ -85,33 +87,34 @@ export function captionStyles(s: CaptionStyle, scale: number): { box: CSSPropert
     letterSpacing: s.captionCase === "upper" ? "0.04em" : undefined,
   };
   const box: CSSProperties = {};
-  const pad = "var(--rx-caption-pad) calc(var(--rx-caption-pad) * 1.5)";
+  const pad = `${8 * k}px ${12 * k}px`;
 
   switch (s.captionFill) {
     case "none":
-      if (!isDark(s.captionColor)) text.textShadow = "var(--rx-caption-shadow)";
+      // Light text on light product screens: a tight dark edge plus a soft halo keeps it readable.
+      if (!isDark(s.captionColor)) text.textShadow = `0 0 ${k}px rgb(0 0 0), 0 0 ${2 * k}px rgb(0 0 0 / 0.85), 0 ${k}px ${3 * k}px rgb(0 0 0 / 0.7), 0 0 ${14 * k}px rgb(0 0 0 / 0.45)`;
       break;
     case "solid":
-      Object.assign(box, { background: rgba(s.captionFillColor, a), padding: pad, borderRadius: "var(--rx-caption-radius)" });
+      Object.assign(box, { background: rgba(s.captionFillColor, a), padding: pad, borderRadius: `${6 * k}px` });
       break;
     case "glass":
       Object.assign(box, {
         // Dark frosted glass: stays readable over light product UI.
         background: rgba("#16161a", Math.max(0.12, a * 0.8)),
-        backdropFilter: "blur(14px) saturate(160%)",
-        WebkitBackdropFilter: "blur(14px) saturate(160%)",
-        border: `1px solid ${rgba("#ffffff", 0.22)}`,
-        boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.18), 0 8px 24px rgb(0 0 0 / 0.3)",
+        backdropFilter: `blur(${14 * k}px) saturate(160%)`,
+        WebkitBackdropFilter: `blur(${14 * k}px) saturate(160%)`,
+        border: `${k}px solid ${rgba("#ffffff", 0.22)}`,
+        boxShadow: `inset 0 ${k}px 0 rgb(255 255 255 / 0.18), 0 ${8 * k}px ${24 * k}px rgb(0 0 0 / 0.3)`,
         padding: pad,
-        borderRadius: "calc(var(--rx-caption-radius) * 2)",
+        borderRadius: `${12 * k}px`,
       });
-      if (!isDark(s.captionColor)) text.textShadow = "0 1px 2px rgb(0 0 0 / 0.35)";
+      if (!isDark(s.captionColor)) text.textShadow = `0 ${k}px ${2 * k}px rgb(0 0 0 / 0.35)`;
       break;
     case "highlight":
       Object.assign(text, {
         background: rgba(s.captionFillColor, Math.max(a, 0.2)),
         padding: "0.08em 0.35em",
-        borderRadius: "var(--rx-caption-radius)",
+        borderRadius: `${6 * k}px`,
         boxDecorationBreak: "clone",
         WebkitBoxDecorationBreak: "clone",
         lineHeight: 1.55,
@@ -119,7 +122,7 @@ export function captionStyles(s: CaptionStyle, scale: number): { box: CSSPropert
       break;
     case "outline":
       Object.assign(text, {
-        WebkitTextStroke: `${Math.max(1.5, size / 12)}px ${s.captionFillColor}`,
+        WebkitTextStroke: `${Math.max(1.5 * k, size / 12)}px ${s.captionFillColor}`,
         paintOrder: "stroke fill",
       });
       break;

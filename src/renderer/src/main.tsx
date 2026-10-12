@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 // Bundled fonts (the app works offline): mono fallback and the caption fonts.
+import "@fontsource-variable/inter/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@fontsource/dm-serif-display/400.css";
 import "@fontsource-variable/nunito/wght.css";

@@ -86,8 +86,8 @@ async function launch() {
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   app.process().stderr?.on("data", (d) => {
     const s = String(d);
-    // Chromium's own noise (GPU/wayland) is not ours; exceptions from main are.
-    if (/Error|exception|Unhandled/i.test(s) && !/^\[\d+:\d+\//m.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    // Chromium's own noise (GPU/wayland) is not ours, nor the model the model phase sends to be rejected; exceptions from main are.
+    if (/Error|exception|Unhandled/i.test(s) && !/^\[\d+:\d+\//m.test(s) && !/'jobs:start': Error: Invalid model/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -118,7 +118,7 @@ const pill = (name) => page.getByRole("group", { name: "Settings sent with your 
 const modelButton = () => page.getByRole("button", { name: /^Model: / });
 const tab = (name) => tools().getByRole("tab", { name, exact: true }).click();
 /** A pill is yellow when its border is the --rx-changed colour. */
-const yellow = async (name) => (await pill(name).evaluate((el) => getComputedStyle(el).borderTopColor)) === "rgb(245, 197, 66)";
+const yellow = async (name) => (await sleep(400), (await pill(name).evaluate((el) => getComputedStyle(el).borderTopColor)) === "rgb(245, 197, 66)"); // after the border transition
 const pillText = (name) => pill(name).innerText().then((t) => t.replace(/\s+/g, " ").trim());
 const toolbarTag = () => page.locator("header").first().innerText();
 
@@ -202,10 +202,10 @@ const run = {
     await tools().getByLabel("Track").selectOption({ label: "Soft focus" });
     check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
     await modelButton().click();
-    await page.getByRole("menuitem", { name: /Sonnet 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     check("changing the model alone doesn't turn Send on", await sendButton().isDisabled());
     await modelButton().click();
-    await page.getByRole("menuitem", { name: /Opus 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
     await composer().fill("x");
     check("text turns Send on", await sendButton().isEnabled());
     await composer().fill("");
@@ -299,8 +299,9 @@ const run = {
     await tab("Video");
     await tools().getByRole("radiogroup", { name: "Length" }).getByRole("radio", { name: "30s" }).click();
     check("Length pill reads 30s and is yellow", (await pillText("Length")) === "Length 30s" && (await yellow("Length")));
+    const next = (await demo()).versions.length + 1;
     await sendButton().click();
-    await until(async () => /Making v\d/.test((await chat().innerText()).split("\n").slice(-12).join("\n")), { timeout: 10_000, what: "Making vN" });
+    await until(async () => (await chat().innerText()).includes(`Making v${next}`), { timeout: 10_000, what: `Making v${next}` });
     const d = await until(async () => {
       const x = await demo();
       return runs().length > n && !(await jobsRunning()) && x.chat.at(-1).role === "version" && x;
@@ -326,7 +327,7 @@ const run = {
     const menu = await page.getByRole("menu").innerText();
     check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
       /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
-    await page.getByRole("menuitem", { name: /Sonnet 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     const n = runs().length;
     await sendAndWait("Make the title card say Tasks.");
     check("the picked model's full id reaches the CLI", runs().length === n + 1 && runs().at(-1).model === "claude-sonnet-5-5", runs().at(-1)?.model);
@@ -342,7 +343,7 @@ const run = {
     }, { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [] });
     check("jobs:start rejects an unknown model", rejected);
     await modelButton().click();
-    await page.getByRole("menuitem", { name: /Opus 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
   },
 
   async fail() {
