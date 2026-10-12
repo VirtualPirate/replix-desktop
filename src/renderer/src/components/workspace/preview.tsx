@@ -360,7 +360,7 @@ export function Preview({
               <span className="absolute left-md top-md z-20 rounded-pill bg-active px-md py-2xs text-footnote font-semibold text-on-active shadow-sm">Final</span>
             ) : null}
 
-            <CaptionOverlay text={scene.narration} settings={settings} scale={h / 540} />
+            <CaptionOverlay text={scene.narration} settings={settings} scale={Math.min(w, h) / 540} />
           </>
         ) : null}
       </div>

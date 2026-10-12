@@ -118,7 +118,16 @@
 
   /** Waits until a laid-out document has its fonts and images ready. */
   async function settle(doc) {
-    void doc.body?.offsetHeight; // layout starts the font loads it needs
+    void doc.body?.offsetHeight;
+    // Layout alone doesn't always start the font loads (fonts.ready then resolves at once and, with
+    // font-display:block, the text is captured invisible): ask for every face the view uses.
+    const win = doc.defaultView;
+    const used = new Set();
+    for (const el of doc.body ? doc.body.querySelectorAll("*") : []) {
+      const cs = win.getComputedStyle(el);
+      used.add(`${cs.fontStyle} ${cs.fontWeight} 16px ${cs.fontFamily}`);
+    }
+    await Promise.all([...used].map((f) => doc.fonts.load(f).catch(() => null)));
     await doc.fonts.ready;
     await Promise.all([...doc.images].map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
   }
@@ -244,7 +253,8 @@
     root.style.transform = "";
     const format = SIZES[spec.format] ? spec.format : "16:9";
     const [W, H] = SIZES[format];
-    const K = H / 540;
+    // Chrome (captions, cursor, callouts) scales with the short side: by height alone, 9:16 captions covered half the frame.
+    const K = Math.min(W, H) / 540;
     root.style.width = px(W);
     root.style.height = px(H);
     root.style.setProperty("--k", String(K));

@@ -496,7 +496,7 @@ async function film(i: FilmInput, ctx: Ctx): Promise<JobResults["film"]> {
 }
 
 async function render(i: RenderInput, ctx: Ctx): Promise<JobResults["render"]> {
-  const from = versionDir(i.projectId, i.demoId, i.fromVersion);
+  const from = versionDir(i.fromProjectId ?? i.projectId, i.fromDemoId ?? i.demoId, i.fromVersion);
   const src = readJson(join(from, "film.json")) as Film | null;
   if (!src) throw new JobError("This version can't be re-rendered because its prepared film is missing. Create the video again instead.");
   if (!i.sizeId && i.version == null) throw new JobError("Missing version number for the new render.");

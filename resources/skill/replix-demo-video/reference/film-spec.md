@@ -93,14 +93,14 @@ fades in while scaling 1.1 → 1 · `cut`: none. The last scene's transition is 
 
 The 1280×720 view always covers the frame. 16:9 shows it whole; 9:16 and 1:1 crop it around the
 camera focus, so in vertical videos aim scenes at targets (with `steps`, the camera follows them).
-Overlays keep the preview's proportions: chrome scales with frame height / 540.
+Overlays keep the preview's proportions: chrome scales with the frame's short side / 540 (the same size in 16:9, 9:16 and 1:1 at 1080).
 
 ## Captions
 
 `captions` uses the app's caption settings: `captions` (false = off), `captionFont`
 (sans = Inter · serif = DM Serif Display · mono = JetBrains Mono · rounded = Nunito · condensed =
 Oswald), `captionWeight` 400–800, `captionCase` normal|upper, `captionFill` none|solid|glass|highlight|outline,
-`captionFillColor`, `captionFillOpacity` 0–100, `captionSize` (px at a 540 px-tall frame),
+`captionFillColor`, `captionFillOpacity` 0–100, `captionSize` (px when the frame's short side is 540 px),
 `captionPosition` top|middle|bottom, `captionX`/`captionY` nudge in % of the frame, `captionColor`.
 Each scene's `narration` is its caption, for the whole scene. `subtitles`: path to an .srt/.vtt
 whose cues replace the narration text (timed by the file).
@@ -154,5 +154,5 @@ before `film`. `film` prints `{"video","thumb","duration"}` as its last stdout l
   `JetBrains Mono` as JetBrains Mono, on every machine. Other fonts must be embedded as data: URIs.
 - `calloutPos: "auto"` sits above the target (below it when there's no room). Bottom callouts are
   lifted above bottom captions.
-- 9:16 captions are big (the preview's proportions); keep narration short for vertical videos.
+- 9:16 frames are narrow: captions wrap to more lines, so keep narration short for vertical videos.
 - Type into a real `<input placeholder="…">` so the placeholder disappears as typing starts.

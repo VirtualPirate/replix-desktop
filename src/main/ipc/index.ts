@@ -91,7 +91,7 @@ export function registerIpc(): void {
     if (!JOB_KINDS.includes(kind as JobKind)) fail("job kind");
     // Ids and version numbers become folder names that jobs create and delete: no path tricks.
     const ji = obj(input, "job input");
-    for (const key of ["projectId", "demoId"] as const) if (key === "projectId" || ji[key] !== undefined) id(ji[key], key);
+    for (const key of ["projectId", "demoId", "fromProjectId", "fromDemoId"] as const) if (key === "projectId" || ji[key] !== undefined) id(ji[key], key);
     for (const key of ["version", "fromVersion"] as const) if (ji[key] !== undefined) int(ji[key], key);
     const { jobId } = startJob(kind as JobKind, input as JobInputs[JobKind], emitJob);
     // Row now, before its first event (a job that already finished keeps its status: jobStarted never resets it).

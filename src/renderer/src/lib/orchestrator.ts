@@ -24,7 +24,7 @@ const lastIsError = (d: Demo) => [...d.chat].reverse().find((m) => m.role !== "e
 const starting = new Set<string>();
 
 /** Starts a job and tracks it; a failure to start becomes the job's error card. */
-async function start<K extends JobKind>(kind: K, input: JobInputs[K], meta: Pick<LiveJob, "sizeId" | "version"> = {}): Promise<string | null> {
+async function start<K extends JobKind>(kind: K, input: JobInputs[K], meta: Pick<LiveJob, "sizeId" | "version" | "sceneIds"> = {}): Promise<string | null> {
   const demoId = (input as { demoId?: string }).demoId;
   const key = kind === "reimagine" || kind === "describe" ? null : [kind, demoId ?? input.projectId, meta.sizeId, meta.version].join(":");
   if (key && starting.has(key)) return null;
@@ -63,7 +63,7 @@ async function analyze(demoId: string, force: boolean) {
 }
 
 /** "Try again" on an error card. */
-export function retry(demoId: string, kind: JobKind): void {
+export function retry(demoId: string, kind: JobKind, key?: string): void {
   const d = demoOf(demoId);
   if (!d) return;
   // The error card stays (without its button); progress shows in a fresh card.
@@ -76,7 +76,8 @@ export function retry(demoId: string, kind: JobKind): void {
     const users = d.chat.filter((m) => m.role === "user");
     const last = users[users.length - 1];
     if (last) void chat(demoId, last.text, d.chat.indexOf(last));
-  } else if (kind === "film") createVideo(demoId);
+  } else if (kind === "film" && key === "update") approveUpdate(demoId);
+  else if (kind === "film") createVideo(demoId);
   else if (kind === "render") makeTeaser(demoId);
   else if (kind === "refresh") startRefresh(demoId);
 }
@@ -126,7 +127,7 @@ async function chat(demoId: string, message: string, at: number) {
     .slice(0, at)
     .filter((m) => (m.role === "user" || m.role === "ai") && m.text && m.card !== "error")
     .map((m) => ({ role: m.role as "user" | "ai", text: m.text }));
-  await start("chat", { projectId: p.id, demoId, analysis: p.analysis, phase: d.phase, brief: d.brief, scenes: d.scenes, settings: d.settings, history, message });
+  await start("chat", { projectId: p.id, demoId, analysis: p.analysis, phase: d.phase, brief: d.brief, scenes: d.scenes, settings: d.settings, history, message }, { sceneIds: d.scenes.map((x) => x.id).join() });
 }
 
 /* ---------------- scenes ---------------- */
@@ -191,12 +192,18 @@ export function createVideo(demoId: string): void {
   if (p) film(d, p, d.scenes, d.settings, d.version ?? d.basedOn ?? null);
 }
 
+/** The demo folder a version's files are in: a duplicated demo/project points at the original's. */
+const filesOf = (video?: string) => {
+  const m = /[\\/]projects[\\/]([\w-]+)[\\/]demos[\\/]([\w-]+)[\\/]v\d+[\\/]out[\\/]/.exec(video ?? "");
+  return m ? { fromProjectId: m[1], fromDemoId: m[2] } : {};
+};
+
 /** "Get other sizes": renders 9:16 / 1:1 of a version. Progress: useSizeJob(). */
 export function renderSize(demoId: string, version: number, sizeId: "9x16" | "1x1"): void {
   const d = demoOf(demoId);
   const v = d?.versions.find((x) => x.number === version);
   if (!d || !v || findJob((j) => j.demoId === demoId && j.version === version && j.sizeId === sizeId)) return;
-  void start("render", { projectId: d.projectId, demoId, fromVersion: version, scenes: v.scenes, settings: v.settings, format: sizeId === "9x16" ? "9:16" : "1:1", sizeId }, { sizeId, version });
+  void start("render", { projectId: d.projectId, demoId, fromVersion: version, ...filesOf(v.video), scenes: v.scenes, settings: v.settings, format: sizeId === "9x16" ? "9:16" : "1:1", sizeId }, { sizeId, version });
 }
 
 /** New "15s teaser" version from the one on screen (render job), then the ready state. */
@@ -204,10 +211,13 @@ export function makeTeaser(demoId: string): void {
   const d = demoOf(demoId);
   const v = d && onScreen(d);
   if (!d || !v || d.phase === "creating") return;
-  const scenes = fitToSeconds(structuredClone(v.scenes), TEASER_S);
+  // At most one scene per 5s (opening, closing, evenly spaced middles): 2–3s cuts can't carry a narration line.
+  const keep = Math.max(2, Math.min(v.scenes.length, Math.floor(TEASER_S / 5)));
+  const picked = v.scenes.filter((_, i) => keep >= v.scenes.length || [...Array(keep).keys()].some((k) => Math.round((k * (v.scenes.length - 1)) / (keep - 1)) === i));
+  const scenes = fitToSeconds(structuredClone(picked), TEASER_S);
   const version = nextVersion(d);
   st().startRender(demoId, scenes, v.settings, { name: `${TEASER_S}s teaser` });
-  void start("render", { projectId: d.projectId, demoId, fromVersion: v.number, version, scenes, settings: v.settings, format: v.format ?? d.brief.format });
+  void start("render", { projectId: d.projectId, demoId, fromVersion: v.number, ...filesOf(v.video), version, scenes, settings: v.settings, format: v.format ?? d.brief.format });
 }
 
 /* ---------------- keep it up to date ---------------- */

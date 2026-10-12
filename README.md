@@ -63,6 +63,7 @@ npm run typecheck
 npm run check:db                                       # migrations + save/load round trip
 node --experimental-strip-types e2e/validate.check.mts # Claude output validation/repair
 node e2e/jobs.check.mjs --folder <dir> --fake          # jobs inside the app's main process (fake Claude)
+node e2e/full-flow.mjs --user-data <dir> [--fake]       # the whole flow through the UI, PASS/FAIL per feature (see its header)
 ```
 
 Testing hooks (`REPLIX_E2E`, `REPLIX_USER_DATA`, `REPLIX_PICK_FOLDER`, `REPLIX_SAVE_DIR`, `REPLIX_CLAUDE_BIN`,

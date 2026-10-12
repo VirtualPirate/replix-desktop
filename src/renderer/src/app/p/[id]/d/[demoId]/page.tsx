@@ -141,8 +141,12 @@ function DemoWorkspace({ project }: { project: Workspace }) {
               setPane("canvas");
               const pb = usePlayback.getState();
               pb.pause();
-              const i = project.scenes.findIndex((x) => x.id === project.selectedSceneId);
-              pb.seek(totalDuration(project.scenes.slice(0, Math.max(0, i))) + 0.001);
+              // From the store, not this render: a Scene tab still animating out calls a stale copy of this handler.
+              const d = useStore.getState().demos.find((x) => x.id === id);
+              const scenes = d?.scenes ?? project.scenes;
+              const i = scenes.findIndex((x) => x.id === d?.selectedSceneId);
+              // Past the 0.4s transition in, so the scene (with its new target) still shows once picking ends.
+              pb.seek(totalDuration(scenes.slice(0, Math.max(0, i))) + 0.45);
             }
           }}
         />

@@ -103,6 +103,9 @@ export type RenderInput = {
   format: VideoFormat;
   /** "Get other sizes": writes video-9x16.mp4 / video-1x1.mp4 next to the original. */
   sizeId?: "9x16" | "1x1";
+  /** Where fromVersion's folder lives when it isn't this demo's (a duplicated demo or project keeps the original's files). */
+  fromProjectId?: string;
+  fromDemoId?: string;
 };
 export type RefreshInput = { projectId: string; folder: string; analysis: Analysis; viewIds: string[]; changedFiles: string[] };
 

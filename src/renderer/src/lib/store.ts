@@ -148,6 +148,14 @@ function nameFromUrl(url: string) {
 
 const msg = (role: ChatMessage["role"], text: string, card?: ChatCard, key?: string): ChatMessage => ({ id: uid(), role, text, card, key });
 
+/** "a 45 second tour" → 45, "1 minute" → 60, "45s" → 45; null when the prompt names no length (or a silly one). */
+export function secondsIn(text: string): number | null {
+  const m = /\b(\d{1,3}(?:\.\d)?)\s*-?\s*(s|secs?|seconds?|m|mins?|minutes?)\b/i.exec(text);
+  if (!m) return null;
+  const n = Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1);
+  return n >= 10 && n <= 180 ? Math.round(n) : null;
+}
+
 export const useStore = create<State>()((set, get) => {
   const find = (id: Id) => get().demos.find((d) => d.id === id);
   const projectOf = (id: Id) => get().projects.find((p) => p.id === find(id)?.projectId);
@@ -351,7 +359,8 @@ export const useStore = create<State>()((set, get) => {
 
     failJob: (id, kind, message) =>
       patch(id, (d) => {
-        const error: ChatMessage = { ...msg("ai", message, "error"), retry: kind };
+        // key "update": "Try again" re-approves the code update (not a plain re-film).
+        const error: ChatMessage = { ...msg("ai", message, "error", (kind === "film" || kind === "render") && d.afterCreate?.note ? "update" : undefined), retry: kind };
         if (d.phase !== "creating" || (kind !== "film" && kind !== "render")) return { chat: [...d.chat, error] };
         // Back to where creating started: the storyboard, or the version on screen.
         const v = d.versions.find((x) => x.number === d.version);
@@ -423,7 +432,8 @@ export const useStore = create<State>()((set, get) => {
         p.phase !== "brief"
           ? {}
           : {
-              brief: { ...p.brief, prompt },
+              // A length written in the prompt ("a 45 second tour") wins over the Length chip.
+              brief: { ...p.brief, prompt, seconds: secondsIn(prompt) ?? p.brief.seconds },
               chat: [...p.chat, msg("user", prompt)],
               // Name the demo after what it's about, e.g. "Launch teaser".
               ...(p.named ? {} : { name: shortTitle(prompt.replace(/\s*·\s*\d+s$/, "")) || p.name, named: true }),
@@ -526,6 +536,8 @@ export const useStore = create<State>()((set, get) => {
     // One patch for the whole reply, so the storyboard changes at once.
     applyOps: (id, ops) =>
       patch(id, (p) => {
+        // A render has the storyboard it started with; edits now would be lost or mislabel the version.
+        if (p.phase === "creating") return {};
         let scenes = [...p.scenes];
         let settings = p.settings;
         let selected = p.selectedSceneId;

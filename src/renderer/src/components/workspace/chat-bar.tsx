@@ -213,7 +213,7 @@ function Card({ project, meta }: { project: Workspace; meta: CardMeta & { card: 
   if (card === "error") {
     // Only the latest error can be retried; it goes away when "Try again" starts the job again.
     return meta.last && meta.retry && !job ? (
-      <Button size="regular" variant="secondary" className="mt-sm" onClick={() => orchestrator.retry(project.id, meta.retry!)}>
+      <Button size="regular" variant="secondary" className="mt-sm" onClick={() => orchestrator.retry(project.id, meta.retry!, meta.key)}>
         Try again
       </Button>
     ) : null;

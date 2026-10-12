@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "./cn";
 
 // Menu: a trigger that opens a small list of actions. Esc and outside
@@ -50,7 +51,7 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
@@ -59,7 +60,7 @@ export function Menu({
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
-    root.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
@@ -67,10 +68,65 @@ export function Menu({
   }, [open]);
 
   const moveFocus = (dir: 1 | -1) => {
-    const els = [...(root.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
     const i = els.indexOf(document.activeElement as HTMLElement);
     els[(i + dir + els.length) % els.length]?.focus();
   };
+
+  const popup = (
+        <AnimatePresence>
+          {open ? (
+            <motion.ul
+              ref={list}
+              id={menuId}
+              role="menu"
+              aria-label={label}
+              initial={{ opacity: 0, y: -4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.14 }}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+                e.preventDefault();
+                moveFocus(e.key === "ArrowDown" ? 1 : -1);
+              }}
+              style={floating ? pos : undefined}
+              className={cn(
+                "z-50 w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs shadow-lg",
+                className,
+                !floating && "absolute top-full mt-sm",
+                !floating && (align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left"),
+              )}
+            >
+              {header ? (
+                <li role="none" className="mb-xs border-b border-border px-md pb-md pt-xs">
+                  {header}
+                </li>
+              ) : null}
+              {items.map((item) => (
+                <li key={item.label} role="none" className={item.divider ? "mt-xs border-t border-border pt-xs" : undefined}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    onClick={() => {
+                      setOpen(false);
+                      item.onSelect();
+                    }}
+                    className={cn(
+                      "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
+                      item.danger ? "text-danger" : "text-text",
+                    )}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </button>
+                </li>
+              ))}
+            </motion.ul>
+          ) : null}
+        </AnimatePresence>
+  );
 
   return (
     <div ref={root} className="relative">
@@ -98,58 +154,8 @@ export function Menu({
       >
         {trigger}
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.ul
-            ref={list}
-            id={menuId}
-            role="menu"
-            aria-label={label}
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.14 }}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-              e.preventDefault();
-              moveFocus(e.key === "ArrowDown" ? 1 : -1);
-            }}
-            style={floating ? pos : undefined}
-            className={cn(
-              "z-50 w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs shadow-lg",
-              className,
-              !floating && "absolute top-full mt-sm",
-              !floating && (align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left"),
-            )}
-          >
-            {header ? (
-              <li role="none" className="mb-xs border-b border-border px-md pb-md pt-xs">
-                {header}
-              </li>
-            ) : null}
-            {items.map((item) => (
-              <li key={item.label} role="none" className={item.divider ? "mt-xs border-t border-border pt-xs" : undefined}>
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    setOpen(false);
-                    item.onSelect();
-                  }}
-                  className={cn(
-                    "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
-                    item.danger ? "text-danger" : "text-text",
-                  )}
-                >
-                  {item.icon}
-                  {item.label}
-                </button>
-              </li>
-            ))}
-          </motion.ul>
-        ) : null}
-      </AnimatePresence>
+      {/* Floating lists go to <body>: inside the trigger's stacking context (e.g. a timeline card) a sibling could paint over them. */}
+      {floating ? createPortal(popup, document.body) : popup}
     </div>
   );
 }

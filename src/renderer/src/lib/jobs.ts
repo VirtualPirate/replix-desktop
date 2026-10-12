@@ -31,6 +31,8 @@ export type LiveJob = {
   /** Render jobs for "other sizes". */
   sizeId?: "9x16" | "1x1";
   version?: number;
+  /** Chat: the scene ids the job was asked about (its ops use indexes into them). */
+  sceneIds?: string;
 };
 
 type JobsState = { jobs: Record<string, LiveJob> };
@@ -80,7 +82,7 @@ function upsert(info: JobInfo, change: (prev: LiveJob) => Partial<LiveJob>) {
 }
 
 /** Registers a job the UI just started (before or after its first event). */
-export function track(info: JobInfo, meta: Pick<LiveJob, "sizeId" | "version"> = {}) {
+export function track(info: JobInfo, meta: Pick<LiveJob, "sizeId" | "version" | "sceneIds"> = {}) {
   upsert(info, () => meta);
 }
 
@@ -126,9 +128,14 @@ function done(e: Extract<JobEvent, { type: "done" }>, job: LiveJob | undefined) 
       return s().setStoryboard(id, (e.result as JobResults["plan"]).scenes);
     case "chat": {
       const r = e.result as JobResults["chat"];
-      s().applyOps(id, r.ops);
+      const d = demo(id);
+      // The ops point at scenes by index: if the storyboard changed meanwhile (or a render started), don't apply them blindly.
+      const edits = r.ops.some((o) => o.op !== "createVideo");
+      const stale = edits && !!d && (d.phase === "creating" || (!!job?.sceneIds && job.sceneIds !== d.scenes.map((x) => x.id).join()));
+      if (!stale) s().applyOps(id, r.ops);
       // Same id as the streamed reply, so the chat doesn't flash.
-      s().addMessage(id, "ai", r.reply, undefined, e.jobId);
+      s().addMessage(id, "ai", stale ? `${r.reply}\n\nThe storyboard changed while I was answering, so I didn't apply this. Ask me again if you still want it.` : r.reply, undefined, e.jobId);
+      if (stale) return;
       if (r.ops.some((o) => o.op === "createVideo")) orchestrator.createVideo(id);
       return;
     }
@@ -233,6 +240,14 @@ export async function startJobsBridge() {
     else if ((d.phase === "storyboard" || d.phase === "done") && last?.role === "user" && !mine("chat")) st.failJob(d.id, "chat", "I didn't get to answer that.");
   }
   markReady();
+  // The watch follows the version on screen (its scenes' views): re-sync whenever that version changes.
+  useStore.subscribe((now, prev) => {
+    for (const d of now.demos) {
+      if (!d.watch?.on) continue;
+      const before = prev.demos.find((x) => x.id === d.id);
+      if (before && before.version !== d.version) orchestrator.syncWatch(d.id);
+    }
+  });
   // Watching lives in the main process: start it again for demos that had it on.
   for (const d of s().demos) {
     if (!d.watch?.on) continue;
