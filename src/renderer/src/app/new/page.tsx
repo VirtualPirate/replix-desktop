@@ -1,14 +1,17 @@
 import { useRouter } from "@/router/navigation";
-import { useRef, useState, type DragEvent } from "react";
+import { useState, type DragEvent } from "react";
 import { FolderSimple, Globe } from "@phosphor-icons/react/ssr";
+import type { FolderInfo } from "@shared/ipc";
+import { api } from "@/lib/api";
+import { startAnalysis } from "@/lib/orchestrator";
 import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Field, Form, Input } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
 import { PageHeader } from "@/components/app/page-state";
 
-// Desktop: code comes from a local folder only (no ZIP or repositories).
-type Upload = { name: string; files: number };
+// Desktop: code comes from a local folder (native picker or drag and drop);
+// Claude Code reads it in place. The app link is optional.
 
 function validUrl(raw: string) {
   const v = raw.trim();
@@ -21,27 +24,11 @@ function validUrl(raw: string) {
   }
 }
 
-// Counts files in a dropped directory (browsers expose it as an entry tree).
-async function countEntry(entry: FileSystemEntry): Promise<number> {
-  if (entry.isFile) return 1;
-  const reader = (entry as FileSystemDirectoryEntry).createReader();
-  let total = 0;
-  for (;;) {
-    const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
-    if (!batch.length) break;
-    for (const e of batch) total += await countEntry(e);
-  }
-  return total;
-}
-
-const directoryProps = { webkitdirectory: "", directory: "" } as Record<string, string>;
-
 export default function ShareCode() {
   const router = useRouter();
   const createProject = useStore((s) => s.createProject);
-  const folderInput = useRef<HTMLInputElement>(null);
 
-  const [upload, setUpload] = useState<Upload | null>(null);
+  const [folder, setFolder] = useState<FolderInfo | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dropError, setDropError] = useState<string | null>(null);
   const [showAppUrl, setShowAppUrl] = useState(false);
@@ -49,35 +36,38 @@ export default function ShareCode() {
   const [starting, setStarting] = useState(false);
 
   const validApp = validUrl(appUrl);
-  const ready = !!upload || !!validApp;
+  const badApp = !!appUrl.trim() && !validApp;
+  const ready = !!folder && !badApp;
 
-  const takeFolder = (files: FileList | null) => {
-    if (!files?.length) return;
+  const take = (info: FolderInfo | null) => {
+    if (!info) return;
     setDropError(null);
-    setUpload({ name: files[0].webkitRelativePath.split("/")[0] || "project", files: files.length });
+    setFolder(info);
   };
+  const choose = () => void api.files.pickFolder().then(take, () => setDropError("Couldn’t open that folder."));
 
   const onDrop = async (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
-    const item = e.dataTransfer.items?.[0];
-    const entry = item?.webkitGetAsEntry?.();
-    if (entry?.isDirectory) {
-      setUpload({ name: entry.name, files: await countEntry(entry) });
-      setDropError(null);
-    } else if (e.dataTransfer.files.length) {
-      setDropError("Drop a folder.");
-    }
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    // Only real files from the system have a path (a dragged link or text has none).
+    const path = api.files.pathFor(file);
+    const info = path ? await api.files.statFolder(path).catch(() => null) : null;
+    if (info) take(info);
+    else setDropError("Drop a folder.");
   };
 
   const start = () => {
-    if (!ready) return;
+    if (!folder || !ready) return;
     setStarting(true);
+    // Named after the folder until Replix reads the product's real name.
     const { projectId, demoId } = createProject({
       appUrl: validApp ?? "",
-      code: upload ? { source: "folder", value: upload.name, fileCount: upload.files || undefined } : { source: null, value: "" },
-      name: "Taskly",
+      code: { source: "folder", value: folder.name, path: folder.path, fileCount: folder.fileCount },
+      name: folder.name,
     });
+    startAnalysis(demoId);
     router.push(`/p/${projectId}/d/${demoId}`);
   };
 
@@ -96,26 +86,27 @@ export default function ShareCode() {
           if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
         }}
         onDrop={onDrop}
+        onClick={(e) => {
+          // The whole empty dropzone opens the picker (the button is the keyboard path).
+          if (!folder && !(e.target as HTMLElement).closest("button")) choose();
+        }}
         className={cn(
           "mt-3xl flex h-(--rx-dropzone-h) w-full flex-col items-center justify-center gap-md rounded-xl border-2 border-dashed px-2xl text-center transition-[background-color,border-color] duration-(--rx-dur) ease-rx",
-          dragging ? "border-selected-border bg-selected-fill" : upload ? "border-selected-border bg-surface" : "border-border-strong bg-surface",
+          dragging ? "border-selected-border bg-selected-fill" : folder ? "border-selected-border bg-surface" : "cursor-pointer border-border-strong bg-surface",
         )}
       >
-        <span className={cn("grid size-14 place-items-center rounded-pill transition-colors duration-(--rx-dur)", upload || dragging ? "bg-active text-on-active" : "bg-surface-sunken text-text")}>
+        <span className={cn("grid size-14 place-items-center rounded-pill transition-colors duration-(--rx-dur)", folder || dragging ? "bg-active text-on-active" : "bg-surface-sunken text-text")}>
           <FolderSimple aria-hidden="true" weight="duotone" className="size-7" />
         </span>
 
-        {upload ? (
+        {folder ? (
           <div aria-live="polite" className="flex flex-col items-center gap-sm">
-            <p className="text-title3 font-semibold text-text">
-              {upload.name} · {upload.files} files
+            <p className="text-title3 font-semibold text-text" title={folder.path}>
+              {folder.name} · {folder.fileCount} {folder.fileCount === 1 ? "file" : "files"}
             </p>
             <button
               type="button"
-              onClick={() => {
-                setUpload(null);
-                if (folderInput.current) folderInput.current.value = "";
-              }}
+              onClick={() => setFolder(null)}
               className="rounded-pill px-sm text-subheadline font-medium text-muted hover:text-danger"
             >
               Remove
@@ -125,7 +116,7 @@ export default function ShareCode() {
           <>
             <p className="text-title3 font-semibold text-text">{dragging ? "Drop it to share" : "Drop your project folder here"}</p>
             <p className="text-subheadline text-subtle">or</p>
-            <Button variant="secondary" icon={<FolderSimple aria-hidden="true" weight="bold" className="size-4" />} onClick={() => folderInput.current?.click()}>
+            <Button variant="secondary" icon={<FolderSimple aria-hidden="true" weight="bold" className="size-4" />} onClick={choose}>
               Choose folder
             </Button>
             {dropError ? (
@@ -135,23 +126,13 @@ export default function ShareCode() {
             ) : null}
           </>
         )}
-        <input
-          ref={folderInput}
-          id="code-folder"
-          type="file"
-          className="sr-only"
-          tabIndex={-1}
-          aria-label="Choose folder"
-          {...directoryProps}
-          onChange={(e) => takeFolder(e.target.files)}
-        />
       </div>
 
       {/* App link */}
       <div className="mt-2xl">
         {showAppUrl ? (
           <Form>
-            <Field label="Your app’s link" htmlFor="app-url" error={appUrl.trim() && !validApp ? "That doesn’t look like a web address. Try taskly.app." : null}>
+            <Field label="Your app’s link" htmlFor="app-url" error={badApp ? "That doesn’t look like a web address. Try yourapp.com." : null}>
             <Input
               id="app-url"
               name="url"
@@ -163,20 +144,20 @@ export default function ShareCode() {
               value={appUrl}
               onChange={(e) => setAppUrl(e.target.value)}
               leading={<Globe weight="bold" className="size-4" />}
-              invalid={!!appUrl.trim() && !validApp}
-              aria-describedby={appUrl.trim() && !validApp ? "app-url-error" : undefined}
+              invalid={badApp}
+              aria-describedby={badApp ? "app-url-error" : undefined}
             />
             </Field>
           </Form>
         ) : (
           <button type="button" onClick={() => setShowAppUrl(true)} className="rounded-pill px-2xs text-subheadline font-medium text-muted underline-offset-4 hover:text-text hover:underline">
-            Already live? Paste your app link instead
+            Already live? Add your app link
           </button>
         )}
       </div>
 
       <div className="mt-3xl flex items-center justify-end gap-md border-t border-border pt-2xl">
-        {!ready ? <p className="mr-auto text-subheadline text-subtle">Add a folder or link to continue.</p> : null}
+        {!folder ? <p className="mr-auto text-subheadline text-subtle">Choose a folder to continue.</p> : null}
         <Button variant="cta" size="large" disabled={!ready} loading={starting} loadingText="Starting…" onClick={start}>
           Start my demo
         </Button>

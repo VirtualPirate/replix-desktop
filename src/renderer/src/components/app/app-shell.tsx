@@ -2,9 +2,11 @@ import Link from "@/router/link";
 import { usePathname, useRouter, useSearchParams } from "@/router/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { Archive, Command as CommandIcon, GearSix, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
+import { create } from "zustand";
+import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { useLayout } from "@/lib/layout";
-import { DESKTOP } from "@/lib/use-media";
+import { DESKTOP, useMedia } from "@/lib/use-media";
 import { isApple, shortcutLabel, useCommandRegistry, useCommands, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
 import { ButtonLink, IconButton } from "@/components/ui/button";
@@ -21,6 +23,19 @@ import { isOpenRoute } from "./setup-gate";
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
+
+// ---- Window chrome (macOS) -----------------------------------------------
+
+/**
+ * True on macOS, where the window has no title bar (titleBarStyle
+ * "hiddenInset"): the traffic lights sit over the top-left corner and the
+ * toolbars are what you drag the window by.
+ */
+export const useTrafficLights = create<boolean>(() => false);
+/** Room for the traffic lights at the leading edge of a toolbar. */
+export const TRAFFIC_LIGHTS_INSET = { paddingLeft: 80 } as const;
+/** Lets a toolbar move the window; its controls stay clickable. */
+export const DRAG_REGION = "[-webkit-app-region:drag] [&_a,&_button,&_input,&_select]:[-webkit-app-region:no-drag]";
 
 // ---- Toolbar items -------------------------------------------------------
 
@@ -108,6 +123,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function Sidebar({ open, drawer, onClose }: { open: boolean; drawer: boolean; onClose: () => void }) {
+  const mac = useTrafficLights();
   return (
     <>
       {/* Phones and tablets: the sidebar slides over the content. */}
@@ -132,7 +148,7 @@ function Sidebar({ open, drawer, onClose }: { open: boolean; drawer: boolean; on
         )}
       >
         <div className="flex h-full w-(--rx-sidebar-w) flex-col">
-          <div className="flex h-(--rx-toolbar-h) shrink-0 items-center px-lg">
+          <div className={cn("flex h-(--rx-toolbar-h) shrink-0 items-center px-lg", mac && DRAG_REGION)} style={mac ? TRAFFIC_LIGHTS_INSET : undefined}>
             <Link href="/" className="rounded-xs" onClick={onClose}>
               <Logo size="sm" />
             </Link>
@@ -155,8 +171,15 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
   const crumb = project ? { href: `/p/${project.id}`, label: project.name } : path.startsWith("/settings") ? { href: "/settings", label: "Settings" } : path === "/new" ? { href: "/new", label: "New project" } : { href: "/", label: "Projects" };
+  const mac = useTrafficLights();
+  const desktop = useMedia(DESKTOP);
+  // The traffic lights sit over the sidebar while it's an open column, else over the toolbar.
+  const inset = mac && !(desktop && sidebarOpen);
   return (
-    <header className="sticky top-0 z-30 flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-bg/95 px-lg backdrop-blur-sm">
+    <header
+      className={cn("sticky top-0 z-30 flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-bg/95 px-lg backdrop-blur-sm", mac && DRAG_REGION)}
+      style={inset ? TRAFFIC_LIGHTS_INSET : undefined}
+    >
       {/* Leading (navigation) items */}
       <SidebarToggle open={sidebarOpen} onToggle={onToggleSidebar} />
       {!sidebarOpen ? (
@@ -312,12 +335,18 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const path = usePathname();
   const cli = useStore((s) => s.cli);
   const apple = typeof window !== "undefined" && isApple();
+  const mac = useTrafficLights();
   useEffect(() => {
     document.documentElement.dataset.platform = apple ? "apple" : "other";
   }, [apple]);
+  useEffect(() => {
+    api.app?.info().then((i) => useTrafficLights.setState(i.platform === "darwin", true), () => {});
+  }, []);
   return (
     <>
       <AppCommands />
+      {/* Onboarding and setup have no toolbar: a strip along the top moves the window. */}
+      {mac && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main">{children}</main>}
       <CommandMenu />
       <HelpDialogHost />

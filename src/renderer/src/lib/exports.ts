@@ -1,19 +1,19 @@
-// Files made from a version, all mock except the text ones: the video
-// (placeholder MP4), other sizes, a thumbnail, subtitles and a transcript.
+// Files made from a version besides the mp4 itself: names, the subtitles and
+// the transcript (generated from the narration), and display facts.
 import { videoFileName } from "./store";
 import type { Scene } from "@shared/types";
 
-/** "taskly-launch-teaser-v2" */
+/** "acme-launch-teaser-v2" */
 export const fileBase = (projectName: string, demoName: string, version: number | null) => videoFileName(projectName, demoName, version).replace(/\.mp4$/, "");
 
 /** Every export is rendered at 1080p. */
 export const RESOLUTION = "1080p";
 
-/** Mock file size from the length: "12.4 MB" for 32 seconds. */
+/** Estimated size from the length, until the real one is known: "12.4 MB" for 32 seconds. */
 export const fileSize = (seconds: number) => `${(seconds * 0.3875).toFixed(1)} MB`;
 
-/** Short share id for one version of one demo. */
-export const shareId = (demoId: string, version: number) => `${demoId}${version.toString(36)}`;
+/** "12.4 MB" from a byte count. */
+export const formatBytes = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 const stamp = (seconds: number) => {
   const ms = Math.round(seconds * 1000);
@@ -35,15 +35,3 @@ export function toSrt(scenes: Pick<Scene, "duration" | "narration">[]) {
 
 /** The narration lines in order, one per line. */
 export const toTranscript = (scenes: Pick<Scene, "narration">[]) => `${scenes.map((s) => s.narration).join("\n")}\n`;
-
-/** Saves a URL or generated text under a file name. */
-export function saveFile(name: string, source: string | Blob) {
-  const url = typeof source === "string" ? source : URL.createObjectURL(source);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  if (typeof source !== "string") window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}

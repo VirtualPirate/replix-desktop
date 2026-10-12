@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle, CircleNotch, Copy, WarningCircle } from "@phosphor-icons/react/ssr";
 import type { Cli } from "@shared/types";
 import { api } from "@/lib/api";
-import { INSTALL_COMMAND } from "@/lib/claude-code";
+import { INSTALL_COMMAND, tildePath } from "@/lib/claude-code";
 import { markOnboardingSeen, useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { Logo } from "@/components/Logo";
@@ -66,7 +66,7 @@ export function SetupScreen() {
                 <CheckCircle aria-hidden="true" weight="fill" className="mt-2xs size-5 shrink-0 text-text" />
                 <div className="min-w-0">
                   <p className="text-subheadline font-semibold text-text">Claude Code {cli.version}</p>
-                  <p className="truncate font-mono text-footnote text-muted">{cli.path}</p>
+                  <p className="truncate font-mono text-footnote text-muted">{tildePath(cli.path)}</p>
                 </div>
               </>
             ) : (

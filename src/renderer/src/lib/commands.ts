@@ -6,9 +6,9 @@ import { create } from "zustand";
 // Help). The command menu (⌘K) lists them with their shortcuts, and one
 // keydown listener runs the shortcuts.
 //
-// A browser keeps a few shortcuts for itself and never passes them to the
-// page: ⌘N, ⇧⌘N, ⌘T and ⌘W (Ctrl on Windows). New project uses ⌥⌘N and
-// Close uses ⌥⌘W instead; in a desktop wrapper they could move to ⌘N/⌘W.
+// `mod` is Ctrl on Linux and Windows. Electron's default app menu owns ⌘W
+// (Close Window, Ctrl+W elsewhere), so Close uses ⌥⌘W; New project keeps
+// the prototype's ⌥⌘N to match.
 
 export type Menu = "Replix" | "File" | "Edit" | "View" | "Video" | "Go" | "Help";
 export const MENUS: Menu[] = ["Replix", "File", "Edit", "View", "Video", "Go", "Help"];

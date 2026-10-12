@@ -1,19 +1,19 @@
-import { useState, type ReactNode } from "react";
-import { motion } from "motion/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check } from "@phosphor-icons/react/ssr";
-import { updateSceneIndex, useStore, type Workspace } from "@/lib/store";
+import { approveUpdate, downloadVersion, renderSize, setWatching, shareLink } from "@/lib/orchestrator";
+import { useSizeJob } from "@/lib/jobs";
+import { useStore, type Workspace } from "@/lib/store";
 import { sceneStart } from "@/lib/storyboard";
-import { fileBase, shareId } from "@/lib/exports";
 import { usePlayback } from "@/lib/playback";
+import { useNow } from "@/lib/use-now";
 import { useToast } from "@/lib/toast";
-import { TasklyThumb } from "@/components/taskly/screens";
-import { Button, buttonClasses } from "@/components/ui/button";
+import { ViewThumb } from "@/components/views/view-thumb";
+import { Button } from "@/components/ui/button";
 import { SwitchButton } from "@/components/ui/controls";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { cn } from "@/components/ui/cn";
 import { useReadyUi } from "./ready-ui";
-import { VIDEO_SRC } from "./video-actions";
 
 // The ready state's dialogs. Each one reads the version on screen.
 
@@ -42,17 +42,30 @@ const SIZES = [
   { id: "1x1", title: "1:1", line: "LinkedIn, Instagram feed" },
 ] as const;
 type SizeId = (typeof SIZES)[number]["id"];
-const SIZE_MS = 2000;
 
 function SizesModal({ project, open, onClose }: { project: Workspace; open: boolean; onClose: () => void }) {
+  const version = project.versions.find((v) => v.number === project.version);
   const [picked, setPicked] = useState<SizeId[]>([]);
-  const [state, setState] = useState<Partial<Record<SizeId, "creating" | "ready">>>({});
-  const base = fileBase(project.name, project.demoName, project.version);
-  const busy = Object.values(state).includes("creating");
+  // Asked for, until its render job shows up; dropped if the job ends without a file.
+  const [requested, setRequested] = useState<SizeId[]>([]);
+  const jobs: Record<SizeId, ReturnType<typeof useSizeJob>> = {
+    "9x16": useSizeJob(project.id, project.version, "9x16"),
+    "1x1": useSizeJob(project.id, project.version, "1x1"),
+  };
+  const seen = useRef(new Set<SizeId>());
+  useEffect(() => {
+    for (const { id } of SIZES) {
+      if (jobs[id]) seen.current.add(id);
+      else if (seen.current.delete(id)) setRequested((r) => r.filter((x) => x !== id));
+    }
+  });
+  const stateOf = (id: SizeId) => (version?.sizes?.[id] ? "ready" : jobs[id] || requested.includes(id) ? "creating" : undefined);
+  const busy = SIZES.some((sz) => stateOf(sz.id) === "creating");
   const create = () => {
-    const ids = picked.filter((id) => !state[id]);
-    setState((st) => ({ ...st, ...Object.fromEntries(ids.map((id) => [id, "creating"])) }));
-    window.setTimeout(() => setState((st) => ({ ...st, ...Object.fromEntries(ids.map((id) => [id, "ready"])) })), SIZE_MS);
+    if (!version) return;
+    const ids = picked.filter((id) => !stateOf(id));
+    setRequested((r) => [...r, ...ids]);
+    for (const id of ids) renderSize(project.id, version.number, id);
   };
   return (
     <Modal
@@ -62,7 +75,7 @@ function SizesModal({ project, open, onClose }: { project: Workspace; open: bool
       onClose={onClose}
       footer={
         <div className="flex justify-end">
-          <Button size="regular" disabled={!picked.some((id) => !state[id]) || busy} onClick={create}>
+          <Button size="regular" disabled={!picked.some((id) => !stateOf(id)) || busy} onClick={create}>
             Create
           </Button>
         </div>
@@ -70,12 +83,13 @@ function SizesModal({ project, open, onClose }: { project: Workspace; open: bool
     >
       <div className="flex flex-col gap-sm pb-sm">
         {SIZES.map((sz) => {
-          const st = state[sz.id];
+          const st = stateOf(sz.id);
+          const pct = Math.round((jobs[sz.id]?.pct ?? 0) * 100);
           return (
             <OptionRow
               key={sz.id}
               role="checkbox"
-              checked={picked.includes(sz.id)}
+              checked={!!st || picked.includes(sz.id)}
               onClick={() => !st && setPicked((p) => (p.includes(sz.id) ? p.filter((x) => x !== sz.id) : [...p, sz.id]))}
               title={sz.title}
               line={sz.line}
@@ -85,18 +99,21 @@ function SizesModal({ project, open, onClose }: { project: Workspace; open: bool
                   {st === "creating" ? (
                     <>
                       <span className="text-footnote text-muted">Creating…</span>
-                      <span className="h-0.5 flex-1 overflow-hidden rounded-pill bg-surface-sunken" role="progressbar" aria-label={`Creating ${sz.title}`}>
-                        <motion.span className="block h-full rounded-pill bg-text" initial={{ width: "0%" }} animate={{ width: "100%" }} transition={{ duration: SIZE_MS / 1000, ease: "linear" }} />
+                      <span
+                        className="h-0.5 flex-1 overflow-hidden rounded-pill bg-surface-sunken"
+                        role="progressbar"
+                        aria-label={`Creating ${sz.title}`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={pct}
+                      >
+                        <span className="block h-full rounded-pill bg-text transition-[width] duration-(--rx-dur-slow) ease-linear" style={{ width: `${pct}%` }} />
                       </span>
                     </>
                   ) : (
-                    <a
-                      href={VIDEO_SRC}
-                      download={`${base}-${sz.id}.mp4`}
-                      className={buttonClasses("secondary", "regular")}
-                    >
+                    <Button variant="secondary" size="regular" onClick={() => version && void downloadVersion(project.id, version.number, sz.id)}>
                       Download
-                    </a>
+                    </Button>
                   )}
                 </div>
               ) : null}
@@ -117,12 +134,21 @@ function ShareModal({ project, open, onClose }: { project: Workspace; open: bool
   const saved = version?.access ?? "private";
   const [choice, setChoice] = useState<"private" | "link">(saved);
   const [checked, setChecked] = useState(saved === "link");
-  const link = `replix.app/s/${shareId(project.id, project.version ?? 0)}`;
-  // Mock: where Replix blurred or hid something.
-  const protectedItems = [
-    { text: "2 email addresses were blurred", scene: 0 },
-    { text: "1 API key was hidden", scene: Math.min(2, project.scenes.length - 1) },
-  ];
+  const [link, setLink] = useState("");
+  // The link comes from the share server on this computer (started on first use).
+  useEffect(() => {
+    if (!open || link || !project.version) return;
+    let live = true;
+    shareLink(project.id, project.version).then(
+      (l) => live && setLink(l),
+      () => live && show("Couldn’t start sharing. Try again."),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, link, project.id, project.version, show]);
+  // Where Replix replaced or hid something while filming (`scene` is 1-based).
+  const protectedItems = version?.protected ?? [];
   const setAccess = (a: "private" | "link") => project.version && s.setAccess(project.id, project.version, a);
   const review = (index: number) => {
     const scene = project.scenes[index];
@@ -148,7 +174,7 @@ function ShareModal({ project, open, onClose }: { project: Workspace; open: bool
       onClose={onClose}
       footer={
         <div className="flex justify-end">
-          <Button size="regular" disabled={choice === "link" && !checked} onClick={copy}>
+          <Button size="regular" disabled={!link || (choice === "link" && !checked)} onClick={copy}>
             Copy link
           </Button>
         </div>
@@ -158,14 +184,18 @@ function ShareModal({ project, open, onClose }: { project: Workspace; open: bool
         <section>
           <h3 className="mb-sm text-footnote font-semibold text-text">Before you share</h3>
           <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
-            {protectedItems.map((it) => (
-              <li key={it.text} className="flex items-center justify-between gap-md px-md py-md text-subheadline text-text">
-                {it.text}
-                <button type="button" onClick={() => review(it.scene)} className="rounded-pill text-subheadline text-muted transition-colors duration-(--rx-dur) hover:text-text">
-                  Review
-                </button>
-              </li>
-            ))}
+            {protectedItems.length ? (
+              protectedItems.map((it, i) => (
+                <li key={i} className="flex items-center justify-between gap-md px-md py-md text-subheadline text-text">
+                  {it.text}
+                  <button type="button" onClick={() => review(it.scene - 1)} className="rounded-pill text-subheadline text-muted transition-colors duration-(--rx-dur) hover:text-text">
+                    Review
+                  </button>
+                </li>
+              ))
+            ) : (
+              <li className="px-md py-md text-subheadline text-text">Replix didn&rsquo;t find anything private</li>
+            )}
           </ul>
         </section>
         <section>
@@ -206,7 +236,10 @@ function ShareModal({ project, open, onClose }: { project: Workspace; open: bool
             </OptionRow>
           </div>
         </section>
-        <Input readOnly aria-label="Share link" value={link} className="font-mono" onFocus={(e) => e.currentTarget.select()} />
+        <div>
+          <Input readOnly aria-label="Share link" value={link} placeholder="Getting your link…" className="font-mono" onFocus={(e) => e.currentTarget.select()} />
+          <p className="mt-xs text-footnote text-muted">Opens on devices on your network while Replix is open.</p>
+        </div>
       </div>
     </Modal>
   );
@@ -214,11 +247,22 @@ function ShareModal({ project, open, onClose }: { project: Workspace; open: bool
 
 /* ---------------- Keep it up to date ---------------- */
 
+/** "Checked just now", "Checked 2 min ago", "Checked 3 hr ago", then the date. */
+function checkedAgo(at: number | null | undefined, now: number) {
+  if (!at) return "Checking…";
+  const min = Math.floor(Math.max(0, now - at) / 60_000);
+  if (min < 1) return "Checked just now";
+  if (min < 60) return `Checked ${min} min ago`;
+  if (min < 24 * 60) return `Checked ${Math.floor(min / 60)} hr ago`;
+  return `Checked ${new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+}
+
 function WatchModal({ project, open, onClose }: { project: Workspace; open: boolean; onClose: () => void }) {
-  const s = useStore.getState();
   // Desktop watches the local project folder, so there's no branch to pick.
-  const folder = project.code.source === "folder" ? project.code.value : null;
-  const watch = project.watch ?? { on: false };
+  const folder = project.code.path ? project.code.value : null;
+  const watch = project.watch ?? { on: false, checkedAt: null };
+  // Re-renders every 30s so the relative time stays true.
+  useNow(open && watch.on, 30_000);
   return (
     <Modal open={open} title="Keep it up to date" width="var(--rx-modal-share-w)" onClose={onClose}>
       <div className="flex flex-col gap-lg pb-md">
@@ -229,12 +273,20 @@ function WatchModal({ project, open, onClose }: { project: Workspace; open: bool
               <label htmlFor="watch-toggle" className="text-subheadline font-medium text-text">
                 Watch for changes
               </label>
-              <SwitchButton id="watch-toggle" checked={watch.on} onChange={(on) => s.setWatch(project.id, { on })} />
+              <SwitchButton id="watch-toggle" checked={watch.on} onChange={(on) => setWatching(project.id, on)} />
             </div>
             {watch.on ? (
               <p className="font-mono text-caption text-muted" aria-live="polite">
-                Watching {folder} · Checked just now
+                Watching {folder} · {checkedAgo(watch.checkedAt, Date.now())}
               </p>
+            ) : null}
+            {"pending" in watch && watch.pending ? (
+              <div className="flex items-center justify-between gap-md rounded-sm border border-border px-md py-md text-subheadline text-text">
+                Scene {(watch.sceneIndex ?? 0) + 1} changed in your code.
+                <button type="button" onClick={() => useReadyUi.getState().show("review")} className="rounded-pill text-subheadline text-muted transition-colors duration-(--rx-dur) hover:text-text">
+                  Review
+                </button>
+              </div>
             ) : null}
           </div>
         ) : (
@@ -248,8 +300,12 @@ function WatchModal({ project, open, onClose }: { project: Workspace; open: bool
 /* ---------------- Review update ---------------- */
 
 function ReviewModal({ project, open, onClose }: { project: Workspace; open: boolean; onClose: () => void }) {
-  const i = updateSceneIndex(project.scenes);
-  const scene = project.scenes[i];
+  const w = project.watch;
+  const version = project.versions.find((v) => v.number === project.version);
+  const viewId = w?.viewId ?? version?.scenes[w?.sceneIndex ?? -1]?.screen;
+  const current = project.analysis?.views.find((v) => v.id === viewId)?.image;
+  // The re-transcribed view; a shimmer while the refresh job works on it.
+  const updated = w?.updatedImage;
   return (
     <Modal
       open={open}
@@ -263,8 +319,9 @@ function ReviewModal({ project, open, onClose }: { project: Workspace; open: boo
           </Button>
           <Button
             size="regular"
+            disabled={!updated}
             onClick={() => {
-              useStore.getState().approveUpdate(project.id);
+              approveUpdate(project.id);
               onClose();
             }}
           >
@@ -276,11 +333,14 @@ function ReviewModal({ project, open, onClose }: { project: Workspace; open: boo
       <div className="grid grid-cols-2 gap-md pb-sm">
         <figure>
           <figcaption className="mb-xs text-footnote text-muted">Current</figcaption>
-          <TasklyThumb kind={scene?.screen ?? "board"} updated={scene?.updated} />
+          <ViewThumb src={current} />
         </figure>
         <figure>
           <figcaption className="mb-xs text-footnote text-muted">Updated</figcaption>
-          <TasklyThumb kind="board" updated />
+          <div className="relative">
+            <ViewThumb src={updated} />
+            {updated ? null : <p className="absolute inset-0 grid place-items-center text-footnote text-muted">Updating…</p>}
+          </div>
         </figure>
       </div>
     </Modal>

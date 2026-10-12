@@ -1,5 +1,7 @@
-import { Archive, ArrowCounterClockwise, Copy, DotsThree, PencilSimple, Trash } from "@phosphor-icons/react/ssr";
+import { Archive, ArrowCounterClockwise, Copy, DotsThree, FolderOpen, PencilSimple, Trash } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
+import { api } from "@/lib/api";
+import { isApple } from "@/lib/commands";
 import { useStore } from "@/lib/store";
 import type { Demo, ProjectRecord } from "@shared/types";
 import { useToast } from "@/lib/toast";
@@ -41,6 +43,9 @@ export function ProjectMenu({ project, onDeleted }: { project: ProjectRecord; on
             toast("Project duplicated");
           },
         },
+        ...(project.code.path
+          ? [{ label: isApple() ? "Show in Finder" : "Show in Folder", icon: <FolderOpen aria-hidden="true" weight="bold" className={icon} />, onSelect: () => void api.files.reveal(project.code.path!) }]
+          : []),
         { label: "Archive", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, onSelect: () => archive(true) },
         { label: "Delete", danger: true, icon: <Trash aria-hidden="true" weight="bold" className="size-4" />, onSelect: () => open("delete") },
       ];

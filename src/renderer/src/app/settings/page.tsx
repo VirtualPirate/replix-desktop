@@ -2,6 +2,7 @@ import { useSearchParams } from "@/router/navigation";
 import { Suspense, useState, type ReactNode } from "react";
 import { CheckCircle } from "@phosphor-icons/react/ssr";
 import { api } from "@/lib/api";
+import { tildePath } from "@/lib/claude-code";
 import { useStore } from "@/lib/store";
 import type { VideoFormat } from "@shared/types";
 import { useToast } from "@/lib/toast";
@@ -83,7 +84,7 @@ function ClaudeCode() {
         <CheckCircle aria-hidden="true" weight="fill" className="size-5 shrink-0 text-text" />
         <div className="min-w-0 flex-1">
           <p className="text-subheadline font-semibold">Claude Code {cli.version}</p>
-          <p className="truncate font-mono text-footnote text-muted">{cli.path}</p>
+          <p className="truncate font-mono text-footnote text-muted">{tildePath(cli.path)}</p>
         </div>
         <Button variant="secondary" size="regular" loading={checking} loadingText="Checking…" onClick={check}>
           Check again

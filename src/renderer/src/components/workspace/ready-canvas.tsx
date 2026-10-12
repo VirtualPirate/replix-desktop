@@ -2,17 +2,17 @@ import Link from "@/router/link";
 import { useRouter } from "@/router/navigation";
 import { useEffect, useState } from "react";
 import { CaretDown, Check } from "@phosphor-icons/react/ssr";
+import { api } from "@/lib/api";
+import { makeTeaser, saveText } from "@/lib/orchestrator";
 import { useStore, videoFileName, type Workspace } from "@/lib/store";
-import { totalDuration } from "@/lib/storyboard";
-import { RESOLUTION, fileBase, fileSize, saveFile, toSrt, toTranscript } from "@/lib/exports";
-import { usePlayback } from "@/lib/playback";
+import { formatTime, totalDuration } from "@/lib/storyboard";
+import { RESOLUTION, fileBase, fileSize, formatBytes, toSrt, toTranscript } from "@/lib/exports";
+import { useToast } from "@/lib/toast";
 import { Chip } from "@/components/ui/chip";
 import { cn } from "@/components/ui/cn";
 import { FlatPlayer } from "./flat-player";
 import { useReadyUi, type ReadyDialog } from "./ready-ui";
 import { DownloadButton } from "./video-actions";
-// MOCK (phase 1): one thumbnail for every version.
-import THUMBNAIL_SRC from "@/assets/taskly-thumbnail.png";
 
 // The canvas after a download: what you got, the video, and what to do next.
 
@@ -22,26 +22,50 @@ const ACTIONS: { dialog: ReadyDialog; title: string; line: string; orchid?: bool
   { dialog: "watch", title: "Keep it up to date", line: "Update scenes when your code changes." },
 ];
 
+/** The mp4's real size (a HEAD request to the local file), or null until known. */
+function useFileBytes(path: string | undefined) {
+  const [bytes, setBytes] = useState<{ path: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    fetch(api.files.url(path), { method: "HEAD" })
+      .then((r) => {
+        const n = Number(r.headers.get("content-length"));
+        if (live && r.ok && n > 0) setBytes({ path, n });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  return bytes && bytes.path === path ? bytes.n : null;
+}
+
 export function ReadyCanvas({ project }: { project: Workspace }) {
   const router = useRouter();
   const s = useStore.getState();
   const show = useReadyUi((u) => u.show);
+  const toast = useToast((t) => t.show);
   const [more, setMore] = useState(false);
+  const version = project.versions.find((v) => v.number === project.version);
+  const scenes = version?.scenes ?? project.scenes;
+  const seconds = version?.duration ?? totalDuration(scenes);
+  const bytes = useFileBytes(version?.video);
   const base = fileBase(project.name, project.demoName, project.version);
+  const fileName = videoFileName(project.name, project.demoName, project.version);
   const pending = !!project.watch?.pending;
 
-  // The video plays from the start, muted and looping.
-  useEffect(() => {
-    const pb = usePlayback.getState();
-    pb.seek(0);
-    pb.play();
-  }, [project.version]);
-
-  const extras: { label: string; run: () => void }[] = [
-    { label: "Thumbnail", run: () => saveFile(`${base}.png`, THUMBNAIL_SRC) },
-    { label: "Subtitles (.srt)", run: () => saveFile(`${base}.srt`, new Blob([toSrt(project.scenes)], { type: "application/x-subrip" })) },
-    { label: "Transcript", run: () => saveFile(`${base}.txt`, new Blob([toTranscript(project.scenes)], { type: "text/plain" })) },
-    { label: "15s teaser", run: () => s.makeTeaser(project.id) },
+  const saved = (what: string) => (ok: boolean) => ok && toast(`${what} saved`);
+  const thumb = version?.thumb;
+  const extras: { label: string; run: () => void; disabled?: boolean }[] = [
+    {
+      label: "Thumbnail",
+      disabled: !thumb,
+      run: () => thumb && void api.files.save({ defaultName: `${base}${thumb.match(/\.\w+$/)?.[0] ?? ".jpg"}`, from: thumb }).then((p) => saved("Thumbnail")(!!p), () => toast("Couldn’t save the thumbnail")),
+    },
+    { label: "Subtitles (.srt)", run: () => void saveText(`${base}.srt`, toSrt(scenes)).then(saved("Subtitles")) },
+    { label: "Transcript", run: () => void saveText(`${base}.txt`, toTranscript(scenes)).then(saved("Transcript")) },
+    { label: "15s teaser", run: () => makeTeaser(project.id) },
   ];
 
   return (
@@ -56,7 +80,7 @@ export function ReadyCanvas({ project }: { project: Workspace }) {
             <div className="min-w-0">
               <h1 className="text-subheadline font-medium text-text">Your demo is ready.</h1>
               <p className="tabular truncate font-mono text-caption text-muted">
-                {videoFileName(project.name, project.demoName, project.version)} · {RESOLUTION} · {fileSize(totalDuration(project.scenes))}
+                {fileName} · {formatTime(seconds)} · {RESOLUTION} · {bytes ? formatBytes(bytes) : fileSize(seconds)}
               </p>
             </div>
           </div>
@@ -65,13 +89,12 @@ export function ReadyCanvas({ project }: { project: Workspace }) {
             variant="secondary"
             icon={false}
             label="Download again"
-            fileName={videoFileName(project.name, project.demoName, project.version)}
             demoId={project.id}
             version={project.version}
           />
         </div>
 
-        <FlatPlayer scenes={project.scenes} settings={project.settings} format={project.brief.format} />
+        <FlatPlayer key={version?.video} src={version?.video} poster={version?.thumb} format={version?.format ?? project.brief.format} />
 
         {/* What to do next */}
         <ul className="grid grid-cols-3 gap-sm">
@@ -106,7 +129,7 @@ export function ReadyCanvas({ project }: { project: Workspace }) {
           {more ? (
             <div className="mt-sm flex flex-wrap gap-xs">
               {extras.map((x) => (
-                <Chip key={x.label} size="regular" onClick={x.run}>
+                <Chip key={x.label} size="regular" disabled={x.disabled} className="disabled:pointer-events-none disabled:opacity-50" onClick={x.run}>
                   {x.label}
                 </Chip>
               ))}

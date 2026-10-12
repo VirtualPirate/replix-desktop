@@ -7,7 +7,7 @@ import { formatTime, totalDuration } from "@/lib/storyboard";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { WithProject } from "@/components/app/page-state";
 import { DemoMenu, ProjectMenu } from "@/components/app/item-menus";
-import { TasklyThumb } from "@/components/taskly/screens";
+import { ViewThumb } from "@/components/views/view-thumb";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tag } from "@/components/ui/chip";
@@ -25,11 +25,13 @@ const phaseLabel: Record<Demo["phase"], string> = {
   done: "Ready",
 };
 
-function DemoCard({ demo }: { demo: Demo }) {
+function DemoCard({ demo, project }: { demo: Demo; project: ProjectRecord }) {
   const loadVersion = useStore((s) => s.loadVersion);
   const latest = latestVersion(demo);
   const scenes = latest?.scenes ?? demo.scenes;
-  const thumb = scenes[0]?.screen ?? "dashboard";
+  // The newest rendered video, else the first scene's screen, else the product's first screen.
+  const views = project.analysis?.views ?? [];
+  const thumb = [...demo.versions].sort((a, b) => b.number - a.number).find((v) => v.thumb)?.thumb ?? (views.find((v) => v.id === scenes[0]?.screen) ?? views[0])?.image;
   return (
     <div className="group relative">
       <Link
@@ -42,7 +44,7 @@ function DemoCard({ demo }: { demo: Demo }) {
       >
         <Card padding="none" interactive className="overflow-hidden">
           <div className="bg-surface-muted p-lg">
-            <TasklyThumb kind={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
+            <ViewThumb src={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
           </div>
           <div className="flex flex-col gap-2xs p-lg">
             <div className="flex items-center gap-sm">
@@ -107,7 +109,7 @@ function ProjectHome({ project }: { project: ProjectRecord }) {
           <ul className="mt-xl grid gap-xl sm:grid-cols-2 lg:grid-cols-3">
             {demos.map((d) => (
               <li key={d.id}>
-                <DemoCard demo={d} />
+                <DemoCard demo={d} project={project} />
               </li>
             ))}
           </ul>

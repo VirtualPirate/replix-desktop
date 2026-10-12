@@ -6,7 +6,7 @@ import { sourceLabel, useStore } from "@/lib/store";
 import type { Demo, ProjectRecord } from "@shared/types";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
-import { TasklyThumb } from "@/components/taskly/screens";
+import { ViewThumb } from "@/components/views/view-thumb";
 import { ProjectMenu } from "@/components/app/item-menus";
 import { NewProjectCard } from "@/components/projects/NewProjectCard";
 import { PROJECT_CARD_CELL, PROJECT_CARD_SHAPE } from "@/components/projects/card-shape";
@@ -18,13 +18,15 @@ const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function ProjectCard({ project, demos }: { project: ProjectRecord; demos: Demo[] }) {
-  const thumb = demos.find((d) => d.scenes.length)?.scenes[0]?.screen ?? "dashboard";
+  // The newest rendered video, else the first screen Replix transcribed, else a shimmer.
+  const newest = demos.flatMap((d) => d.versions).filter((v) => v.thumb).sort((a, b) => b.createdAt - a.createdAt)[0];
+  const thumb = newest?.thumb ?? project.analysis?.views[0]?.image;
   return (
     <div className="group relative">
       <Link href={`/p/${project.id}`} className="block rounded-lg">
         <Card padding="none" interactive className={cn(PROJECT_CARD_SHAPE, "flex flex-col overflow-hidden")}>
           <div className="bg-surface-muted p-xl">
-            <TasklyThumb kind={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
+            <ViewThumb src={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
           </div>
           <div className="min-w-0 flex-1 p-xl pb-lg">
             <h2 className="truncate text-title3 font-semibold text-text">{project.name}</h2>
