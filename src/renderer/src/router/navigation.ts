@@ -26,9 +26,6 @@ export const usePathname = () => useLocation().split("?")[0];
 const router = {
   push: (to: string) => navigate(to),
   replace: (to: string) => navigate(to, true),
-  back: () => history.back(),
-  refresh: () => {},
-  prefetch: () => {},
 };
 export const useRouter = () => router;
 

@@ -19,7 +19,7 @@ const options = { ...DEFAULT_OPTIONS, voice: "leo" as const, length: 30, format:
 const demo: Demo = {
   id: "d1",
   projectId: "p1",
-  name: "Launch teaser",
+  name: "Launch tour",
   model: "claude-sonnet-5-5",
   options,
   changed: ["length", "format"],

@@ -1,44 +1,42 @@
 # Replix Desktop — architecture
 
-Electron app that turns a local project folder into a product demo video using
-the **Claude Code CLI** installed on the user's computer. The UI is the Next.js
-prototype in `../src` ported to React + Vite; everything the prototype mocked is
-real here.
+Electron app that turns a local project folder into a product demo video using the **Claude Code CLI**
+installed on the user's computer. One thing only: pick a folder, type a prompt, get a demo video, then refine
+it with more prompts or option edits. Every message that runs makes a new version.
 
 ```
 desktop/
   electron.vite.config.ts
   src/
-    shared/            types.ts (domain), ipc.ts (IPC contract) — imported by main, preload, renderer
+    shared/            types.ts (domain), options.ts (option values, labels, validation), ipc.ts (IPC contract)
     main/              the backend (Node, Electron main process)
-      index.ts         app lifecycle, window, wires the modules below
+      index.ts         entry: the render CLI (--replix-render) or the app
+      app.ts           app lifecycle, window, wires the modules below
       db/              node:sqlite database + migrations
       ipc/             ipcMain handlers for every ReplixApi method
       cli.ts           finds `claude` and runs `claude --version`
-      files.ts         folder picker/stat, asset import, save dialog, rx-file:// protocol
-      share/           local share server (http) for "Share a link"
-      watch.ts         "Keep it up to date": watches the project folder
-      claude/          runs Claude Code (`claude -p … --output-format stream-json`), the job manager, prompts
-      render/          the render engine: Electron offscreen player → frames → ffmpeg; audio (TTS, music, mix); snapshots
+      files.ts         folder picker/stat, save dialog, rx-file:// protocol
+      claude/          runs Claude Code (`claude -p … --output-format stream-json`) and the job manager
+      render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
-    renderer/          React UI (the ported prototype)
+    renderer/          React UI
   resources/
-    skill/replix-demo-video/   the Claude Code skill shipped with the app (SKILL.md, reference/, player/, scripts/)
-    music/                     licensed music beds
-  e2e/                 Playwright-for-Electron end-to-end scripts + fake claude for fast runs
+    skill/create-product-demo-video/   the Claude Code skill shipped with the app
+    render/                            the compositor page, the virtual clock, caption fonts
+    music/                             licensed music beds
+  e2e/                 Playwright-for-Electron end-to-end flow + fake claude for fast runs
 ```
 
 ## Process model
 
-- **Renderer** keeps the prototype's Zustand store (`renderer/src/lib/store.ts`): UI state and pure state transitions
-  (scene edits, phases, versions). It is the single writer of project/demo rows: a sync layer diffs the store and
-  sends changed rows to `db.save` (debounced). On launch it calls `db.load`.
-- **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine,
-  files, the folder watcher and the share server. Long work runs as **jobs** (`jobs.start(kind, input)`), which
-  stream `JobEvent`s on `jobs:event`. The renderer applies events to the store at app level (not per page), so
-  navigating away never loses a result.
-- A job killed by quitting the app is not resumed: on launch, a demo still in `understanding`/`creating` with no
-  running job gets an error card with **Try again** (`ChatMessage.card = "error"`, `retry = kind`).
+- **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (options, pills, chat,
+  versions), the CLI and the remembered model. It is the single writer of project/demo rows: `lib/db-sync.ts`
+  diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load`.
+- **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
+  and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
+  The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
+- A job killed by quitting the app is not resumed: on launch, a run card with no running job becomes an error
+  card with **Try again**.
 
 ## IPC
 
@@ -46,201 +44,164 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 `ipcRenderer.invoke("jobs:start", kind, input)`. Synchronous helpers (`files.pathFor`, `files.url`) are implemented
 in preload without IPC. Never expose `ipcRenderer` itself.
 
+| Method | |
+|---|---|
+| `app.info()` | version, platform, userData, `e2e` |
+| `cli.detect()` | the Claude Code CLI (`{ version, path }`) or null |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model }` |
+| `files.pickFolder()` / `statFolder(path)` / `pathFor(file)` | the project folder |
+| `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
+| `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
+| `jobs.start(kind, input)` / `cancel` / `list` / `onEvent` | `make` and `render` jobs |
+| `shell.openExternal(url)` | http(s)/mailto only |
+
+`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (one of
+`MODELS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
+`previous` inside `<userData>`.
+
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
 `PRAGMA user_version` is the schema version. `db/migrations.ts` is an ordered array of SQL strings; on open, every
 migration with index ≥ user_version runs in a transaction and bumps user_version. Add a migration to change the
-schema — never edit a shipped one.
+schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs).
 
 ```sql
--- 1
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);                 -- JSON values: cli, defaults
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model
 CREATE TABLE projects (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL, app_url TEXT NOT NULL DEFAULT '',
-  code TEXT NOT NULL,            -- JSON ProjectRecord.code
-  analysis TEXT,                 -- JSON Analysis
-  analysis_log TEXT,             -- JSON LogLine[]
-  login TEXT NOT NULL,           -- JSON
-  archived INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+  id TEXT PRIMARY KEY, name TEXT NOT NULL,
+  folder TEXT NOT NULL,                       -- absolute path of the code folder
+  archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, named INTEGER NOT NULL, phase TEXT NOT NULL,
-  brief TEXT NOT NULL, scenes TEXT NOT NULL, settings TEXT NOT NULL,   -- JSON
-  selected_scene_id TEXT, tab TEXT NOT NULL, create_started_at INTEGER,
-  needs_update INTEGER NOT NULL DEFAULT 0, version INTEGER, based_on INTEGER, ready INTEGER,
-  after_create TEXT, watch TEXT,                                       -- JSON
+  name TEXT NOT NULL, model TEXT NOT NULL, tab TEXT NOT NULL,
+  options TEXT NOT NULL,                      -- JSON Options: the Tools panel
+  changed TEXT NOT NULL,                      -- JSON OptionKey[]: yellow pills
+  chat TEXT NOT NULL,                         -- JSON ChatMessage[]
+  versions TEXT NOT NULL,                     -- JSON Version[]
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE TABLE messages (                     -- ids repeat across demos (a duplicated demo copies its chat)
-  demo_id TEXT NOT NULL REFERENCES demos(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
-  id TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, card TEXT, key TEXT, retry TEXT,
-  PRIMARY KEY (demo_id, seq));
-CREATE TABLE versions (
-  demo_id TEXT NOT NULL REFERENCES demos(id) ON DELETE CASCADE, number INTEGER NOT NULL,
-  name TEXT, scenes TEXT NOT NULL, settings TEXT NOT NULL, format TEXT,
-  created_at INTEGER NOT NULL, downloaded_at INTEGER, access TEXT,                      -- NULL = private
-  video TEXT, thumb TEXT, duration REAL, protected TEXT, sizes TEXT,
-  PRIMARY KEY (demo_id, number));
-CREATE TABLE jobs (
-  id TEXT PRIMARY KEY, kind TEXT NOT NULL, project_id TEXT NOT NULL, demo_id TEXT,
-  status TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, error TEXT, dir TEXT);
+CREATE INDEX demos_project ON demos(project_id);
 ```
 
-Plus indexes `demos(project_id)`, `jobs(status)`. NULL in an optional column = the field is absent on the object
-(so `load(save(x))` deep-equals `x`). Jobs still `running` at launch are marked `cancelled`. Check: `npm run check:db`.
-`foreign_keys = ON`, `journal_mode = WAL`. `db.save` upserts a demo row and replaces its `messages` and `versions`
-rows in one transaction (messages ordered by `seq` = index in `Demo.chat`).
+`load(save(x))` deep-equals `x`. Check: `npm run check:db`.
 
 ## Files on disk
 
 ```
 <userData>/
   replix.db
-  projects/<projectId>/
-    .claude/skills/replix-demo-video/      copied from resources/skill on every job start (app updates win)
-    analysis/                               analyze job dir
-      job.json  progress.jsonl  claude.log  analysis.json
-      views/<viewId>.html                   written by Claude (the transcription)
-      views/<viewId>.png                    1280×720 @2x snapshot, written by main
-      views/<viewId>.targets.json           measured TargetBox[], written by main
-      views/<viewId>.next.html/.next.png    refresh job output, swapped in on Approve
-    demos/<demoId>/
-      assets/                               imported music, voiceover, subtitles, logo
-      v<N>/                                 one dir per version (film or render job)
-        job.json  progress.jsonl  claude.log
-        film.json                           the render spec (below), written by Claude in a film job
-        views/                              per-version view variants Claude made for this film (optional)
-        out/video.mp4  out/thumb.jpg  out/video-9x16.mp4  out/video-1x1.mp4
-        result.json                         { protected: ProtectedItem[], notes: string }
+  projects/<projectId>/                          Claude's cwd; the user's repo is --add-dir, read-only
+    .claude/skills/create-product-demo-video/    copied from resources/skill on every job start (app updates win)
+    demos/<demoId>/v<N>/                         one folder per version; older ones never change
+      job.json  progress.jsonl  claude.log       make job only
+      index.html                                 the demo: Claude's transcription of the UI + play() script
+      options.json  timeline.json                what it was rendered with; what it does over time
+      video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
+      stills/                                    PNGs Claude rendered to check its work
 ```
 
-Claude runs with `cwd = <userData>/projects/<projectId>` and `--add-dir <project folder>`; it may only write inside
-its cwd (deny rules for the project folder are passed with `--settings`). The user's repo is never modified.
+`rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only
+(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`), with Range support for `<video>`.
 
-`rx-file://` protocol (privileged: standard, secure, stream, supportFetchAPI) serves local files to the renderer
-(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`), restricted to `<userData>` and
-folders of known projects (symlinks resolved; anything else is 403). Supports Range requests so `<video>` can seek.
+## Jobs (`main/claude`)
 
-Share links (`main/share`): an HTTP server on `0.0.0.0:47321` (random port if taken), started on the first
-`share.link`. `http://<LAN IPv4>:<port>/s/<demoId><version base36>` renders the share page; `/s/<id>/video.mp4`
-streams the mp4 (Range) only while the version's `access` is `"link"`.
-
-## Claude Code jobs (`main/claude`)
-
-Every job spawns the CLI found by `cli.detect` (override with `REPLIX_CLAUDE_BIN`):
-
-```
-claude -p "<prompt>" --output-format stream-json --verbose [--include-partial-messages]
-       [--model <m>] --permission-mode acceptEdits --allowedTools <list> --settings '<deny rules>'
-       [--add-dir <project folder>] [--json-schema '<schema>']
-```
-
-| Job | How | Output |
+| Job | When | What |
 |---|---|---|
-| analyze | `/replix-demo-video analyze analysis/job.json` (skill) | `analysis/analysis.json` + views; progress.jsonl → events |
-| plan | prompt + `--json-schema`, no tools | `SceneCore[]` validated against the analysis |
-| chat | prompt, streams text, ends with `<ops>[…]</ops>` | reply text (streamed) + `StoryboardOp[]` |
-| reimagine / describe | prompt + `--json-schema`, no tools | one scene |
-| film | `/replix-demo-video film demos/<d>/v<N>/job.json` (skill) | `film.json`, `out/video.mp4`, `out/thumb.jpg`, `result.json` |
-| render | no Claude: render engine on an existing `film.json` (new durations/settings/format) | mp4 |
-| refresh | `/replix-demo-video refresh analysis/refresh-job.json` (skill) | `views/<id>.next.html` |
+| `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code process writes `v<N>/index.html`, then render |
+| `render` | only other pills are yellow | no Claude: the latest `index.html` copied to `v<N>/` and rendered with the new options |
 
-Main validates everything Claude returns (targets exist in the view, durations clamped 3–20, ids unique) before
-emitting `done`.
+A make job copies the starting point into `v<N>/index.html` (the skill's skeleton for v1, the latest version for
+v2+), writes `job.json` and runs:
+
+```
+claude -p "/create-product-demo-video <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
+       --setting-sources project,local --strict-mcp-config --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5>
+       --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
+```
+
+Every Send that runs Claude is a new process (no `--resume`). Read/Glob/Grep anywhere; Write/Edit only inside the
+cwd (deny rules on the project folder); Bash only `ls`, `wc`, the render CLI and `progress.mjs`. If `index.html`
+is unchanged when Claude exits, the run fails ("Claude Code stopped before it wrote index.html.").
+
+### job.json
+
+```jsonc
+{
+  "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
+  "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
+  "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
+  "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point
+  "length": 30,                                               // target seconds; null = Auto
+  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "autoZoom": true, … },   // info only
+  "changed": ["length"],
+  "repo": "/home/me/my-app",
+  "progress": "/…/v2/progress.jsonl",
+  "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …", "frames": "<render cli> frames … …/stills" }
+}
+```
 
 ### progress.jsonl
 
-One JSON object per line, appended by the skill's `scripts/progress.mjs` (Claude calls it) and by the render
-engine. Main tails the file and turns lines into `JobEvent`s.
+One line per step, appended by the skill (`node scripts/progress.mjs <file> "<label>"`) and then by the render
+engine. Main tails the file; each line becomes the current step of the run card and the earlier ones are done.
 
 ```jsonl
-{"t":"log","label":"Found 214 files"}                        analyze: a finished step (the previous active one becomes done)
-{"t":"active","label":"Transcribing the dashboard"}          any: the step in progress
-{"t":"view","id":"dashboard"}                                analyze/refresh: views/<id>.html is written → main snapshots it
-{"t":"counts","screens":12,"features":8,"workflows":6}       analyze
-{"t":"step","step":"open"}                                   film: open | prepare | narration | music | captions | final
-{"t":"scene","index":0,"of":6}                               film/render: filming scene index (0-based)
-{"t":"pct","pct":0.42}                                       film/render: overall progress 0–1
+{"t":"step","label":"Finding the screens for this flow"}
+{"t":"step","label":"Recording"}
+{"t":"step","label":"Adding the voice (Ava)"}
 ```
+
+## The timeline
+
+The skeleton's engine records what the demo does into `window.__timeline` while `play()` runs (seconds from the
+start of `play()`, boxes in stage px of the 1280×800 stage):
+
+```js
+{ started: true, duration: 41.2,
+  captions: [{ text: "Pick the Classic template.", start: 2.8, end: 6.1 }],     // say() … hush() / next say() / end
+  pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }] }
+```
+
+The app reads it without Claude (`timeline` command, and pass 1 of every render) and uses it for the voice, the
+caption overlay, the caption preview and auto zoom.
 
 ## The render engine (`main/render`) and its CLI
 
 The same Electron binary runs headless as a CLI when started with `--replix-render` (checked first thing in
-`main/index.ts`; render mode uses its own temp userData, no DB, no window, no single-instance lock):
+`main/index.ts`; its own temp userData, no DB, no window, no single-instance lock):
 
 ```
-<electron> <appPath> --no-sandbox --replix-render snapshot <view.html> <out.png> <out.targets.json>
-<electron> <appPath> --no-sandbox --replix-render film <film.json> [--format 9:16] [--out <mp4>] [--thumb <jpg>] [--progress <progress.jsonl>]
-<electron> <appPath> --no-sandbox --replix-render frames <film.json> <outDir> <t1,t2,…> [--format 9:16]   # stills, ~2 s
+<electron> <app> --no-sandbox --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl]
+<electron> <app> --no-sandbox --replix-render frames <index.html> <outDir> <t1,t2,…> [--options options.json] [--format 9:16]
+<electron> <app> --no-sandbox --replix-render timeline <index.html>
 ```
 
-`job.json` gives Claude the exact command line in `tools.render` (`renderCommand()`; `--no-sandbox` is added on
-Linux). A packaged app has no `<appPath>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
-`process.resourcesPath` (skill and music ship there as extraResources, outside the asar).
-Snapshots run in-process (one reused offscreen window at 2×); `renderFilm` runs the CLI as a child
-process so the UI stays responsive and the TTS library stays out of the app process. GPU rendering is the default;
-`REPLIX_RENDER_SOFTWARE=1` forces software. TTS clips, the voice model (Kokoro-82M q8, ~90 MB, downloaded on first
-use) and the click sound are cached in `~/.cache/replix` (per-OS cache dir), shared by app and CLI. Narration that
-isn't ready 120 s after the frames finish is skipped with a warning rather than blocking the render.
+A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
+`process.resourcesPath`. The app runs `video` as a child process (the UI stays responsive, TTS stays out of the
+app process). TTS clips, the voice model (Kokoro-82M q8, downloaded on first use) and the click sound are cached in
+`~/.cache/replix` (per-OS cache dir).
 
-`film` loads `resources/skill/replix-demo-video/player/player.html` in an offscreen BrowserWindow at the output
-size, steps time frame by frame (`window.__film.renderAt(t)`), captures each frame and pipes it into ffmpeg
-(30 fps, H.264, yuv420p, faststart). Then audio: narration (TTS per scene, or the uploaded voiceover), music bed
-(bundled track or upload), click sound effects, ducking, loudness normalisation; muxed into the mp4. Thumbnail =
-frame at the middle of scene 1. Output sizes: 16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080.
+- **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
+  1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe; auto zoom inside
+  the letterbox rect; captions on top in frame coordinates, in the user's style (`k = min(W, H) / 540`).
+- **Deterministic time** (`resources/render/clock.js`, inserted as the first script of `index.html`): a virtual
+  clock replaces timers, `requestAnimationFrame`, `Date` and `performance.now`, drives every Web Animation's
+  `currentTime` (CSS transitions and animations included) and tweens smooth scrolls.
+- **Pipeline**: pass 1 plays the page on the virtual clock to the end → timeline; pass 2 steps it frame by frame
+  at 30 fps, applies zoom and captions, captures each frame (marker row → `paint` bitmap) into ffmpeg (H.264,
+  yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
+  Kokoro clip per caption at its start, the music bed with ducking under the voice, click sounds; mixed and muxed.
+- Render windows load only local files, data/blob URLs and Google Fonts; the network is otherwise blocked.
 
-### film.json (render spec, written by Claude in a film job)
-
-```jsonc
-{
-  "format": "16:9",
-  "product": { "name": "Taskly" },
-  "views": { "dashboard": "/abs/.../analysis/views/dashboard.html", "task-open": "views/task-open.html" }, // relative = to film.json
-  "scenes": [
-    {
-      "id": "a1b2", "title": "Assign and schedule", "duration": 12, "narration": "Give each task an owner…",
-      "view": "dashboard",
-      "fx": { "zoom": "gentle", "target": "assignee", "cursor": true, "click": "ring", "highlight": false,
-              "callout": true, "calloutText": "Assign in one click", "calloutPos": "auto", "transition": "cut", "speed": 1 },
-      // Optional granular actions, times are 0–1 of the scene's action (after speed):
-      "steps": [
-        { "at": 0.10, "do": "move", "target": "new-task" },
-        { "at": 0.35, "do": "click", "target": "new-task" },
-        { "at": 0.40, "do": "view", "view": "task-open" },          // swap to another view (state after the click)
-        { "at": 0.55, "do": "type", "target": "task-title", "text": "Write launch FAQ" },
-        { "at": 0.80, "do": "scroll", "y": 320 }
-      ]
-    }
-  ],
-  "captions": { /* the caption fields of VideoSettings */ },
-  "brand": { "mode": "none" | "default" | "upload", "name": "Taskly", "logo": "/abs/logo.png" },
-  "audio": { "voice": "ava", "speed": 1, "voiceover": null, "music": "soft-focus" | "/abs/track.mp3" | null,
-             "musicVolume": 30, "narrationVolume": 80, "duck": true, "sfx": "auto" | "off" }
-}
-```
-
-Without `steps` a scene plays exactly like the in-app preview: the cursor glides to `fx.target`, clicks at 40% of
-the action, zoom eases in on the target, the highlight dims everything else after the click, the callout appears
-at 45%, and the scene leaves with `fx.transition`.
-
-### Views (HTML transcriptions)
-
-A view is one self-contained HTML file (inline CSS, no scripts, no external URLs except data: URIs) drawn at
-exactly **1280×720** CSS px, transcribing one screen of the real product from its source: same layout, copy, colours
-and icons (inline SVG). Every element a scene might point at carries `data-target="<kebab-id>"` and
-`data-label="<human label>"` (e.g. `data-label="New task button"`). Sensitive values (real emails, API keys,
-tokens) are replaced with sample data and reported in `result.json` → "Before you share".
-
-## The skill (`resources/skill/replix-demo-video`)
+## The skill (`resources/skill/create-product-demo-video`)
 
 ```
-SKILL.md                 modes: analyze | film | refresh — what Claude does in each, step by step
-reference/analysis.md    analysis.json schema and how to pick views
-reference/views.md       how to transcribe a view (contract above, pitfalls)
-reference/film-spec.md   film.json, everything the player can do (fx, steps), how to verify frames
-player/                  player.html + player.js: plays film.json; renderAt(t) for frame capture; Space plays in a browser
-scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> log "Found 214 files"
+SKILL.md                 what Claude does with a job.json: map the flow, read the source, write/edit index.html, verify stills
+assets/skeleton.html     placeholder shell + token scale + the playback engine that records window.__timeline
+scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 ```
+
+Every screen is a transcription of the real UI, read from the source files the prompted flow needs. v2 and later
+edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on screen at least 1.2 s + 0.45 s per word, so the Kokoro voice fits at 1× even when Voice is Off.
 
 ## Testing hooks (environment variables)
 
@@ -251,4 +212,6 @@ scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> log "Found 2
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`) |
-| `REPLIX_MODEL=<alias>` | Pass `--model` to every Claude job |
+| `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, prompt, job) |
+| `REPLIX_FAKE_FAIL=auth\|crash\|nowrite`, `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude failure modes |

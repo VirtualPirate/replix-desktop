@@ -87,7 +87,7 @@ export default function NewProject() {
           </div>
         ) : (
           <>
-            <p className="text-title3 font-semibold text-text">{dragging ? "Drop it to share" : "Drop your project folder here"}</p>
+            <p className="text-title3 font-semibold text-text">{dragging ? "Drop it here" : "Drop your project folder here"}</p>
             <p className="text-subheadline text-subtle">or</p>
             <Button variant="secondary" icon={<FolderSimple aria-hidden="true" weight="bold" className="size-4" />} onClick={choose}>
               Choose folder
