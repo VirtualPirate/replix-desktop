@@ -39,7 +39,7 @@ export function SetupScreen() {
       .then((found) => {
         setCli(found);
         setChecking(false);
-        if (!found) setHeard(`Checked again at ${new Date().toLocaleTimeString()}: still not found.`);
+        setHeard(found ? "" : `Checked again at ${new Date().toLocaleTimeString()}: still not found.`);
       });
   };
   const finish = (found: Cli) => {
