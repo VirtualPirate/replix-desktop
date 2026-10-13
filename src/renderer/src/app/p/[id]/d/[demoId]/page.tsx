@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Demo, Project, ToolsTab } from "@shared/types";
 import { focusMain, keepFocus, lost } from "@/lib/focus";
 import { useLayout, type Pane } from "@/lib/layout";
@@ -31,7 +31,13 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const setTab = useStore((s) => s.setTab);
   const wide = useMedia(WIDE);
   useDocumentTitle(`${demo.name} · ${project.name}`);
-  // Crossing 1000px can hide the pane that holds focus: focus moves to the pane switch (narrow) or the page.
+  // Narrowing the window shows the pane you're working in (before paint, so its focus survives).
+  const focused = useRef<Pane | null>(null);
+  const track = (p: Pane) => ({ onFocus: () => (focused.current = p), onBlur: () => (focused.current = null) });
+  useLayoutEffect(() => {
+    if (!wide && focused.current) show(focused.current);
+  }, [wide]);
+  // Crossing 1000px can still hide the pane that holds focus: focus moves to the pane switch (narrow) or the page.
   useEffect(() => {
     requestAnimationFrame(() => lost() && (wide ? focusMain() : document.querySelector<HTMLElement>('[aria-label="Show"] [aria-checked="true"]')?.focus()));
   }, [wide]);
@@ -63,13 +69,13 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
         <Segmented label="Show" stretch value={pane} options={PANES} onChange={show} />
       </div>
       <div className="relative flex min-h-0 flex-1">
-        <div inert={wide && !chatOpen} className={cn(column, chatOpen ? "wide:w-(--rx-chat-w)" : "wide:w-0", pane !== "chat" && "max-wide:hidden")}>
+        <div {...track("chat")} inert={wide && !chatOpen} className={cn(column, chatOpen ? "wide:w-(--rx-chat-w)" : "wide:w-0", pane !== "chat" && "max-wide:hidden")}>
           <ChatBar demo={demo} onPill={openTab} />
         </div>
-        <section aria-label="Preview" className={cn("dot-grid flex min-h-0 min-w-0 flex-1", pane !== "preview" && "max-wide:hidden")}>
+        <section {...track("preview")} aria-label="Preview" className={cn("dot-grid flex min-h-0 min-w-0 flex-1", pane !== "preview" && "max-wide:hidden")}>
           <Preview demo={demo} />
         </section>
-        <div inert={wide && !toolsOpen} className={cn(column, toolsOpen ? "wide:w-(--rx-tools-w)" : "wide:w-0", pane !== "tools" && "max-wide:hidden")}>
+        <div {...track("tools")} inert={wide && !toolsOpen} className={cn(column, toolsOpen ? "wide:w-(--rx-tools-w)" : "wide:w-0", pane !== "tools" && "max-wide:hidden")}>
           <ToolsPanel demo={demo} />
         </div>
       </div>
