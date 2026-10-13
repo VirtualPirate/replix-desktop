@@ -3,6 +3,7 @@
 // own with useDocumentTitle.
 import { createElement, useEffect, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
 import { useLocation, usePathname } from "@/router/navigation";
+import { focusMain } from "@/lib/focus";
 import { MotionProvider } from "@/components/motion-provider";
 import { AppFrame } from "@/components/app/app-shell";
 import { SetupGate } from "@/components/app/setup-gate";
@@ -29,11 +30,6 @@ const routes: [RegExp, ComponentType, string?][] = [
 const NotFound = () => <Gone title="This page doesn't exist" />;
 
 // The hash is the route, so the skip link focuses <main> instead of following #main.
-const focusMain = () => {
-  const main = document.getElementById("main");
-  main?.setAttribute("tabindex", "-1");
-  main?.focus({ preventScroll: true });
-};
 const skipToMain = (e: MouseEvent) => {
   e.preventDefault();
   focusMain();

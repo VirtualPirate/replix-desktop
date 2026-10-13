@@ -15,6 +15,10 @@ export function Toast({ message, action, onAction }: { message: string | null; a
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            onFocus={() => useToast.getState().hold()}
+            onBlur={() => useToast.getState().leave()}
+            onPointerEnter={() => useToast.getState().hold()}
+            onPointerLeave={() => useToast.getState().leave()}
             className="pointer-events-auto inline-flex items-center gap-sm rounded-pill bg-text px-lg py-md text-subheadline font-medium text-surface shadow-lg"
           >
             <Check aria-hidden="true" weight="bold" className="size-4" />

@@ -24,6 +24,8 @@
   const px = (v) => `${v}px`;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let scale = 1; // letterbox: stage px → frame px
+  let frameW = 0;
+  let frameH = 0;
   let start = 0; // virtual ms when play() started
   let cur = 0; // frame index the demo's clock is at
 
@@ -53,6 +55,8 @@
   /* ---------------- the demo ---------------- */
 
   function setup(W, H, o, caption) {
+    frameW = W;
+    frameH = H;
     Object.assign($("frame").style, { width: px(W), height: px(H) });
     $("mark").style.top = px(H);
     scale = Math.min(W / SW, H / SH);
@@ -133,8 +137,18 @@
     const { rect, cap } = view;
     stage.style.transform = `scale(${(scale * SW) / rect.w}) translate(${-rect.x}px, ${-rect.y}px)`;
     caps.style.opacity = cap ? String(cap.alpha) : "0";
-    if (cap) capText.textContent = cap.text;
+    if (cap && capText.textContent !== cap.text) {
+      capText.textContent = cap.text;
+      inFrame();
+    }
     $("mark").style.background = `rgb(${mark & 255} ${(mark >> 8) & 255} ${(mark >> 16) & 255})`;
+  }
+
+  /** The X/Y offset moves the caption, but never past the frame's edge (the in-app preview does the same). */
+  function inFrame() {
+    caps.style.translate = "0px 0px";
+    const r = capBox.getBoundingClientRect();
+    caps.style.translate = `${Math.max(0, -r.left) - Math.max(0, r.right - frameW)}px ${Math.max(0, -r.top) - Math.max(0, r.bottom - frameH)}px`;
   }
 
   window.__frame = { setup, load, probe, show };

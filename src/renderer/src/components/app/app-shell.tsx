@@ -4,6 +4,7 @@ import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { useStore } from "@/lib/store";
 import { useLayout } from "@/lib/layout";
 import { WIDE, useMedia } from "@/lib/use-media";
+import { keepFocus } from "@/lib/focus";
 import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
 import { ButtonLink, IconButton } from "@/components/ui/button";
@@ -145,7 +146,7 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
       style={mac && !sidebarOpen ? TRAFFIC_LIGHTS_INSET : undefined}
     >
       {/* Leading (navigation) items */}
-      <SidebarToggle open={sidebarOpen} onToggle={onToggleSidebar} />
+      <SidebarToggle open={sidebarOpen} onToggle={keepFocus("toggle-sidebar", onToggleSidebar)} />
       {!sidebarOpen ? (
         <>
           <a href="#/" className="rounded-xs">
@@ -243,7 +244,7 @@ function AppCommands() {
             global: true,
             when: () => workspace || hasShell(path),
             // In the workspace the toolbar button knows the layout (a pane below 1000px).
-            run: () => (workspace ? clickTarget("toggle-chat") : layout.toggle("sidebar")),
+            run: () => clickTarget(workspace ? "toggle-chat" : "toggle-sidebar"),
           },
           { ...mirror("view.inspector", "View", (wide ? layout.inspector : layout.pane === "tools") ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
           mirror("video.play", "Video", "Play/Pause", "play"),

@@ -224,7 +224,8 @@ export const useDemo = (id: string | undefined) => useStore((s) => (id ? s.demos
 
 /** "acme-launch-video-v2.mp4" */
 export function videoFileName(projectName: string, demoName: string, version: number) {
-  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // "Résumé flow" → "resume-flow": accents come off before the rest is dropped.
+  const slug = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   return `${[slug(projectName), slug(demoName)].filter(Boolean).join("-")}-v${version}.mp4`;
 }
 

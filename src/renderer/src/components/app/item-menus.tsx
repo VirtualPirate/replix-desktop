@@ -1,9 +1,10 @@
 import { Archive, ArrowCounterClockwise, Copy, DotsThree, FolderOpen, PencilSimple, Trash } from "@phosphor-icons/react/ssr";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
 import { useStore } from "@/lib/store";
 import type { Demo, Project } from "@shared/types";
+import { focusMain, lost } from "@/lib/focus";
 import { useToast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Field, Form, Input } from "@/components/ui/input";
@@ -17,11 +18,19 @@ const icon = (I: typeof Copy, danger = false) => <I aria-hidden="true" weight="b
 
 type Props = { onDeleted?: () => void } & ({ project: Project; demo?: never } | { demo: Demo; project?: never });
 
-/** The card (and the menu that opened this) can go with the action: focus the page's New button instead. */
-const refocus = () =>
+/** Archive, restore or delete can take the card (and this menu) away: focus the card now in its place, else the page. */
+function refocus(anchor: Element | null) {
+  const card = anchor?.closest("li");
+  const list = card?.parentElement;
+  const at = list ? [...list.children].indexOf(card!) : -1;
   requestAnimationFrame(() => {
-    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-cmd="new-demo"], [data-cmd="new-project"]')?.focus();
+    if (!lost()) return;
+    const cards = list?.isConnected ? [...list.children] : [];
+    const next = cards[Math.min(at, cards.length - 1)]?.querySelector<HTMLElement>("a, button");
+    if (next) next.focus();
+    else focusMain();
   });
+}
 
 export function ItemMenu({ project, demo, onDeleted }: Props) {
   const s = useStore.getState();
@@ -29,6 +38,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
   const formId = useId();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const [draft, setDraft] = useState("");
+  const anchor = useRef<HTMLDivElement>(null);
   const item = (project ?? demo)!;
   const what = project ? "Project" : "Demo";
   const close = () => setDialog(null);
@@ -39,7 +49,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
   const remove = { label: "Delete", danger: true, icon: icon(Trash, true), onSelect: () => setDialog("delete") };
   const archive = (to: boolean) => {
     s.setArchived(item.id, to);
-    refocus();
+    refocus(anchor.current);
     toast(to ? "Project archived" : "Project restored", { label: "Undo", onClick: () => useStore.getState().setArchived(item.id, !to) });
   };
   const items = !project
@@ -55,7 +65,8 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
         ];
 
   return (
-    <>
+    // `contents`: no box of its own; it only marks where the menu sits (refocus finds the card from it).
+    <div ref={anchor} className="contents">
       <Menu
         label={`${item.name} options`}
         trigger={<DotsThree aria-hidden="true" weight="bold" className="size-4" />}
@@ -112,7 +123,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
                   onDeleted?.();
                   (project ? s.deleteProject : s.deleteDemo)(item.id);
                   done("deleted");
-                  refocus();
+                  refocus(anchor.current);
                 }}
               >
                 Delete
@@ -125,6 +136,6 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
           </p>
         </Modal>
       ) : null}
-    </>
+    </div>
   );
 }

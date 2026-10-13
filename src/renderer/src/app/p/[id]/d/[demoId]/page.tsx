@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import type { Demo, Project, ToolsTab } from "@shared/types";
+import { focusMain, keepFocus, lost } from "@/lib/focus";
 import { useLayout, type Pane } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -21,15 +23,6 @@ const PANES: { value: Pane; label: string }[] = [
   { value: "tools", label: "Tools" },
 ];
 
-/** A toggle can hide the pane that holds focus (a shortcut or command runs it from there): focus moves to the toggle then. */
-const keepFocus = (cmd: string, toggle: () => void) => () => {
-  toggle();
-  requestAnimationFrame(() => {
-    const a = document.activeElement;
-    if (!a || a === document.body || a.closest("[inert]") || !a.checkVisibility()) document.querySelector<HTMLElement>(`[data-cmd="${cmd}"]`)?.focus();
-  });
-};
-
 function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const { pane, show, flip } = useLayout();
   const chatOpen = useLayout((s) => s.chat);
@@ -38,6 +31,10 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const setTab = useStore((s) => s.setTab);
   const wide = useMedia(WIDE);
   useDocumentTitle(`${demo.name} · ${project.name}`);
+  // Crossing 1000px can hide the pane that holds focus: focus moves to the pane switch (narrow) or the page.
+  useEffect(() => {
+    requestAnimationFrame(() => lost() && (wide ? focusMain() : document.querySelector<HTMLElement>('[aria-label="Show"] [aria-checked="true"]')?.focus()));
+  }, [wide]);
 
   // A pill opens its tab, wherever Tools is.
   const openTab = (tab: ToolsTab) => {
