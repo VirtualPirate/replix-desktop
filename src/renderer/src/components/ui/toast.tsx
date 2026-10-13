@@ -6,7 +6,7 @@ import { useToast, type ToastAction } from "@/lib/toast";
 // (like Undo) sits on the right.
 export function Toast({ message, action, onAction }: { message: string | null; action?: ToastAction | null; onAction?: () => void }) {
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-2xl z-50 flex justify-center">
+    <div aria-live="polite" data-toast="" className="pointer-events-none fixed inset-x-0 bottom-2xl z-50 flex justify-center">
       <AnimatePresence>
         {message ? (
           <motion.div
