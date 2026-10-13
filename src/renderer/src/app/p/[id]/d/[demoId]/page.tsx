@@ -31,15 +31,26 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const setTab = useStore((s) => s.setTab);
   const wide = useMedia(WIDE);
   useDocumentTitle(`${demo.name} · ${project.name}`);
-  // Narrowing the window shows the pane you're working in (before paint, so its focus survives).
-  const focused = useRef<Pane | null>(null);
-  const track = (p: Pane) => ({ onFocus: () => (focused.current = p), onBlur: () => (focused.current = null) });
+  // Narrowing the window shows the pane you're working in, and focus goes back where it was.
+  // The CSS breakpoint can hide that pane (and blur it) before `wide` flips, so a blur
+  // that leaves the element hidden keeps it.
+  const focused = useRef<{ pane: Pane; el: HTMLElement } | null>(null);
+  const track = (p: Pane) => ({
+    onFocus: (e: React.FocusEvent<HTMLElement>) => (focused.current = { pane: p, el: e.target }),
+    onBlur: (e: React.FocusEvent<HTMLElement>) => (e.relatedTarget || e.target.checkVisibility()) && (focused.current = null),
+  });
   useLayoutEffect(() => {
-    if (!wide && focused.current) show(focused.current);
+    if (!wide && focused.current) show(focused.current.pane);
   }, [wide]);
-  // Crossing 1000px can still hide the pane that holds focus: focus moves to the pane switch (narrow) or the page.
+  // Else focus moves to the pane switch (narrow) or the page.
   useEffect(() => {
-    requestAnimationFrame(() => lost() && (wide ? focusMain() : document.querySelector<HTMLElement>('[aria-label="Show"] [aria-checked="true"]')?.focus()));
+    requestAnimationFrame(() => {
+      if (!lost()) return;
+      const el = focused.current?.el;
+      if (el?.isConnected && el.checkVisibility()) el.focus();
+      else if (wide) focusMain();
+      else document.querySelector<HTMLElement>('[aria-label="Show"] [aria-checked="true"]')?.focus();
+    });
   }, [wide]);
 
   // A pill opens its tab, wherever Tools is.

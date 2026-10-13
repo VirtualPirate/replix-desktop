@@ -10,7 +10,8 @@ export function Toast({ message, action, onAction }: { message: string | null; a
       <AnimatePresence>
         {message ? (
           <motion.div
-            key={message}
+            // One toast, updated in place: a replaced one never lingers with a focusable Undo.
+            key="toast"
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8 }}
