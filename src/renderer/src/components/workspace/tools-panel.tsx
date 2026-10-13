@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
 import { useStore } from "@/lib/store";
 import { CaptionOverlay } from "@/components/video/caption-overlay";
-import { Segmented, SwitchButton } from "@/components/ui/controls";
+import { arrowKeys, Segmented, SwitchButton } from "@/components/ui/controls";
 import { Field, Select } from "@/components/ui/input";
 import { cn } from "@/components/ui/cn";
 
@@ -43,6 +43,13 @@ function Seg<T extends string>({ className, ...p }: { label: string; value: T | 
 
 function Range({ label, value, min, max, step = 1, unit = "", onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   const id = useId();
+  // What's typed counts on blur or Enter, clamped (like Custom length): typing "32" never passes through 3.
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    const v = Math.round(Number(draft));
+    if (draft?.trim() && Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+    setDraft(null);
+  };
   return (
     <Field dense label={label} htmlFor={id}>
       <div className="flex items-center gap-md">
@@ -52,11 +59,10 @@ function Range({ label, value, min, max, step = 1, unit = "", onChange }: { labe
           type="number"
           min={min}
           max={max}
-          value={value}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (!Number.isNaN(v)) onChange(Math.min(max, Math.max(min, v)));
-          }}
+          value={draft ?? value}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onBlur={commit}
           className={cn(numberField, "border-transparent text-right")}
         />
         {unit ? <span className="-ml-2xs w-4 text-caption text-subtle">{unit}</span> : null}
@@ -73,8 +79,8 @@ function ColourRow({ label, value, options, onChange }: { label: string; value: 
   return (
     <Field dense label={label}>
       {/* 6 colours and + per row in the 288px panel (v6 screens 2 and 3). */}
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-2xs">
-        {options.map((o) => {
+      <div role="radiogroup" aria-label={label} onKeyDown={arrowKeys} className="flex flex-wrap items-center gap-2xs">
+        {options.map((o, i) => {
           const on = o.value.toLowerCase() === value.toLowerCase();
           return (
             <button
@@ -84,6 +90,7 @@ function ColourRow({ label, value, options, onChange }: { label: string; value: 
               aria-checked={on}
               aria-label={o.label}
               title={o.label}
+              tabIndex={on || (custom && i === 0) ? 0 : -1}
               onClick={() => onChange(o.value)}
               className={cn("size-6 rounded-pill border-2 p-inset transition-[border-color] duration-(--rx-dur)", on ? "border-selected-border" : "border-transparent hover:border-border-strong")}
             >
@@ -179,6 +186,8 @@ function PresetTile({ o, preset, onPick }: { o: CaptionStyle; preset: (typeof ca
       role="radio"
       aria-checked={on}
       aria-label={`${preset.label} style`}
+      // A hand-edited style ("custom") has no tile: the first one is the Tab stop.
+      tabIndex={on || (o.captionPreset === "custom" && preset === captionPresets[0]) ? 0 : -1}
       onClick={onPick}
       className={cn(
         "flex flex-col items-center gap-xs rounded-sm border px-inset py-xs transition-[border-color,background-color] duration-(--rx-dur)",
@@ -207,7 +216,7 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
     <>
       <CaptionPreview demo={demo} />
       <Section title="Captions" aside={<SwitchButton label="Show captions" checked={o.captions} onChange={(v) => style({ captions: v })} />}>
-        <div role="radiogroup" aria-label="Caption style" className="grid grid-cols-4 gap-xs">
+        <div role="radiogroup" aria-label="Caption style" onKeyDown={arrowKeys} className="grid grid-cols-4 gap-xs">
           {captionPresets.map((p) => (
             <PresetTile key={p.value} o={o} preset={p} onPick={() => style({ ...p.set, captionPreset: p.value })} />
           ))}
@@ -363,7 +372,7 @@ export function ToolsPanel({ demo }: { demo: Demo }) {
 
   return (
     <aside aria-label="Tools" className="relative flex h-full min-h-0 w-(--rx-tools-w) shrink-0 flex-col border-l border-border bg-surface max-wide:w-full max-wide:border-l-0">
-      <div role="tablist" aria-label="Tools" className="flex shrink-0 items-center gap-inset border-b border-border px-md py-sm">
+      <div role="tablist" aria-label="Tools" onKeyDown={arrowKeys} className="flex shrink-0 items-center gap-inset border-b border-border px-md py-sm">
         {TABS.map((t) => {
           const on = demo.tab === t.value;
           return (
@@ -374,6 +383,7 @@ export function ToolsPanel({ demo }: { demo: Demo }) {
               id={`tools-tab-${t.value}`}
               aria-selected={on}
               aria-controls="tools-panel"
+              tabIndex={on ? 0 : -1}
               onClick={() => setTab(demo.id, t.value)}
               className={cn("relative h-(--rx-control-md) rounded-xs px-sm text-footnote font-semibold transition-colors duration-(--rx-dur)", on ? "text-text" : "text-muted hover:text-text")}
             >

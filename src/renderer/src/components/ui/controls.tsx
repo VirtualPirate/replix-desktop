@@ -1,5 +1,23 @@
 import { motion } from "motion/react";
+import type { KeyboardEvent } from "react";
 import { cn } from "./cn";
+
+const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/**
+ * Keys of a radiogroup or tablist (put it on the container): arrows, Home and End
+ * focus and pick the next item. Items are the container's children with role
+ * radio or tab; give the picked one tabIndex 0 and the rest -1.
+ */
+export function arrowKeys(e: KeyboardEvent<HTMLElement>) {
+  const items = [...e.currentTarget.children].filter((el): el is HTMLElement => /^(radio|tab)$/.test(el.getAttribute("role") ?? ""));
+  const i = items.indexOf(document.activeElement as HTMLElement);
+  if (i < 0 || (!(e.key in STEP) && e.key !== "Home" && e.key !== "End")) return;
+  e.preventDefault();
+  const next = items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + STEP[e.key] + items.length) % items.length];
+  next.focus();
+  next.click();
+}
 
 // SwitchButton: the bare toggle, 28×16 for dense panels. The knob glides on
 // a spring; the track fills solid white when on.
@@ -56,7 +74,7 @@ export function Segmented<T extends string>({
 }) {
   const subtle = tone === "subtle";
   return (
-    <div role="radiogroup" aria-label={label} className={cn(stretch ? "flex w-full" : "inline-flex", "bg-surface-muted", subtle ? "rounded-xs" : "rounded-pill", "p-inset", className)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={arrowKeys} className={cn(stretch ? "flex w-full" : "inline-flex", "bg-surface-muted", subtle ? "rounded-xs" : "rounded-pill", "p-inset", className)}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -66,14 +84,6 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-              e.preventDefault();
-              const i = options.findIndex((x) => x.value === o.value);
-              const next = options[(i + (e.key === "ArrowRight" ? 1 : options.length - 1)) % options.length];
-              onChange(next.value);
-              (e.currentTarget.parentElement?.children[options.indexOf(next)] as HTMLElement | undefined)?.focus();
-            }}
             tabIndex={active || (value === null && o === options[0]) ? 0 : -1}
             className={cn(
               "font-medium transition-[background-color,color,box-shadow] duration-(--rx-dur) ease-rx",

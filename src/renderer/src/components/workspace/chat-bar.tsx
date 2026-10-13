@@ -6,7 +6,7 @@ import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/ty
 import { api } from "@/lib/api";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send } from "@/lib/orchestrator";
-import { formatTime, lastCard, useStore } from "@/lib/store";
+import { formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
@@ -31,11 +31,20 @@ const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options
 const pill = (changed: boolean) =>
   cn("inline-flex h-(--rx-control-md) max-w-full items-center gap-2xs whitespace-nowrap rounded-pill border bg-surface px-sm text-footnote", changed ? "border-changed" : "border-border");
 
-function PillText({ k, o }: { k: OptionKey; o: Options }) {
+/** "Length: 60s", plus ", changed" for screen readers when it's yellow. */
+const pillLabel = (k: OptionKey, o: Options, changed: boolean) => `${PILLS[k].name}: ${PILLS[k].value(o)}${changed ? ", changed" : ""}`;
+
+/** The pill's text. `label` (a sent pill has no aria-label of its own) replaces it for screen readers. */
+function PillText({ k, o, label }: { k: OptionKey; o: Options; label?: string }) {
   return (
     <>
-      <span className="text-subtle">{PILLS[k].name}</span>
-      <span className="min-w-0 truncate">{PILLS[k].value(o)}</span>
+      <span aria-hidden={!!label} className="text-subtle">
+        {PILLS[k].name}
+      </span>
+      <span aria-hidden={!!label} className="min-w-0 truncate">
+        {PILLS[k].value(o)}
+      </span>
+      {label ? <span className="sr-only">{label}</span> : null}
     </>
   );
 }
@@ -116,7 +125,7 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
           <div role="group" aria-label="Sent with this message" className="flex max-w-[88%] flex-wrap justify-end gap-xs">
             {OPTION_KEYS.map((k) => (
               <span key={k} className={cn(pill(m.changed.includes(k)), "text-muted")}>
-                <PillText k={k} o={m.options} />
+                <PillText k={k} o={m.options} label={pillLabel(k, m.options, m.changed.includes(k))} />
               </span>
             ))}
           </div>
@@ -220,7 +229,7 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
             <button
               key={k}
               type="button"
-              aria-label={`${PILLS[k].name}: ${PILLS[k].value(demo.options)}`}
+              aria-label={pillLabel(k, demo.options, demo.changed.includes(k))}
               onClick={() => onPill(PILLS[k].tab)}
               className={cn(pill(demo.changed.includes(k)), "text-text transition-[border-color] duration-(--rx-dur)", !demo.changed.includes(k) && "hover:border-border-strong")}
             >
@@ -243,7 +252,7 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
             e.preventDefault();
             submit();
           }}
-          placeholder={demo.chat.length ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
+          placeholder={demo.versions.length || pendingRun(demo) ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
           className="no-ring block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">

@@ -105,6 +105,8 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
                   onDeleted?.();
                   (project ? s.deleteProject : s.deleteDemo)(item.id);
                   done("deleted");
+                  // The menu that opened this is gone with its card: focus the page's New button instead.
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-cmd="new-demo"], [data-cmd="new-project"]')?.focus());
                 }}
               >
                 Delete
