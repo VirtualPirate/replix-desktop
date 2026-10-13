@@ -6,7 +6,7 @@
 //   timeline <index.html>
 //       prints the timeline JSON plus `warnings` (short caption holds, never finished, page errors, …)
 import { app } from "electron";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Options } from "@shared/types";
@@ -40,9 +40,23 @@ function readOptions(file: string | undefined): Options {
   }
 }
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
 export async function runRenderCli(argv: string[]): Promise<void> {
-  // Before ready: own throwaway profile, 1x scale, exact sRGB, quiet logs.
-  const profile = mkdtempSync(join(tmpdir(), "replix-render-"));
+  // Before ready: own throwaway profile, 1x scale, exact sRGB, quiet logs. A render that was killed
+  // (quit, delete) never removed its profile: those of processes that are gone go first.
+  for (const name of readdirSync(tmpdir())) {
+    const pid = Number(/^replix-render-(\d+)-/.exec(name)?.[1]);
+    if (pid && !alive(pid)) rmSync(join(tmpdir(), name), { recursive: true, force: true });
+  }
+  const profile = mkdtempSync(join(tmpdir(), `replix-render-${process.pid}-`));
   app.setPath("userData", profile);
   app.commandLine.appendSwitch("force-device-scale-factor", "1");
   app.commandLine.appendSwitch("force-color-profile", "srgb");

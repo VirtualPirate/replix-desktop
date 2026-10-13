@@ -52,8 +52,8 @@ export const fillColours = [
 export const captionPresets: { value: Exclude<CaptionPreset, "custom">; label: string; set: Partial<CaptionStyle> }[] = [
   { value: "minimal", label: "Minimal", set: { captionFont: "sans", captionWeight: 500, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
   { value: "bold", label: "Bold", set: { captionFont: "sans", captionWeight: 700, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
-  { value: "boxed", label: "Boxed", set: { captionFont: "sans", captionWeight: 500, captionFill: "solid", captionFillColor: "#000000", captionFillOpacity: 60, captionColor: "#ffffff" } },
-  { value: "glass", label: "Glass", set: { captionFont: "sans", captionWeight: 600, captionFill: "glass", captionFillOpacity: 40, captionColor: "#ffffff" } },
+  { value: "boxed", label: "Boxed", set: { captionFont: "sans", captionWeight: 500, captionFill: "solid", captionFillColor: "#000000", captionFillOpacity: 60, captionColor: "#ffffff", captionCase: "normal" } },
+  { value: "glass", label: "Glass", set: { captionFont: "sans", captionWeight: 600, captionFill: "glass", captionFillOpacity: 40, captionColor: "#ffffff", captionCase: "normal" } },
   { value: "highlight", label: "Highlight", set: { captionFont: "sans", captionWeight: 700, captionFill: "highlight", captionFillColor: "#ffd84d", captionFillOpacity: 100, captionColor: "#111111", captionCase: "normal" } },
   { value: "outline", label: "Outline", set: { captionFont: "sans", captionWeight: 800, captionFill: "outline", captionFillColor: "#000000", captionColor: "#ffffff", captionCase: "normal" } },
   { value: "editorial", label: "Editorial", set: { captionFont: "serif", captionWeight: 400, captionFill: "none", captionColor: "#ffffff", captionCase: "normal" } },
