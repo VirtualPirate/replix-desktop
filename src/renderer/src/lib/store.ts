@@ -56,6 +56,9 @@ type State = {
 /** The latest run, version or error card. A run card there is the run in progress. */
 export const lastCard = (d: Pick<Demo, "chat">) => d.chat.findLast((m) => m.role === "run" || m.role === "version" || m.role === "error");
 
+/** The error text of a run whose job is gone (the app quit, or the demo was copied mid-run). */
+export const interrupted = (run: { kind: JobKind; version: number }) => `${run.kind === "make" ? "Making" : "Rendering"} v${run.version} was interrupted.`;
+
 export const pendingRun = (d: Pick<Demo, "chat">) => {
   const c = lastCard(d);
   return c?.role === "run" ? c : null;
@@ -95,9 +98,13 @@ export const useStore = create<State>()((set, get) => {
     updatedAt: now,
   });
   // A copy never inherits a run in progress: its job reports to the original.
+  // A run in progress stays with the original: the copy shows it interrupted, with Try again.
   const copyDemo = (d: Demo, projectId: Id, name = d.name): Demo => {
     const run = pendingRun(d);
-    return { ...structuredClone(d), id: uid(), projectId, name, chat: d.chat.filter((m) => m !== run), createdAt: Date.now(), updatedAt: Date.now() };
+    const chat: ChatMessage[] = run
+      ? [...d.chat.map((m) => (m === run ? { ...run, steps: run.steps.filter((x) => x.done) } : m)), { id: uid(), role: "error", version: run.version, text: interrupted(run), message: run.message }]
+      : d.chat;
+    return { ...structuredClone({ ...d, chat }), id: uid(), projectId, name, createdAt: Date.now(), updatedAt: Date.now() };
   };
 
   return {

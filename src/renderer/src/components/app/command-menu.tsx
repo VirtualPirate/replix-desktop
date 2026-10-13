@@ -9,7 +9,7 @@ import { cn } from "@/components/ui/cn";
 
 function Panel({ commands }: { commands: Command[] }) {
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(-1);
   const listId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -25,9 +25,10 @@ function Panel({ commands }: { commands: Command[] }) {
   const q = query.trim().toLowerCase();
   const groups = MENUS.map((menu) => ({ menu, items: commands.filter((c) => c.menu === menu && (!q || `${c.menu} ${c.label}`.toLowerCase().includes(q))) })).filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
-  // The selection only lands on commands that can run.
+  // The selection only lands on commands that can run; typing a command's exact name selects it.
   const runnable = flat.filter(enabled);
-  const current = Math.max(0, flat.indexOf(runnable[Math.min(active, runnable.length - 1)]));
+  const exact = runnable.findIndex((c) => c.label.toLowerCase() === q);
+  const current = Math.max(0, flat.indexOf(runnable[active < 0 ? Math.max(0, exact) : Math.min(active, runnable.length - 1)]));
 
   useEffect(() => {
     document.getElementById(`${listId}-${current}`)?.scrollIntoView({ block: "nearest" });
@@ -63,7 +64,7 @@ function Panel({ commands }: { commands: Command[] }) {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setActive(0);
+            setActive(-1);
           }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {

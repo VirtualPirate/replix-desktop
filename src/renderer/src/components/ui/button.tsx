@@ -52,13 +52,17 @@ export function Button({
   children,
   disabled,
   type = "button",
+  onClick,
   ...rest
 }: ButtonProps) {
   return (
+    // Loading is aria-disabled, not disabled: a focused button keeps focus while it works.
     <button
       type={type}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
+      onClick={loading ? undefined : onClick}
       className={buttonClasses(variant, size, className)}
       {...rest}
     >

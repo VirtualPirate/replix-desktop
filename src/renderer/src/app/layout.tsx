@@ -46,10 +46,8 @@ export default function RootLayout() {
   useLayoutEffect(() => {
     document.title = title ? `${title} · Replix` : "Replix";
   }, [title, path]);
-  // A new page: focus starts at its content, as after a page load (the control that navigated is gone).
-  useEffect(() => {
-    if (document.activeElement === document.body || !document.activeElement?.isConnected) focusMain();
-  }, [path]);
+  // A new page: focus starts at its content, as after a page load (the control that navigated belongs to the old one).
+  useEffect(focusMain, [path]);
 
   return (
     <>

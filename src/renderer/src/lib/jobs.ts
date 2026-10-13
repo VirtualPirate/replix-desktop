@@ -4,7 +4,7 @@
 // (or a stop) adds the error card.
 import type { JobEvent } from "@shared/ipc";
 import { api } from "./api";
-import { pendingRun, useStore } from "./store";
+import { interrupted, pendingRun, useStore } from "./store";
 
 const st = () => useStore.getState();
 
@@ -30,5 +30,5 @@ export async function startJobsBridge() {
   });
   const live = new Set((await api.jobs.list().catch(() => [])).map((j) => j.runId));
   for (const { demoId, run } of open)
-    if (!live.has(run.id)) st().failRun(demoId, run.id, `${run.kind === "make" ? "Making" : "Rendering"} v${run.version} was interrupted.`);
+    if (!live.has(run.id)) st().failRun(demoId, run.id, interrupted(run));
 }
