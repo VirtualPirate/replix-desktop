@@ -1,30 +1,32 @@
-// The root layout (was Next's app/layout.tsx) plus the route table the hash
-// router renders. Titles are what Next metadata gave each static page; pages
-// named after data (a project, a demo) set their own with useDocumentTitle.
+// The root layout plus the route table the hash router renders. Static pages
+// get their title here; pages named after data (a project, a demo) set their
+// own with useDocumentTitle.
 import { createElement, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
 import { usePathname } from "@/router/navigation";
 import { MotionProvider } from "@/components/motion-provider";
 import { AppFrame } from "@/components/app/app-shell";
 import { SetupGate } from "@/components/app/setup-gate";
+import { Gone } from "@/components/app/gone";
 import { ToastHost } from "@/components/ui/toast";
-import Home from "./page";
+import Home from "./projects-home";
 import NewProject from "./new/page";
 import ProjectPage from "./p/[id]/page";
 import Workspace from "./p/[id]/d/[demoId]/page";
 import Settings from "./settings/page";
-import Setup from "./setup/page";
-import Welcome from "./welcome/page";
-import NotFound from "./not-found";
+import { SetupScreen } from "./setup/setup-screen";
+import { WelcomeScreen } from "./welcome/welcome-screen";
 
 const routes: [RegExp, ComponentType, string?][] = [
   [/^\/$/, Home, "Projects"],
   [/^\/new$/, NewProject, "New project"],
   [/^\/settings$/, Settings, "Settings"],
-  [/^\/setup$/, Setup, "Connect Claude Code"],
-  [/^\/welcome$/, Welcome, "Welcome"],
+  [/^\/setup$/, SetupScreen, "Connect Claude Code"],
+  [/^\/welcome$/, WelcomeScreen, "Welcome"],
   [/^\/p\/[^/]+$/, ProjectPage],
   [/^\/p\/[^/]+\/d\/[^/]+$/, Workspace],
 ];
+
+const NotFound = () => <Gone title="This page doesn't exist" />;
 
 // The hash is the route, so the skip link focuses <main> instead of following #main.
 const skipToMain = (e: MouseEvent) => {
@@ -49,7 +51,7 @@ export default function RootLayout() {
       </a>
       <MotionProvider>
         <AppFrame>
-          {/* Keyed by path: a new route (or another project) mounts fresh, like Next's segments. */}
+          {/* Keyed by path: a new route (or another project) mounts fresh. */}
           <SetupGate>{createElement(page, { key: path })}</SetupGate>
         </AppFrame>
         <ToastHost />

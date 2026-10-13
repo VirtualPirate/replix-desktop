@@ -1,12 +1,11 @@
-import Link from "@/router/link";
-import { useRouter } from "@/router/navigation";
+import { navigate } from "@/router/navigation";
 import { Plus } from "@phosphor-icons/react/ssr";
 import type { Demo, Project } from "@shared/types";
 import { tildePath } from "@/lib/claude-code";
-import { formatTime, latestVersion, useStore } from "@/lib/store";
+import { formatTime, useStore } from "@/lib/store";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { WithProject } from "@/components/app/page-state";
-import { DemoMenu, ProjectMenu } from "@/components/app/item-menus";
+import { ItemMenu } from "@/components/app/item-menus";
 import { Thumb } from "@/components/projects/thumb";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -17,10 +16,10 @@ import { Tag } from "@/components/ui/chip";
 const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 function DemoCard({ demo }: { demo: Demo }) {
-  const latest = latestVersion(demo);
+  const latest = demo.versions.at(-1);
   return (
     <div className="group relative">
-      <Link href={`/p/${demo.projectId}/d/${demo.id}`} className="block rounded-lg">
+      <a href={`#/p/${demo.projectId}/d/${demo.id}`} className="block rounded-lg">
         <Card padding="none" interactive className="overflow-hidden">
           <div className="bg-surface-muted p-lg">
             <Thumb src={latest?.thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
@@ -36,16 +35,15 @@ function DemoCard({ demo }: { demo: Demo }) {
             </p>
           </div>
         </Card>
-      </Link>
+      </a>
       <div className="absolute right-md top-md">
-        <DemoMenu demo={demo} />
+        <ItemMenu demo={demo} />
       </div>
     </div>
   );
 }
 
 function ProjectHome({ project }: { project: Project }) {
-  const router = useRouter();
   const createDemo = useStore((s) => s.createDemo);
   const all = useStore((s) => s.demos);
   const demos = all.filter((d) => d.projectId === project.id).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -61,7 +59,7 @@ function ProjectHome({ project }: { project: Project }) {
           </div>
           <p className="mt-2xs truncate font-mono text-subheadline text-muted">{tildePath(project.folder)}</p>
         </div>
-        <ProjectMenu project={project} onDeleted={() => router.push("/")} />
+        <ItemMenu project={project} onDeleted={() => navigate("/")} />
       </div>
 
       <section aria-labelledby="demos-title" className="mt-3xl">
@@ -69,7 +67,7 @@ function ProjectHome({ project }: { project: Project }) {
           <h2 id="demos-title" className="text-title3 font-semibold">
             Demos
           </h2>
-          <Button data-cmd="new-demo" icon={<Plus aria-hidden="true" weight="bold" className="size-4" />} onClick={() => router.push(`/p/${project.id}/d/${createDemo(project.id)}`)}>
+          <Button data-cmd="new-demo" icon={<Plus aria-hidden="true" weight="bold" className="size-4" />} onClick={() => navigate(`/p/${project.id}/d/${createDemo(project.id)}`)}>
             New demo
           </Button>
         </div>

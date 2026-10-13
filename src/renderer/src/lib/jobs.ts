@@ -7,13 +7,11 @@ import { api } from "./api";
 import { pendingRun, useStore } from "./store";
 
 const st = () => useStore.getState();
-const finished = new Set<string>();
 
+// The store ignores events for a run that isn't the demo's pending one.
 function onEvent(e: JobEvent) {
-  if (finished.has(e.jobId)) return;
-  if (e.type === "steps") return st().setSteps(e.demoId, e.runId, e.steps);
-  finished.add(e.jobId);
-  if (e.type === "done") st().finishRun(e.demoId, e.runId, e.result);
+  if (e.type === "steps") st().setSteps(e.demoId, e.runId, e.steps);
+  else if (e.type === "done") st().finishRun(e.demoId, e.runId, e.result);
   else st().failRun(e.demoId, e.runId, e.type === "error" ? e.message : "This was stopped before it finished.");
 }
 

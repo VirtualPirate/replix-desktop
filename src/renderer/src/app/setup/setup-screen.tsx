@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { useRouter } from "@/router/navigation";
+import { navigate } from "@/router/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle, CircleNotch, Copy, WarningCircle } from "@phosphor-icons/react/ssr";
 import type { Cli } from "@shared/types";
@@ -14,7 +14,6 @@ import { Button, IconButton } from "@/components/ui/button";
 // this computer; there is no account to create. The main process finds it (api.cli.detect).
 
 export function SetupScreen() {
-  const router = useRouter();
   const connectCli = useStore((s) => s.connectCli);
   const toast = useToast((t) => t.show);
   // undefined while checking, null when not found.
@@ -30,7 +29,7 @@ export function SetupScreen() {
   const finish = (found: Cli) => {
     markOnboardingSeen();
     connectCli(found);
-    router.push("/");
+    navigate("/");
   };
   const copy = async () => {
     try {
@@ -51,7 +50,7 @@ export function SetupScreen() {
         transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
         className="flex w-full flex-1 flex-col items-center justify-center py-3xl"
       >
-        <div data-setup-card className="glass-card w-full max-w-(--rx-setup-card-w) rounded-(--rx-setup-card-radius) p-(--rx-setup-card-pad) max-[479px]:p-2xl">
+        <div className="glass-card w-full max-w-(--rx-setup-card-w) rounded-(--rx-setup-card-radius) p-(--rx-setup-card-pad) max-[479px]:p-2xl">
           <h1 className="text-large-title font-semibold tracking-heading max-[479px]:text-title1">Connect Claude Code</h1>
           <p className="mt-sm text-body text-muted">Replix uses Claude Code on this computer to read your code and make your videos.</p>
 

@@ -1,18 +1,23 @@
 import { CircleNotch, DownloadSimple, Pause, Play } from "@phosphor-icons/react/ssr";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { SIZES } from "@shared/options";
 import type { Demo, VideoFormat, Version } from "@shared/types";
 import { api } from "@/lib/api";
 import { download } from "@/lib/orchestrator";
-import { formatTime, latestVersion, pendingRun } from "@/lib/store";
+import { formatTime, pendingRun } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 
 // The preview pane always shows the latest version: an empty frame before v1,
 // then its mp4 with a header (Download) and a play bar. No version switcher.
 
-const RATIO: Record<VideoFormat, number> = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1 };
-
 /** The largest box of the format's ratio that fits the pane. */
-const fit = (format: VideoFormat): CSSProperties => ({ aspectRatio: RATIO[format], width: `min(100cqw, calc(100cqh * ${RATIO[format]}))` });
+function fit(format: VideoFormat): CSSProperties {
+  const [w, h] = SIZES[format];
+  return { aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` };
+}
+
+/** Arrow keys on the scrub bar jump 5 s; the mouse scrubs smoothly. */
+const SEEK_KEYS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
 
 function Player({ v }: { v: Version }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -36,6 +41,11 @@ function Player({ v }: { v: Version }) {
     const el = video.current;
     if (el?.paused) void el.play();
     else el?.pause();
+  };
+  const seek = (t: number) => {
+    const to = Math.min(total, Math.max(0, t));
+    if (video.current) video.current.currentTime = to;
+    setTime(to);
   };
 
   return (
@@ -75,12 +85,13 @@ function Player({ v }: { v: Version }) {
           aria-valuetext={`${formatTime(time)} of ${formatTime(total)}`}
           min={0}
           max={total || 1}
-          step={0.01}
+          step="any"
           value={Math.min(time, total)}
-          onChange={(e) => {
-            const t = Number(e.target.value);
-            if (video.current) video.current.currentTime = t;
-            setTime(t);
+          onChange={(e) => seek(Number(e.target.value))}
+          onKeyDown={(e) => {
+            if (!SEEK_KEYS[e.key]) return;
+            e.preventDefault();
+            seek(time + SEEK_KEYS[e.key]);
           }}
           className="rx-range min-w-0 flex-1"
           style={{ "--fill": `${total ? Math.min(100, (time / total) * 100) : 0}%` } as CSSProperties}
@@ -91,7 +102,7 @@ function Player({ v }: { v: Version }) {
 }
 
 export function Preview({ demo }: { demo: Demo }) {
-  const v = latestVersion(demo);
+  const v = demo.versions.at(-1);
   const making = !v && pendingRun(demo);
   return (
     <div className="flex size-full min-h-0 flex-col">

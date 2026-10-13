@@ -1,30 +1,42 @@
-import Link from "@/router/link";
 import { useState } from "react";
 import { useSearchParams } from "@/router/navigation";
-import { Archive, MagnifyingGlass } from "@phosphor-icons/react/ssr";
+import { Archive, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { tildePath } from "@/lib/claude-code";
-import { latestVersion, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
 import type { Demo, Project } from "@shared/types";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { Thumb } from "@/components/projects/thumb";
-import { ProjectMenu } from "@/components/app/item-menus";
-import { NewProjectCard } from "@/components/projects/NewProjectCard";
-import { PROJECT_CARD_CELL, PROJECT_CARD_SHAPE } from "@/components/projects/card-shape";
-import { cn } from "@/components/ui/cn";
+import { ItemMenu } from "@/components/app/item-menus";
 
 type Sort = "updated" | "name";
 
 const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+// Every card in the grid has the same shape: the cell (`@container`) is what
+// --rx-project-card-h measures its width from.
+
+/** First card in the Active grid: a dashed outline the size of a project card. */
+function NewProjectCard() {
+  return (
+    <a
+      href="#/new"
+      className="flex h-(--rx-project-card-h) w-full flex-col items-center justify-center gap-sm rounded-lg border-[1.5px] border-dashed border-border-strong text-callout font-medium text-text transition-[background-color,border-color] duration-(--rx-dur-fade) hover:border-selected-border hover:bg-selected-fill"
+    >
+      <Plus aria-hidden="true" weight="bold" className="size-6 text-accent" />
+      New project
+    </a>
+  );
+}
+
 function ProjectCard({ project, demos }: { project: Project; demos: Demo[] }) {
   // The newest version of any of its demos, else a shimmer.
-  const thumb = demos.flatMap((d) => latestVersion(d) ?? []).sort((a, b) => b.createdAt - a.createdAt)[0]?.thumb;
+  const thumb = demos.flatMap((d) => d.versions.at(-1) ?? []).sort((a, b) => b.createdAt - a.createdAt)[0]?.thumb;
   return (
     <div className="group relative">
-      <Link href={`/p/${project.id}`} className="block rounded-lg">
-        <Card padding="none" interactive className={cn(PROJECT_CARD_SHAPE, "flex flex-col overflow-hidden")}>
+      <a href={`#/p/${project.id}`} className="block rounded-lg">
+        <Card padding="none" interactive className="flex h-(--rx-project-card-h) w-full flex-col overflow-hidden">
           <div className="bg-surface-muted p-xl">
             <Thumb src={thumb} className="shadow-sm transition-transform duration-(--rx-dur-slow) ease-rx group-hover:scale-[1.02]" />
           </div>
@@ -37,9 +49,9 @@ function ProjectCard({ project, demos }: { project: Project; demos: Demo[] }) {
             <span>Updated {day.format(project.updatedAt)}</span>
           </div>
         </Card>
-      </Link>
+      </a>
       <div className="absolute right-md top-md">
-        <ProjectMenu project={project} />
+        <ItemMenu project={project} />
       </div>
     </div>
   );
@@ -91,12 +103,12 @@ export default function ProjectsHome() {
         {showNew || shown.length ? (
           <ul className="grid gap-xl sm:grid-cols-2 lg:grid-cols-3">
             {showNew ? (
-              <li className={PROJECT_CARD_CELL}>
+              <li className="@container">
                 <NewProjectCard />
               </li>
             ) : null}
             {shown.map((p) => (
-              <li key={p.id} className={PROJECT_CARD_CELL}>
+              <li key={p.id} className="@container">
                 <ProjectCard project={p} demos={demos.filter((d) => d.projectId === p.id)} />
               </li>
             ))}

@@ -21,7 +21,4 @@ startDbSync(api, useStore)
   useToast.getState().show("Couldn’t open your projects. Restart Replix to try again.");
 });
 
-// A file dropped outside a drop zone must not open in the window.
-for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
-
 createRoot(document.getElementById("root")!).render(<RootLayout />);

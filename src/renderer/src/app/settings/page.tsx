@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 // this page behind setup, so the CLI is known here.
 
 export default function SettingsPage() {
-  const cli = useStore((s) => s.cli);
+  const cli = useStore((s) => s.cli)!;
   const connectCli = useStore((s) => s.connectCli);
   const toast = useToast((t) => t.show);
   const [checking, setChecking] = useState(false);
@@ -22,7 +22,6 @@ export default function SettingsPage() {
     if (found) connectCli(found);
     toast(found ? `Claude Code ${found.version} is ready` : "Claude Code wasn’t found");
   };
-  if (!cli) return null;
   return (
     <div className="mx-auto max-w-(--rx-narrow-w) p-lg">
       <h1 className="mb-2xl text-large-title tracking-tight">Claude Code</h1>

@@ -1,13 +1,9 @@
-import Link from "@/router/link";
-import { usePathname, useRouter, useSearchParams } from "@/router/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
-import { create } from "zustand";
-import { api } from "@/lib/api";
+import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { useStore } from "@/lib/store";
 import { useLayout } from "@/lib/layout";
-import { DESKTOP, useMedia } from "@/lib/use-media";
-import { isApple, shortcutLabel, useCommandRegistry, useCommands, useShortcuts, type Command } from "@/lib/commands";
+import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
 import { ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -24,13 +20,9 @@ const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
 
 // ---- Window chrome (macOS) -----------------------------------------------
+// The window has no title bar there (titleBarStyle "hiddenInset"): the traffic
+// lights sit over the top-left corner and the toolbars move the window.
 
-/**
- * True on macOS, where the window has no title bar (titleBarStyle
- * "hiddenInset"): the traffic lights sit over the top-left corner and the
- * toolbars are what you drag the window by.
- */
-export const useTrafficLights = create<boolean>(() => false);
 /** Room for the traffic lights at the leading edge of a toolbar. */
 export const TRAFFIC_LIGHTS_INSET = { paddingLeft: 80 } as const;
 /** Lets a toolbar move the window; its controls stay clickable. */
@@ -40,7 +32,7 @@ export const DRAG_REGION = "[-webkit-app-region:drag] [&_a,&_button,&_input,&_se
 
 export const sidebarKeys = { key: "s", mod: true, ctrl: true } as const;
 export const toolsKeys = { key: "i", mod: true } as const;
-export const commandKeys = { key: "k", mod: true } as const;
+const commandKeys = { key: "k", mod: true } as const;
 
 /** Leading toolbar item: show/hide the sidebar (in the workspace: the chat). */
 export function SidebarToggle({ open, onToggle, label = "sidebar" }: { open: boolean; onToggle: () => void; label?: string }) {
@@ -54,9 +46,8 @@ export function SidebarToggle({ open, onToggle, label = "sidebar" }: { open: boo
 
 /** Opens the command menu: the menu bar, with every command and shortcut. */
 export function CommandButton() {
-  const setOpen = useCommandRegistry((s) => s.setOpen);
   return (
-    <IconButton label={`Commands (${shortcutLabel(commandKeys)})`} onClick={() => setOpen(true)}>
+    <IconButton label={`Commands (${shortcutLabel(commandKeys)})`} onClick={() => useCommandMenu.setState({ open: true })}>
       <CommandIcon aria-hidden="true" weight="bold" className="size-4" />
     </IconButton>
   );
@@ -66,16 +57,15 @@ export function CommandButton() {
 
 type NavItem = { href: string; label: string; icon: ReactNode; count?: number; current: boolean };
 
-function NavSection({ title, items, onNavigate }: { title: string; items: NavItem[]; onNavigate?: () => void }) {
+function NavSection({ title, items }: { title: string; items: NavItem[] }) {
   return (
     <div className="flex flex-col gap-inset">
       <h2 className="px-sm pb-2xs text-caption font-semibold text-subtle">{title}</h2>
       {items.map((it) => (
-        <Link
+        <a
           key={it.href}
-          href={it.href}
+          href={`#${it.href}`}
           aria-current={it.current ? "page" : undefined}
-          onClick={onNavigate}
           className={cn(
             "flex h-(--rx-control-lg) items-center gap-sm rounded-xs px-sm text-subheadline transition-colors duration-(--rx-dur-fast) pointer-coarse:min-h-(--rx-touch-target)",
             it.current ? "bg-selected-fill font-medium text-text" : "text-muted hover:bg-surface-muted hover:text-text",
@@ -84,13 +74,13 @@ function NavSection({ title, items, onNavigate }: { title: string; items: NavIte
           {it.icon}
           <span className="min-w-0 flex-1 truncate">{it.label}</span>
           {it.count !== undefined ? <span className="tabular text-footnote text-subtle">{it.count}</span> : null}
-        </Link>
+        </a>
       ))}
     </div>
   );
 }
 
-function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+function SidebarNav() {
   const path = usePathname();
   const params = useSearchParams();
   const projects = useStore((s) => s.projects);
@@ -103,60 +93,39 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     <nav aria-label="Sidebar" className="flex flex-col gap-xl px-sm py-md">
       <NavSection
         title="Projects"
-        onNavigate={onNavigate}
         items={[
           { href: "/", label: "Active", icon: <SquaresFour aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => !p.archived).length, current: onProjects && !archivedView },
           { href: "/?view=archived", label: "Archived", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => p.archived).length, current: onProjects && archivedView },
         ]}
       />
-      <NavSection
-        title="Settings"
-        onNavigate={onNavigate}
-        items={[{ href: "/settings", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]}
-      />
+      <NavSection title="Settings" items={[{ href: "/settings", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
     </nav>
   );
 }
 
-function Sidebar({ open, drawer, onClose }: { open: boolean; drawer: boolean; onClose: () => void }) {
-  const mac = useTrafficLights();
+/** A column that the toolbar's toggle collapses to nothing, at every width. */
+function Sidebar({ open }: { open: boolean }) {
+  const mac = isApple();
   return (
-    <>
-      {/* Phones and tablets: the sidebar slides over the content. */}
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className={cn("fixed inset-0 z-40 bg-overlay transition-opacity duration-(--rx-dur) lg:hidden", drawer ? "opacity-100" : "pointer-events-none opacity-0")}
-      />
-      <aside
-        id="app-sidebar"
-        aria-label="Sidebar"
-        inert={!(open || drawer) || undefined}
-        className={cn(
-          "z-50 shrink-0 overflow-hidden border-border bg-surface",
-          "transition-[width,translate,visibility] duration-(--rx-dur-slow) ease-rx motion-reduce:transition-none",
-          // Drawer below lg, an inline column from lg.
-          "fixed inset-y-0 left-0 w-(--rx-sidebar-w) border-r max-lg:shadow-lg",
-          // Closed drawer: off screen and hidden (visibility switches after the slide).
-          drawer ? "translate-x-0" : "max-lg:invisible max-lg:-translate-x-full",
-          "lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shadow-none",
-          open ? "lg:w-(--rx-sidebar-w)" : "lg:w-0 lg:border-r-0",
-        )}
-      >
-        <div className="flex h-full w-(--rx-sidebar-w) flex-col">
-          <div className={cn("flex h-(--rx-toolbar-h) shrink-0 items-center px-lg", mac && DRAG_REGION)} style={mac ? TRAFFIC_LIGHTS_INSET : undefined}>
-            <Link href="/" className="rounded-xs" onClick={onClose}>
-              <Logo size="sm" />
-            </Link>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            <Suspense fallback={null}>
-              <SidebarNav onNavigate={onClose} />
-            </Suspense>
-          </div>
+    <aside
+      aria-label="Sidebar"
+      inert={!open}
+      className={cn(
+        "sticky top-0 h-dvh shrink-0 overflow-hidden border-border bg-surface transition-[width] duration-(--rx-dur-slow) ease-rx motion-reduce:transition-none",
+        open ? "w-(--rx-sidebar-w) border-r" : "w-0",
+      )}
+    >
+      <div className="flex h-full w-(--rx-sidebar-w) flex-col">
+        <div className={cn("flex h-(--rx-toolbar-h) shrink-0 items-center px-lg", mac && DRAG_REGION)} style={mac ? TRAFFIC_LIGHTS_INSET : undefined}>
+          <a href="#/" className="rounded-xs">
+            <Logo size="sm" />
+          </a>
         </div>
-      </aside>
-    </>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <SidebarNav />
+        </div>
+      </div>
+    </aside>
   );
 }
 
@@ -167,36 +136,34 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
   const crumb = project ? { href: `/p/${project.id}`, label: project.name } : path.startsWith("/settings") ? { href: "/settings", label: "Settings" } : path === "/new" ? { href: "/new", label: "New project" } : { href: "/", label: "Projects" };
-  const mac = useTrafficLights();
-  const desktop = useMedia(DESKTOP);
-  // The traffic lights sit over the sidebar while it's an open column, else over the toolbar.
-  const inset = mac && !(desktop && sidebarOpen);
+  // macOS: the traffic lights sit over the sidebar while it's open, else over the toolbar.
+  const mac = isApple();
   return (
     <header
       className={cn("sticky top-0 z-30 flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-bg/95 px-lg backdrop-blur-sm", mac && DRAG_REGION)}
-      style={inset ? TRAFFIC_LIGHTS_INSET : undefined}
+      style={mac && !sidebarOpen ? TRAFFIC_LIGHTS_INSET : undefined}
     >
       {/* Leading (navigation) items */}
       <SidebarToggle open={sidebarOpen} onToggle={onToggleSidebar} />
       {!sidebarOpen ? (
-        <Link href="/" className="rounded-xs max-lg:hidden">
+        <a href="#/" className="rounded-xs">
           <Logo size="sm" />
-        </Link>
+        </a>
       ) : null}
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-sm text-subheadline">
         {project ? (
           <>
-            <Link href="/" className="shrink-0 rounded-xs text-muted transition-colors duration-(--rx-dur) hover:text-text">
+            <a href="#/" className="shrink-0 rounded-xs text-muted transition-colors duration-(--rx-dur) hover:text-text">
               Projects
-            </Link>
+            </a>
             <span aria-hidden="true" className="text-subtle">
               /
             </span>
           </>
         ) : null}
-        <Link href={crumb.href} aria-current="page" className="truncate rounded-xs font-semibold text-text">
+        <a href={`#${crumb.href}`} aria-current="page" className="truncate rounded-xs font-semibold text-text">
           {crumb.label}
-        </Link>
+        </a>
       </nav>
       {/* Trailing items: the primary action, commands. */}
       <div className="ml-auto flex items-center gap-sm">
@@ -213,20 +180,12 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
 
 function AppShell({ children }: { children: ReactNode }) {
   const sidebar = useLayout((s) => s.sidebar);
-  const drawer = useLayout((s) => s.drawer);
   const toggle = useLayout((s) => s.toggle);
-  const path = usePathname();
-  // A new page closes the drawer.
-  useEffect(() => toggle("drawer", false), [path, toggle]);
-  const onToggle = () => {
-    if (window.matchMedia(DESKTOP).matches) toggle("sidebar");
-    else toggle("drawer");
-  };
   return (
     <div className="flex min-h-dvh min-w-(--rx-window-min-w)">
-      <Sidebar open={sidebar} drawer={drawer} onClose={() => toggle("drawer", false)} />
+      <Sidebar open={sidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Toolbar sidebarOpen={sidebar} onToggleSidebar={onToggle} />
+        <Toolbar sidebarOpen={sidebar} onToggleSidebar={() => toggle("sidebar")} />
         <main id="main" className="min-w-0 flex-1">
           {children}
         </main>
@@ -245,55 +204,49 @@ function target(name: string) {
 }
 
 /** Clicks (or focuses, for a field) the on-screen control a command mirrors, so both behave the same. */
-export function clickTarget(name: string) {
+function clickTarget(name: string) {
   const el = target(name);
-  if (!el) return false;
   if (el instanceof HTMLInputElement) el.focus();
-  else el.click();
-  return true;
+  else el?.click();
 }
 
 function AppCommands() {
-  const router = useRouter();
   const path = usePathname();
   const cli = useStore((s) => s.cli);
   const layout = useLayout();
-  const setMenu = useCommandRegistry((s) => s.setOpen);
-  useShortcuts();
-
   const workspace = isWorkspace(path);
-  const shell = hasShell(path);
-  const desktop = () => window.matchMedia(DESKTOP).matches;
-  const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => void clickTarget(name), when: () => !!target(name) });
+  const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => clickTarget(name), when: () => !!target(name) });
 
-  const connected: Command[] = cli
-    ? [
-        { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => router.push("/settings") },
-        { id: "file.new-project", menu: "File", label: "New Project", keys: { key: "n", mod: true, alt: true }, global: true, run: () => router.push("/new") },
-        mirror("file.new-demo", "File", "New Demo", "new-demo"),
-        { id: "file.close", menu: "File", label: "Close", keys: { key: "w", mod: true, alt: true }, global: true, when: () => path !== "/", run: () => router.push(workspace ? `/p/${path.split("/")[2]}` : "/") },
-        mirror("edit.find", "Edit", "Find Projects", "search", { key: "f", mod: true }),
-        {
-          id: "view.sidebar",
-          menu: "View",
-          label: workspace ? (layout.chat ? "Hide Chat" : "Show Chat") : layout.sidebar ? "Hide Sidebar" : "Show Sidebar",
-          keys: sidebarKeys,
-          global: true,
-          when: () => workspace || shell,
-          // In the workspace the toolbar button knows the layout (a pane below 1000px).
-          run: () => (workspace ? void clickTarget("toggle-chat") : desktop() ? layout.toggle("sidebar") : layout.toggle("drawer")),
-        },
-        { ...mirror("view.inspector", "View", layout.inspector ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
-        mirror("video.play", "Video", "Play/Pause", "play"),
-        mirror("video.download", "Video", "Download", "download"),
-        { id: "go.active", menu: "Go", label: "Projects", run: () => router.push("/") },
-        { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => router.push("/?view=archived") },
-        { id: "go.claude", menu: "Go", label: "Claude Code", run: () => router.push("/settings") },
-      ]
-    : [];
-  const always: Command[] = [{ id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => setMenu(!useCommandRegistry.getState().open) }];
-  useCommands("app", [...always, ...connected]);
-  return null;
+  const commands: Command[] = [
+    { id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => useCommandMenu.setState((s) => ({ open: !s.open })) },
+    ...(cli
+      ? ([
+          { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => navigate("/settings") },
+          { id: "file.new-project", menu: "File", label: "New Project", keys: { key: "n", mod: true, alt: true }, global: true, run: () => navigate("/new") },
+          mirror("file.new-demo", "File", "New Demo", "new-demo"),
+          { id: "file.close", menu: "File", label: "Close", keys: { key: "w", mod: true, alt: true }, global: true, when: () => path !== "/", run: () => navigate(workspace ? `/p/${path.split("/")[2]}` : "/") },
+          mirror("edit.find", "Edit", "Find Projects", "search", { key: "f", mod: true }),
+          {
+            id: "view.sidebar",
+            menu: "View",
+            label: workspace ? (layout.chat ? "Hide Chat" : "Show Chat") : layout.sidebar ? "Hide Sidebar" : "Show Sidebar",
+            keys: sidebarKeys,
+            global: true,
+            when: () => workspace || hasShell(path),
+            // In the workspace the toolbar button knows the layout (a pane below 1000px).
+            run: () => (workspace ? clickTarget("toggle-chat") : layout.toggle("sidebar")),
+          },
+          { ...mirror("view.inspector", "View", layout.inspector ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
+          mirror("video.play", "Video", "Play/Pause", "play"),
+          mirror("video.download", "Video", "Download", "download"),
+          { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
+          { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
+          { id: "go.claude", menu: "Go", label: "Claude Code", run: () => navigate("/settings") },
+        ] satisfies Command[])
+      : []),
+  ];
+  useShortcuts(commands);
+  return <CommandMenu commands={commands} />;
 }
 
 // ---- Frame ---------------------------------------------------------------
@@ -302,21 +255,12 @@ function AppCommands() {
 export function AppFrame({ children }: { children: ReactNode }) {
   const path = usePathname();
   const cli = useStore((s) => s.cli);
-  const apple = typeof window !== "undefined" && isApple();
-  const mac = useTrafficLights();
-  useEffect(() => {
-    document.documentElement.dataset.platform = apple ? "apple" : "other";
-  }, [apple]);
-  useEffect(() => {
-    api.app?.info().then((i) => useTrafficLights.setState(i.platform === "darwin", true), () => {});
-  }, []);
   return (
     <>
       <AppCommands />
-      {/* Onboarding and setup have no toolbar: a strip along the top moves the window. */}
-      {mac && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
+      {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
+      {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main">{children}</main>}
-      <CommandMenu />
     </>
   );
 }

@@ -7,9 +7,7 @@ type Layout = {
   sidebar: boolean;
   chat: boolean;
   inspector: boolean;
-  /** The sidebar as an overlay below lg. Not persisted. */
-  drawer: boolean;
-  toggle: (part: "sidebar" | "chat" | "inspector" | "drawer", next?: boolean) => void;
+  toggle: (part: "sidebar" | "chat" | "inspector", next?: boolean) => void;
 };
 
 export const useLayout = create<Layout>()(
@@ -18,12 +16,8 @@ export const useLayout = create<Layout>()(
       sidebar: true,
       chat: true,
       inspector: true,
-      drawer: false,
       toggle: (part, next) => set((s) => ({ [part]: next ?? !s[part] })),
     }),
-    {
-      name: "rx-layout",
-      partialize: (s) => ({ sidebar: s.sidebar, chat: s.chat, inspector: s.inspector }),
-    },
+    { name: "rx-layout" },
   ),
 );

@@ -5,7 +5,7 @@ import { FORMATS, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@share
 import type { CaptionStyle, Demo, Music, OptionKey, Options, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
-import { latestVersion, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
 import { CaptionOverlay } from "@/components/video/caption-overlay";
 import { Segmented, SwitchButton } from "@/components/ui/controls";
 import { Field, Select } from "@/components/ui/input";
@@ -35,25 +35,16 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
   );
 }
 
-/** One inspector row: the label right-aligned in the label column, the control after it. */
-function Row({ label, children, htmlFor }: { label: string; children: ReactNode; htmlFor?: string }) {
-  return (
-    <Field dense label={label} htmlFor={htmlFor}>
-      {children}
-    </Field>
-  );
-}
-
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
 
-function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T | null; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
-  return <Segmented label={label} value={value} options={options} onChange={onChange} tone="subtle" className="flex w-full" />;
+function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
+  return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
 }
 
 function Range({ label, value, min, max, step = 1, unit = "", onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   const id = useId();
   return (
-    <Row label={label} htmlFor={id}>
+    <Field dense label={label} htmlFor={id}>
       <div className="flex items-center gap-md">
         <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="rx-range min-w-0 flex-1" style={{ "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties} />
         <input
@@ -70,7 +61,7 @@ function Range({ label, value, min, max, step = 1, unit = "", onChange }: { labe
         />
         {unit ? <span className="-ml-2xs w-4 text-caption text-subtle">{unit}</span> : null}
       </div>
-    </Row>
+    </Field>
   );
 }
 
@@ -80,8 +71,9 @@ const numberField =
 function ColourRow({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
   const custom = !options.some((o) => o.value.toLowerCase() === value.toLowerCase());
   return (
-    <Row label={label}>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-xs">
+    <Field dense label={label}>
+      {/* 6 colours and + per row in the 288px panel (v6 screens 2 and 3). */}
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-2xs">
         {options.map((o) => {
           const on = o.value.toLowerCase() === value.toLowerCase();
           return (
@@ -110,7 +102,7 @@ function ColourRow({ label, value, options, onChange }: { label: string; value: 
           <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" aria-label={`Custom ${label.toLowerCase()}`} />
         </label>
       </div>
-    </Row>
+    </Field>
   );
 }
 
@@ -120,7 +112,7 @@ function AudioTab({ o, set }: { o: Options; set: Set }) {
   return (
     <>
       <Section title="Voice">
-        <Row label="Voice" htmlFor="voice">
+        <Field dense label="Voice" htmlFor="voice">
           <Select tone="panel" id="voice" value={o.voice} onChange={(e) => set({ voice: e.target.value as Voice }, "voice")}>
             {VOICES.map((v) => (
               <option key={v.id} value={v.id}>
@@ -128,11 +120,11 @@ function AudioTab({ o, set }: { o: Options; set: Set }) {
               </option>
             ))}
           </Select>
-        </Row>
+        </Field>
         <Note>Reads the captions aloud.</Note>
       </Section>
       <Section title="Music">
-        <Row label="Track" htmlFor="track">
+        <Field dense label="Track" htmlFor="track">
           <Select tone="panel" id="track" value={o.music} onChange={(e) => set({ music: e.target.value as Music }, "music")}>
             {TRACKS.map((t) => (
               <option key={t.id} value={t.id}>
@@ -140,7 +132,7 @@ function AudioTab({ o, set }: { o: Options; set: Set }) {
               </option>
             ))}
           </Select>
-        </Row>
+        </Field>
       </Section>
     </>
   );
@@ -154,7 +146,7 @@ const FRAME: Record<VideoFormat, string> = { "16:9": "aspect-video w-full", "9:1
 /** Before v1 a shimmer and a sample line; after it the latest version's clean frame, letterboxed, with its first caption. */
 function CaptionPreview({ demo }: { demo: Demo }) {
   const o = demo.options;
-  const v = latestVersion(demo);
+  const v = demo.versions.at(-1);
   const frame = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {
@@ -223,7 +215,7 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
       </Section>
 
       <Section title="Text">
-        <Row label="Font" htmlFor="cap-font">
+        <Field dense label="Font" htmlFor="cap-font">
           <Select tone="panel" id="cap-font" value={o.captionFont} onChange={(e) => custom({ captionFont: e.target.value as CaptionStyle["captionFont"] })}>
             {captionFonts.map((f) => (
               <option key={f.value} value={f.value}>
@@ -231,8 +223,8 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
               </option>
             ))}
           </Select>
-        </Row>
-        <Row label="Weight" htmlFor="cap-weight">
+        </Field>
+        <Field dense label="Weight" htmlFor="cap-weight">
           <Select tone="panel" id="cap-weight" value={o.captionWeight} onChange={(e) => custom({ captionWeight: Number(e.target.value) as CaptionStyle["captionWeight"] })}>
             {captionWeights.map((w) => (
               <option key={w.value} value={w.value}>
@@ -240,9 +232,9 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
               </option>
             ))}
           </Select>
-        </Row>
+        </Field>
         <Range label="Size" unit="px" min={20} max={48} value={o.captionSize} onChange={(v) => custom({ captionSize: v })} />
-        <Row label="Case">
+        <Field dense label="Case">
           <Seg
             label="Case"
             value={o.captionCase}
@@ -252,31 +244,13 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
               { value: "upper", label: "AA" },
             ]}
           />
-        </Row>
+        </Field>
         <ColourRow label="Colour" value={o.captionColor} options={captionColours} onChange={(v) => custom({ captionColor: v })} />
       </Section>
 
       <Section title="Fill">
-        <div role="radiogroup" aria-label="Fill" className="grid grid-cols-5 gap-inset rounded-xs bg-surface-muted p-inset">
-          {captionFills.map((f) => {
-            const on = o.captionFill === f.value;
-            return (
-              <button
-                key={f.value}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => custom({ captionFill: f.value })}
-                className={cn(
-                  "h-[calc(var(--rx-control-md)-2*var(--rx-space-inset))] min-w-0 rounded-2xs text-caption font-medium transition-[background-color,color] duration-(--rx-dur)",
-                  on ? "bg-selected-fill text-text shadow-sm" : "text-muted hover:text-text",
-                )}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
+        {/* Five segments: smaller text, so "Highlight" fits. */}
+        <Seg label="Fill" value={o.captionFill} options={captionFills} onChange={(v) => custom({ captionFill: v })} className="[&>button]:px-0 [&>button]:text-caption" />
         {fillNeedsColour ? <ColourRow label="Fill colour" value={o.captionFillColor} options={fillColours} onChange={(v) => custom({ captionFillColor: v })} /> : null}
         {fillHasOpacity ? <Range label="Opacity" unit="%" min={0} max={100} value={o.captionFillOpacity} onChange={(v) => custom({ captionFillOpacity: v })} /> : null}
       </Section>
@@ -291,14 +265,14 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
           ) : null
         }
       >
-        <Row label="Position">
+        <Field dense label="Position">
           <Seg
             label="Caption position"
             value={o.captionPosition}
             onChange={(v) => style({ captionPosition: v })}
             options={(["top", "middle", "bottom"] as const).map((p) => ({ value: p, label: cap(p) }))}
           />
-        </Row>
+        </Field>
         <Range label="X offset" unit="%" min={-40} max={40} value={o.captionX} onChange={(v) => style({ captionX: v })} />
         <Range label="Y offset" unit="%" min={-40} max={40} value={o.captionY} onChange={(v) => style({ captionY: v })} />
       </Section>
@@ -332,7 +306,7 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
             set({ length: v === "auto" ? null : Number(v) }, "length");
           }}
         />
-        <Row label="Custom" htmlFor="length-custom">
+        <Field dense label="Custom" htmlFor="length-custom">
           <div className="flex items-center gap-sm">
             <input
               id="length-custom"
@@ -357,7 +331,7 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
             />
             <span className="text-caption text-subtle">s</span>
           </div>
-        </Row>
+        </Field>
         <Note>A new length asks Claude to retime the video.</Note>
       </Section>
       <Section title="Format">

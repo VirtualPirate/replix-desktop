@@ -1,36 +1,23 @@
 import { useParams } from "@/router/navigation";
 import type { ReactNode } from "react";
-import { useDemo, useProject, useStore } from "@/lib/store";
+import { useDemo, useProject } from "@/lib/store";
 import type { Demo, Project } from "@shared/types";
 import { Gone } from "./gone";
 
-// Loads the project (and demo) for /p/[id] pages and handles the loading
-// and not-found states in one place.
-
-function Loading() {
-  return (
-    <div className="mx-auto max-w-(--rx-content-w) p-lg" aria-busy="true">
-      <div className="shimmer h-8 w-64 rounded-pill" />
-      <div className="shimmer mt-2xl h-40 rounded-lg" />
-    </div>
-  );
-}
+// Loads the project (and demo) for /p/[id] pages and handles the not-found
+// states in one place. SetupGate renders pages only once the store is loaded.
 
 export function WithProject({ children }: { children: (project: Project) => ReactNode }) {
   const { id } = useParams<{ id: string }>();
-  const hydrated = useStore((s) => s.hydrated);
   const project = useProject(id);
-  if (!hydrated) return <Loading />;
   if (!project) return <Gone />;
   return <>{children(project)}</>;
 }
 
 export function WithDemo({ children }: { children: (project: Project, demo: Demo) => ReactNode }) {
   const { id, demoId } = useParams<{ id: string; demoId: string }>();
-  const hydrated = useStore((s) => s.hydrated);
   const project = useProject(id);
   const demo = useDemo(demoId);
-  if (!hydrated) return <Loading />;
   if (!project) return <Gone />;
   if (!demo || demo.projectId !== id) return <Gone title="This demo doesn't exist anymore" href={`/p/${id}`} action={`Back to ${project.name}`} />;
   return <>{children(project, demo)}</>;

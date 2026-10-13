@@ -1,8 +1,9 @@
 import type { CSSProperties } from "react";
+import { captionStyles as shared } from "@shared/captions";
 import type { CaptionFill, CaptionFont, CaptionPreset, CaptionStyle } from "@shared/types";
 
-// Caption look: presets, fonts, fills and colours, plus the style resolver
-// used by the preview overlay. Colours here are user content (what ends up
+// Caption look: presets, fonts, fills and colours, plus the preview's style
+// resolver (@shared/captions with the app's font families). Colours here are user content (what ends up
 // burned into the video), so they live as data rather than theme tokens.
 
 export const captionFonts: { value: CaptionFont; label: string; css: string }[] = [
@@ -61,71 +62,7 @@ export const captionPresets: { value: Exclude<CaptionPreset, "custom">; label: s
   { value: "terminal", label: "Terminal", set: { captionFont: "mono", captionWeight: 500, captionFill: "solid", captionFillColor: "#000000", captionFillOpacity: 80, captionColor: "#5eead4", captionCase: "normal" } },
 ];
 
-function rgba(hex: string, alpha: number) {
-  const h = hex.replace("#", "");
-  const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16);
-  return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${alpha})`;
-}
+const FONTS = Object.fromEntries(captionFonts.map((f) => [f.value, f.css])) as Record<CaptionFont, string>;
 
-const isDark = (hex: string) => {
-  const n = parseInt(hex.replace("#", "").padEnd(6, "0").slice(0, 6), 16);
-  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 90;
-};
-
-/** Styles for the caption box (outer) and text (inner). Every size is × `scale`, as in the render (resources/render/frame.js). */
-export function captionStyles(s: CaptionStyle, scale: number): { box: CSSProperties; text: CSSProperties } {
-  const k = scale;
-  const size = s.captionSize * k;
-  const font = captionFonts.find((f) => f.value === s.captionFont)?.css ?? captionFonts[0].css;
-  const a = s.captionFillOpacity / 100;
-  const text: CSSProperties = {
-    fontFamily: font,
-    fontWeight: s.captionWeight,
-    fontSize: `${size}px`,
-    color: s.captionColor,
-    textTransform: s.captionCase === "upper" ? "uppercase" : "none",
-    letterSpacing: s.captionCase === "upper" ? "0.04em" : undefined,
-  };
-  const box: CSSProperties = {};
-  const pad = `${8 * k}px ${12 * k}px`;
-
-  switch (s.captionFill) {
-    case "none":
-      // Light text on light product screens: a tight dark edge plus a soft halo keeps it readable.
-      if (!isDark(s.captionColor)) text.textShadow = `0 0 ${k}px rgb(0 0 0), 0 0 ${2 * k}px rgb(0 0 0 / 0.85), 0 ${k}px ${3 * k}px rgb(0 0 0 / 0.7), 0 0 ${14 * k}px rgb(0 0 0 / 0.45)`;
-      break;
-    case "solid":
-      Object.assign(box, { background: rgba(s.captionFillColor, a), padding: pad, borderRadius: `${6 * k}px` });
-      break;
-    case "glass":
-      Object.assign(box, {
-        // Dark frosted glass: stays readable over light product UI.
-        background: rgba("#16161a", Math.max(0.12, a * 0.8)),
-        backdropFilter: `blur(${14 * k}px) saturate(160%)`,
-        WebkitBackdropFilter: `blur(${14 * k}px) saturate(160%)`,
-        border: `${k}px solid ${rgba("#ffffff", 0.22)}`,
-        boxShadow: `inset 0 ${k}px 0 rgb(255 255 255 / 0.18), 0 ${8 * k}px ${24 * k}px rgb(0 0 0 / 0.3)`,
-        padding: pad,
-        borderRadius: `${12 * k}px`,
-      });
-      if (!isDark(s.captionColor)) text.textShadow = `0 ${k}px ${2 * k}px rgb(0 0 0 / 0.35)`;
-      break;
-    case "highlight":
-      Object.assign(text, {
-        background: rgba(s.captionFillColor, Math.max(a, 0.2)),
-        padding: "0.08em 0.35em",
-        borderRadius: `${6 * k}px`,
-        boxDecorationBreak: "clone",
-        WebkitBoxDecorationBreak: "clone",
-        lineHeight: 1.55,
-      });
-      break;
-    case "outline":
-      Object.assign(text, {
-        WebkitTextStroke: `${Math.max(1.5 * k, size / 12)}px ${s.captionFillColor}`,
-        paintOrder: "stroke fill",
-      });
-      break;
-  }
-  return { box, text };
-}
+/** Styles for the caption box (outer) and text (inner). Every size is × `scale`, as in the render. */
+export const captionStyles = (s: CaptionStyle, scale: number) => shared(s, scale, FONTS) as { box: CSSProperties; text: CSSProperties };

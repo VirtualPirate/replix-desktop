@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
 import { DEFAULT_MODEL, DEFAULT_OPTIONS } from "@shared/options";
-import type { ChatMessage, Cli, Demo, JobKind, Model, OptionKey, Options, Project, Step, ToolsTab, Version } from "@shared/types";
+import type { ChatMessage, Cli, Demo, JobKind, Model, OptionKey, Options, Project, Step, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -61,8 +61,6 @@ export const pendingRun = (d: Pick<Demo, "chat">) => {
   return c?.role === "run" ? c : null;
 };
 
-export const latestVersion = (d: Pick<Demo, "versions">) => d.versions.reduce<Version | null>((a, v) => (!a || v.number > a.number ? v : a), null);
-
 export const useStore = create<State>()((set, get) => {
   const find = (id: Id) => get().demos.find((d) => d.id === id);
   const touchProject = (projects: Project[], projectId: Id) => projects.map((p) => (p.id === projectId ? { ...p, updatedAt: Date.now() } : p));
@@ -76,15 +74,22 @@ export const useStore = create<State>()((set, get) => {
       return { demos: s.demos.map((x) => (x.id === id ? { ...x, ...change, updatedAt: Date.now() } : x)), projects: touchProject(s.projects, d.projectId) };
     });
   const patchProject = (id: Id, change: Partial<Project>) => set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, ...change, updatedAt: Date.now() } : p)) }));
+  /** "New demo", then "New demo 2", "New demo 3"… within the project. */
+  const demoName = (projectId: Id) => {
+    const taken = new Set(get().demos.flatMap((d) => (d.projectId === projectId ? [d.name] : [])));
+    let n = 1;
+    while (taken.has(n > 1 ? `New demo ${n}` : "New demo")) n++;
+    return n > 1 ? `New demo ${n}` : "New demo";
+  };
   const newDemo = (projectId: Id, now = Date.now()): Demo => ({
     id: uid(),
     projectId,
-    name: "New demo",
+    name: demoName(projectId),
     model: get().model ?? DEFAULT_MODEL,
     options: DEFAULT_OPTIONS,
     changed: [],
     tab: "audio",
-    chat: [{ id: uid(), role: "ai", text: "What video do you want? Describe what it should show." }],
+    chat: [],
     versions: [],
     createdAt: now,
     updatedAt: now,

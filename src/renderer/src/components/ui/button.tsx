@@ -1,4 +1,3 @@
-import Link from "@/router/link";
 import { CircleNotch } from "@phosphor-icons/react/ssr";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
@@ -69,14 +68,15 @@ export function Button({
   );
 }
 
-type ButtonLinkProps = ComponentProps<typeof Link> & { variant?: Variant; size?: Size; icon?: ReactNode };
+type ButtonLinkProps = ComponentProps<"a"> & { href: string; variant?: Variant; size?: Size; icon?: ReactNode };
 
-export function ButtonLink({ variant = "primary", size = "regular", icon, className, children, ...rest }: ButtonLinkProps) {
+/** A link to a route ("/new"), styled as a button. */
+export function ButtonLink({ href, variant = "primary", size = "regular", icon, className, children, ...rest }: ButtonLinkProps) {
   return (
-    <Link className={buttonClasses(variant, size, className)} {...rest}>
+    <a href={`#${href}`} className={buttonClasses(variant, size, className)} {...rest}>
       {icon}
       {children}
-    </Link>
+    </a>
   );
 }
 

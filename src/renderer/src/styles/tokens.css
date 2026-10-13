@@ -65,12 +65,13 @@
 
   /* Type */
   /* SF Pro (the system font) on Apple platforms, the platform UI font
-     elsewhere. Mono: SF Mono on macOS, JetBrains Mono as the fallback. */
+     elsewhere. Mono: SF Mono on macOS, JetBrains Mono as the fallback. The
+     named families are bundled (main.tsx), so the app works offline. */
   --rx-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --rx-font-mono: ui-monospace, "SF Mono", var(--font-app-mono), "Cascadia Mono", Menlo, monospace;
-  --rx-font-serif: var(--font-cap-serif), Georgia, serif;
-  --rx-font-rounded: var(--font-cap-rounded), ui-rounded, system-ui, sans-serif;
-  --rx-font-condensed: var(--font-cap-condensed), "Arial Narrow", sans-serif;
+  --rx-font-mono: ui-monospace, "SF Mono", "JetBrains Mono Variable", "Cascadia Mono", Menlo, monospace;
+  --rx-font-serif: "DM Serif Display", Georgia, serif;
+  --rx-font-rounded: "Nunito Variable", ui-rounded, system-ui, sans-serif;
+  --rx-font-condensed: "Oswald Variable", "Arial Narrow", sans-serif;
 
   /* Radii */
   --rx-radius-pill: 999px;
@@ -139,7 +140,6 @@
   --rx-content-w: 1120px;
   --rx-narrow-w: 720px;
   --rx-chat-w: 400px;
-  --rx-chat-compact-w: 320px; /* chat cap between lg and xl */
   --rx-composer-radius: 16px;
   --rx-tools-w: 288px;
   --rx-scrollbar-w: 6px;
@@ -149,7 +149,6 @@
   --rx-setup-card-radius: 24px;
   /* Frosted glass (setup card) */
   --rx-glass-bg: color-mix(in srgb, var(--rx-surface) 55%, transparent);
-  --rx-glass-bg-solid: color-mix(in srgb, var(--rx-surface) 92%, transparent);
   --rx-glass-blur: blur(24px) saturate(140%);
   --rx-glass-border: rgb(255 255 255 / 0.08);
   --rx-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 24px 64px rgb(0 0 0 / 0.35);
@@ -177,7 +176,6 @@
   --rx-player-border: rgb(255 255 255 / 0.1);
   /* The bars around a video that doesn't fill its frame (content, not theme). */
   --rx-letterbox: #000000;
-  --rx-dropzone-h: 280px;
   --rx-menu-w: 200px;
 
   /* Motion */

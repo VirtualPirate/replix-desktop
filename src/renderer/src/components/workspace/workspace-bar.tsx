@@ -1,11 +1,9 @@
-import Link from "@/router/link";
 import { SidebarSimple } from "@phosphor-icons/react/ssr";
 import type { Demo, Project } from "@shared/types";
-import { shortcutLabel } from "@/lib/commands";
-import { latestVersion } from "@/lib/store";
+import { isApple, shortcutLabel } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
 import { IconButton } from "@/components/ui/button";
-import { CommandButton, DRAG_REGION, SidebarToggle, TRAFFIC_LIGHTS_INSET, toolsKeys, useTrafficLights } from "@/components/app/app-shell";
+import { CommandButton, DRAG_REGION, SidebarToggle, TRAFFIC_LIGHTS_INSET, toolsKeys } from "@/components/app/app-shell";
 import { cn } from "@/components/ui/cn";
 
 // The workspace toolbar. Leading: show/hide chat (the workspace's sidebar),
@@ -28,21 +26,21 @@ export function WorkspaceBar({
   onToggleTools: () => void;
 }) {
   // macOS: the bar is the window's title bar (drag to move), clear of the traffic lights.
-  const mac = useTrafficLights();
-  const latest = latestVersion(demo);
+  const mac = isApple();
+  const latest = demo.versions.at(-1);
   return (
     <header className={cn("flex h-(--rx-toolbar-h) shrink-0 items-center gap-sm border-b border-border bg-surface px-lg", mac && DRAG_REGION)} style={mac ? TRAFFIC_LIGHTS_INSET : undefined}>
       <SidebarToggle open={chatOpen} onToggle={onToggleChat} label="chat" />
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-sm text-subheadline">
-        <Link href="/" className="rounded-pill">
+        <a href="#/" className="rounded-pill">
           <Logo size="sm" />
-        </Link>
+        </a>
         <span aria-hidden="true" className="text-subtle">
           /
         </span>
-        <Link href={`/p/${project.id}`} className="max-w-48 truncate rounded-pill text-muted transition-colors duration-(--rx-dur) hover:text-text">
+        <a href={`#/p/${project.id}`} className="max-w-48 truncate rounded-pill text-muted transition-colors duration-(--rx-dur) hover:text-text">
           {project.name}
-        </Link>
+        </a>
         <span aria-hidden="true" className="text-subtle">
           /
         </span>

@@ -1,4 +1,4 @@
-// Stand-in for next/navigation: a hash router (`#/p/abc/d/xyz?tab=general`).
+// A hash router (`#/p/abc/d/xyz?tab=general`).
 // The hash keeps back/forward working and loads fine from file:// in production.
 import { useMemo, useSyncExternalStore } from "react";
 
@@ -22,12 +22,6 @@ export function navigate(to: string, replace = false) {
 export const useLocation = () => useSyncExternalStore(subscribe, read);
 
 export const usePathname = () => useLocation().split("?")[0];
-
-const router = {
-  push: (to: string) => navigate(to),
-  replace: (to: string) => navigate(to, true),
-};
-export const useRouter = () => router;
 
 /** Route params for /p/:id and /p/:id/d/:demoId. */
 export function useParams<T extends Record<string, string>>(): T {

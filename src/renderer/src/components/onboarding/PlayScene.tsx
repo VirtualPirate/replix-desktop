@@ -1,67 +1,28 @@
-import { SceneRoot, cl, ea, lp, useScene } from "./Stage";
-import { Bar, Block, FrameContent, Glass, part, parts, white } from "./parts";
+import type { CSSProperties, ReactNode } from "react";
+import { cn } from "@/components/ui/cn";
 
-// The video playing. The cursor clicks a card, the view zooms in,
-// captions come and go, with voice and music cards floating around it.
+// The onboarding scene, a video playing: the cursor clicks a card, the view
+// zooms in, captions come and go, with voice and music cards floating around
+// it. Static markup on a stage with the dot grid and a soft light behind it;
+// globals.css (.onb-*) scales it to fit and plays it on a 6 s loop. Positions
+// are scene pixels from the world origin (the stage centre).
 
-const WAVE_BARS = 12;
+const white = (a: number) => `rgb(255 255 255 / ${a})`;
 
-type Els = {
-  world: HTMLElement;
-  content: HTMLElement;
-  cursor: HTMLElement;
-  ripple: HTMLElement;
-  cards: HTMLElement[];
-  caption: HTMLElement;
-  capBars: HTMLElement[];
-  fill: HTMLElement;
-  time: HTMLElement;
-  waveBars: HTMLElement[];
-};
+type Box = { x: number; y: number; w: number; h: number };
+const box = ({ x, y, w, h }: Box): CSSProperties => ({ left: x, top: y, width: w, height: h });
 
-function collect(root: HTMLElement): Els {
-  return {
-    world: part(root, "world"),
-    content: part(root, "content"),
-    cursor: part(root, "cursor"),
-    ripple: part(root, "ripple"),
-    cards: parts(root, "card"),
-    caption: part(root, "caption"),
-    capBars: parts(root, "cap-bar"),
-    fill: part(root, "fill"),
-    time: part(root, "time"),
-    waveBars: parts(root, "wave"),
-  };
+/** Frosted glass panel. */
+function Glass({ className, style, children, ...b }: Box & { className?: string; style?: CSSProperties; children?: ReactNode }) {
+  return (
+    <div className={cn("onb-glass", className)} style={{ ...box(b), ...style }}>
+      {children}
+    </div>
+  );
 }
 
-function update({ world, content, cursor, ripple, cards, caption, capBars, fill, time, waveBars }: Els, t: number, k: number) {
-  const T = t % 6;
-  world.style.transform = `scale(${k}) rotateX(8deg) rotateY(${-14 + 4 * Math.sin(t * 0.6)}deg)`;
-  const e = ea(cl((T - 0.5) / 1.4));
-  cursor.style.left = lp(330, 235, e) + "px";
-  cursor.style.top = lp(190, 76, e) + "px";
-  const r = cl((T - 2) / 0.6);
-  ripple.style.left = "237px";
-  ripple.style.top = "78px";
-  ripple.style.opacity = String(T >= 2 && T < 2.6 ? 1 - r : 0);
-  ripple.style.transform = `scale(${0.3 + 2 * r})`;
-  cards[1].style.borderColor = T > 2 && T < 4.6 ? white(0.6) : white(0.08);
-  const z = ea(cl((T - 2.4) / 0.8)) - ea(cl((T - 4.3) / 0.8));
-  content.style.transform = `scale(${1 + 0.35 * z})`;
-  const s1 = cl((T - 0.3) / 0.3) * cl((2.8 - T) / 0.3);
-  const s2 = cl((T - 3.2) / 0.3) * cl((5.6 - T) / 0.3);
-  caption.style.opacity = String(Math.max(s1, s2));
-  capBars[0].style.width = (T < 3 ? 90 : 70) + "px";
-  capBars[1].style.width = (T < 3 ? 50 : 80) + "px";
-  capBars[1].style.left = (T < 3 ? 110 : 90) + "px";
-  fill.style.width = (T / 6) * 100 + "%";
-  time.textContent = "0:" + String(Math.floor(T * 5)).padStart(2, "0") + " / 0:30";
-  waveBars.forEach((b, i) => {
-    const h = 6 + Math.abs(Math.sin(t * 6 + i * 0.7)) * 30;
-    b.style.height = h + "px";
-    b.style.top = 30 - h / 2 + "px";
-  });
-}
+/** Skeleton text bar. */
+const Bar = ({ x, y, w, className }: { x: number; y: number; w: number; className?: string }) => <div className={cn("onb-bar", className)} style={{ left: x, top: y, width: w }} />;
 
 const SIDEBAR_BARS = [
   [12, 16, 30],
@@ -71,61 +32,61 @@ const SIDEBAR_BARS = [
   [86, 14, 150],
 ];
 
-export function PlayScene() {
-  const root = useScene(2.6, collect, update);
+/** The music card's bars: their heights in the still frame (reduced motion); they bounce otherwise. */
+const WAVE = Array.from({ length: 12 }, (_, i) => 6 + Math.abs(Math.sin(15.6 + i * 0.7)) * 30);
+
+export function PlayScene({ className }: { className?: string }) {
   return (
-    <SceneRoot rootRef={root}>
-      <div data-part="world" className="onb-world">
-        <Glass part="frame" x={-200} y={-128} w={400} h={225} style={{ borderRadius: 14, overflow: "hidden" }}>
-          <div data-part="content" className="absolute inset-0" style={{ transformOrigin: "237px 75px" }}>
-            <FrameContent bars={SIDEBAR_BARS}>
-              {[86, 190, 294].map((x) => (
-                <Block key={x} part="card" x={x} y={40} w={94} h={70} style={{ borderRadius: 8, background: white(0.08), border: `1px solid ${white(0.08)}` }}>
-                  <Bar x={10} y={12} w={40} />
-                  <Bar x={10} y={50} w={60} />
-                </Block>
-              ))}
-            </FrameContent>
-            <svg data-part="cursor" width="16" height="16" viewBox="0 0 24 24" className="absolute" style={{ left: 330, top: 190 }}>
+    <div aria-hidden="true" className={cn("onb-stage relative h-(--rx-onb-stage-h) w-full", className)}>
+      <div className="onb-grid" />
+      <div className="onb-light" />
+      <div className="onb-world">
+        <Glass x={-200} y={-128} w={400} h={225} style={{ borderRadius: 14, overflow: "hidden" }}>
+          <div className="onb-zoom absolute inset-0">
+            <div className="absolute inset-y-0 left-0" style={{ width: 70, background: white(0.05), borderRight: `1px solid ${white(0.08)}` }} />
+            {SIDEBAR_BARS.map(([x, y, w]) => (
+              <Bar key={`${x}-${y}`} x={x} y={y} w={w} />
+            ))}
+            {[86, 190, 294].map((x) => (
+              <div key={x} className={cn("onb-card", x === 190 && "onb-hot")} style={{ left: x }}>
+                <Bar x={10} y={12} w={40} />
+                <Bar x={10} y={50} w={60} />
+              </div>
+            ))}
+            <div className="absolute" style={{ ...box({ x: 86, y: 122, w: 302, h: 60 }), borderRadius: 8, background: white(0.05) }} />
+            <svg width="16" height="16" viewBox="0 0 24 24" className="onb-cursor absolute">
               <path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#0F0F10" />
             </svg>
-            <div
-              data-part="ripple"
-              className="absolute"
-              style={{ width: 24, height: 24, marginLeft: -12, marginTop: -12, borderRadius: "50%", border: `1.5px solid ${white(0.8)}`, opacity: 0 }}
-            />
+            <div className="onb-ripple absolute" />
           </div>
-          <Glass part="caption" x={110} y={192} w={180} h={20} style={{ borderRadius: 999, background: "rgba(15,15,16,.45)", opacity: 0 }}>
-            <Bar part="cap-bar" x={14} y={7} w={90} />
-            <Bar part="cap-bar" x={110} y={7} w={50} />
+          <Glass className="onb-caption" x={110} y={192} w={180} h={20} style={{ borderRadius: 999, background: "rgb(15 15 16 / 0.45)" }}>
+            <Bar className="onb-cap-a" x={14} y={7} w={90} />
+            <Bar className="onb-cap-b" x={110} y={7} w={50} />
           </Glass>
         </Glass>
 
-        <Glass part="controls" x={-150} y={110} w={300} h={34} style={{ borderRadius: 999, transform: "translateZ(40px)" }}>
-          <div className="absolute flex gap-1" style={{ left: 12, top: 9 }}>
-            <span className="block" style={{ width: 4, height: 14, background: "#fff" }} />
-            <span className="block" style={{ width: 4, height: 14, background: "#fff" }} />
+        <Glass x={-150} y={110} w={300} h={34} style={{ borderRadius: 999, transform: "translateZ(40px)" }}>
+          <div className="onb-controls">
+            <span className="onb-pause" />
+            <span className="onb-track">
+              <span className="onb-fill" />
+            </span>
+            <span className="onb-time" />
           </div>
-          <div className="absolute" style={{ left: 40, right: 78, top: 15, height: 4, borderRadius: 2, background: white(0.15) }}>
-            <div data-part="fill" className="h-full" style={{ width: 0, borderRadius: 2, background: "#fff" }} />
-          </div>
-          <span data-part="time" className="tabular absolute font-mono" style={{ right: 12, top: 9, fontSize: 11, lineHeight: "16px", color: white(0.75) }}>
-            0:00 / 0:30
-          </span>
         </Glass>
 
-        <Glass part="wave-card" x={-300} y={-60} w={110} h={60} style={{ transform: "translateZ(-70px)" }}>
-          {Array.from({ length: WAVE_BARS }, (_, i) => (
-            <div key={i} data-part="wave" className="absolute" style={{ left: 12 + i * 7.5, top: 27, width: 4, height: 6, background: white(0.55) }} />
+        <Glass x={-300} y={-60} w={110} h={60} style={{ transform: "translateZ(-70px)" }}>
+          {WAVE.map((h, i) => (
+            <div key={i} className="onb-wave" style={{ left: 12 + i * 7.5, height: h, "--i": i } as CSSProperties} />
           ))}
         </Glass>
 
-        <Glass part="voice-card" x={180} y={30} w={120} h={50} style={{ transform: "translateZ(80px)" }}>
+        <Glass x={180} y={30} w={120} h={50} style={{ transform: "translateZ(80px)" }}>
           <div className="absolute" style={{ left: 10, top: 13, width: 24, height: 24, borderRadius: "50%", background: white(0.22) }} />
           <Bar x={42} y={16} w={60} />
           <Bar x={42} y={28} w={40} />
         </Glass>
       </div>
-    </SceneRoot>
+    </div>
   );
 }

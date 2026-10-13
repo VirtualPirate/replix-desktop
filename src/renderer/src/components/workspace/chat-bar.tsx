@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, X } from "@phosphor-icons/react/ssr";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
 import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
@@ -14,34 +14,7 @@ import { cn } from "@/components/ui/cn";
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
 // with the settings they were sent with, progress, version and error cards,
 // then the composer: one pill per option (yellow once set since the last
-// Send), the prompt, the model and Send. Width is user-adjustable.
-
-export const CHAT_MIN = 320;
-export const CHAT_MAX = 520;
-/** Mirrors --rx-chat-w in tokens.css. */
-export const CHAT_DEFAULT = 400;
-const WIDTH_KEY = "rx-chat-width";
-
-function readWidth() {
-  try {
-    const saved = Number(localStorage.getItem(WIDTH_KEY));
-    return saved >= CHAT_MIN && saved <= CHAT_MAX ? saved : CHAT_DEFAULT;
-  } catch {
-    return CHAT_DEFAULT;
-  }
-}
-
-export function useChatWidth() {
-  const [w, setW] = useState(readWidth);
-  const set = (next: number) => {
-    const v = Math.round(Math.min(CHAT_MAX, Math.max(CHAT_MIN, next)));
-    setW(v);
-    try {
-      localStorage.setItem(WIDTH_KEY, String(v));
-    } catch {}
-  };
-  return [w, set] as const;
-}
+// Send), the prompt, the model and Send.
 
 /* ---------- pills ---------- */
 
@@ -129,11 +102,8 @@ function ErrorCard({ demo, m, retryable }: { demo: Demo; m: Extract<ChatMessage,
   );
 }
 
-function Message({ demo, m, first, last }: { demo: Demo; m: ChatMessage; first: boolean; last: boolean }) {
+function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean }) {
   switch (m.role) {
-    case "ai":
-      // The opening question is semibold.
-      return <p className={cn("whitespace-pre-wrap text-body text-text", first && "font-semibold")}>{m.text}</p>;
     case "user":
       return (
         <div className="flex flex-col items-end gap-xs">
@@ -182,10 +152,11 @@ function Thread({ demo }: { demo: Demo }) {
   return (
     <div ref={viewport} aria-live="polite" className="min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
       {/* Once the conversation starts it sits on the composer. */}
-      <div className={cn("flex min-h-full flex-col gap-lg", demo.chat.length > 1 && "justify-end")}>
-        {demo.chat.map((m, i) => (
+      <div className={cn("flex min-h-full flex-col gap-lg", demo.chat.length > 0 && "justify-end")}>
+        <p className="text-body font-semibold text-text">What video do you want? Describe what it should show.</p>
+        {demo.chat.map((m) => (
           <motion.div key={m.id} initial={initial.has(m.id) ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
-            <Message demo={demo} m={m} first={i === 0} last={m === last} />
+            <Message demo={demo} m={m} last={m === last} />
           </motion.div>
         ))}
       </div>
@@ -200,12 +171,13 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
   return (
     <Menu
-      floating
       label={`Model: ${current.label}`}
       disabled={disabled}
       header="Model"
       footer="Runs in your Claude Code. Settings-only changes don't use it."
-      className="w-70"
+      // Above the model button, flush with the composer's right edge (v6 screen 8).
+      align="--composer"
+      className="mt-md w-70"
       triggerClassName="inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45"
       trigger={
         <>
@@ -239,7 +211,10 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
       }}
       className="shrink-0 p-md"
     >
-      <div className="rounded-(--rx-composer-radius) border border-border-strong bg-surface-muted transition-[border-color] duration-(--rx-dur) focus-within:border-selected-border">
+      <div
+        style={{ anchorName: "--composer" }}
+        className="rounded-(--rx-composer-radius) border border-border-strong bg-surface-muted transition-[border-color] duration-(--rx-dur) focus-within:border-selected-border"
+      >
         <div role="group" aria-label="Settings sent with your message" className="flex flex-wrap gap-xs px-md pt-md">
           {OPTION_KEYS.map((k) => (
             <button
@@ -268,7 +243,7 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
             e.preventDefault();
             submit();
           }}
-          placeholder={demo.versions.length ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
+          placeholder={demo.chat.length ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
           className="composer-input block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">
@@ -290,53 +265,12 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
   );
 }
 
-export function ChatBar({ demo, width, onResize, onPill }: { demo: Demo; width: number; onResize: (w: number) => void; onPill: (tab: ToolsTab) => void }) {
-  const startDrag = (e: RPointerEvent<HTMLDivElement>) => {
-    const startX = e.clientX;
-    const startW = width;
-    const move = (ev: PointerEvent) => onResize(startW + ev.clientX - startX);
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-    };
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-
+export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
   return (
-    // Below `wide` the chat is one of the workspace's panes (full width); from `wide` it's the resizable left column,
-    // capped at --rx-chat-compact-w until xl so the preview keeps room.
-    <aside
-      aria-label="Chat"
-      className="relative flex min-h-0 w-full shrink-0 flex-col bg-surface wide:w-[min(var(--chat-w),var(--rx-chat-compact-w))] wide:border-r wide:border-border xl:w-(--chat-w)"
-      style={{ "--chat-w": `${width}px` } as CSSProperties}
-    >
+    // Below `wide` the chat is one of the workspace's panes (full width); from `wide` it's the left column.
+    <aside aria-label="Chat" className="flex min-h-0 w-full shrink-0 flex-col bg-surface wide:w-(--rx-chat-w) wide:border-r wide:border-border">
       <Thread demo={demo} />
       <Composer demo={demo} onPill={onPill} />
-
-      {/* Drag to resize; double-click resets. */}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize chat"
-        aria-valuemin={CHAT_MIN}
-        aria-valuemax={CHAT_MAX}
-        aria-valuenow={width}
-        tabIndex={0}
-        onPointerDown={startDrag}
-        onDoubleClick={() => onResize(CHAT_DEFAULT)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") onResize(width - 16);
-          if (e.key === "ArrowRight") onResize(width + 16);
-        }}
-        className="group absolute inset-y-0 -right-xs z-30 w-3 cursor-col-resize max-wide:hidden"
-      >
-        <span className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors duration-(--rx-dur) group-hover:bg-border-strong group-focus-visible:bg-selected-border" />
-      </div>
     </aside>
   );
 }

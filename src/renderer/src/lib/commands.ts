@@ -1,133 +1,69 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { create } from "zustand";
 
 // The app's menu bar. Every action that has a button also lives here as a
 // command, grouped into macOS menus (Replix, File, Edit, View, Video, Go).
-// The command menu (⌘K) lists them with their shortcuts, and one
-// keydown listener runs the shortcuts.
+// AppCommands (app-shell.tsx) builds the list; the command menu (⌘K) shows it
+// with the shortcuts and useShortcuts runs them.
 //
 // `mod` is Ctrl on Linux and Windows. Electron's default app menu owns ⌘W
 // (Close Window, Ctrl+W elsewhere), so Close uses ⌥⌘W; New project keeps
 // the prototype's ⌥⌘N to match.
 
-export type Menu = "Replix" | "File" | "Edit" | "View" | "Video" | "Go";
-export const MENUS: Menu[] = ["Replix", "File", "Edit", "View", "Video", "Go"];
+export const MENUS = ["Replix", "File", "Edit", "View", "Video", "Go"] as const;
 
 /**
  * `mod` is ⌘ on Apple platforms and Ctrl elsewhere. `ctrl` is ⌃ on Apple
  * platforms; elsewhere (where Ctrl is already `mod`) it becomes Alt.
  */
-export type Keys = { key: string; mod?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean };
+export type Keys = { key: string; mod?: boolean; ctrl?: boolean; alt?: boolean };
 
 export type Command = {
   id: string;
-  menu: Menu;
+  menu: (typeof MENUS)[number];
   label: string;
   keys?: Keys;
   run: () => void;
-  disabled?: boolean;
   /** Checked when the menu opens or the shortcut fires (e.g. "is the Download button on screen"). */
   when?: () => boolean;
-  /** Shown as a check mark (View > Sidebar etc.). */
-  checked?: boolean;
   /** Runs while typing in a field too (mod shortcuts only). */
   global?: boolean;
 };
 
-type Registry = {
-  sources: Record<string, Command[]>;
-  open: boolean;
-  set: (source: string, commands: Command[] | null) => void;
-  setOpen: (open: boolean) => void;
-};
+export const useCommandMenu = create(() => ({ open: false }));
 
-export const useCommandRegistry = create<Registry>((set) => ({
-  sources: {},
-  open: false,
-  set: (source, commands) =>
-    set((s) => {
-      const sources = { ...s.sources };
-      if (commands) sources[source] = commands;
-      else delete sources[source];
-      return { sources };
-    }),
-  setOpen: (open) => set({ open }),
-}));
+export const enabled = (c: Command) => !c.when || c.when();
 
-export const isEnabled = (c: Command) => !c.disabled && (!c.when || c.when());
-
-export function allCommands(sources: Record<string, Command[]>) {
-  const seen = new Set<string>();
-  // Later sources (the page) override earlier ones (the app) by id.
-  return Object.values(sources)
-    .reverse()
-    .flat()
-    .filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
-}
-
-/** Registers a screen's commands while it's mounted. `commands` may change every render. */
-export function useCommands(source: string, commands: Command[]) {
-  const set = useCommandRegistry((s) => s.set);
-  const latest = useRef(commands);
-  const signature = commands.map((c) => `${c.id}:${c.label}:${c.disabled ? 1 : 0}:${c.checked ? 1 : 0}`).join("|");
-  useEffect(() => {
-    latest.current = commands;
-  });
-  useEffect(() => {
-    // Wrap run so the registry always calls the latest closure.
-    const find = (id: string) => latest.current.find((x) => x.id === id);
-    set(
-      source,
-      latest.current.map((c) => ({
-        ...c,
-        run: () => find(c.id)?.run(),
-        when: c.when ? () => find(c.id)?.when?.() ?? false : undefined,
-      })),
-    );
-  }, [set, source, signature]);
-  useEffect(() => () => set(source, null), [set, source]);
-}
-
-export const isApple = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const isApple = () => /Mac/.test(navigator.platform);
 
 /** "⌥⌘N" on Apple platforms, "Ctrl+Alt+N" elsewhere. */
 export function shortcutLabel(k: Keys, apple = isApple()) {
-  const key = k.key === "Enter" ? (apple ? "↩" : "Enter") : k.key === "," ? "," : k.key === "/" ? "/" : k.key === "\\" ? "\\" : k.key.length === 1 ? k.key.toUpperCase() : k.key;
-  if (apple) return `${k.ctrl ? "⌃" : ""}${k.alt ? "⌥" : ""}${k.shift ? "⇧" : ""}${k.mod ? "⌘" : ""}${key}`;
-  return [k.mod && "Ctrl", (k.alt || k.ctrl) && "Alt", k.shift && "Shift", key].filter(Boolean).join("+");
+  const key = k.key.toUpperCase();
+  if (apple) return `${k.ctrl ? "⌃" : ""}${k.alt ? "⌥" : ""}${k.mod ? "⌘" : ""}${key}`;
+  return [k.mod && "Ctrl", (k.alt || k.ctrl) && "Alt", key].filter(Boolean).join("+");
 }
 
-export function matches(e: KeyboardEvent, k: Keys, apple = isApple()) {
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  // Shifted punctuation (⇧⌘/ types "?"): compare the physical key instead.
-  const code = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code.startsWith("Digit") ? e.code.slice(5) : null;
-  const want = k.key.length === 1 ? k.key.toLowerCase() : k.key;
-  const keyOk = key === want || code === want || (want === "/" && e.code === "Slash") || (want === "," && e.code === "Comma");
-  if (!keyOk || !!e.shiftKey !== !!k.shift) return false;
+function matches(e: KeyboardEvent, k: Keys, apple: boolean) {
+  // With ⌥ held macOS types a symbol (⌥N is "˜"): the physical key counts too.
+  if ((e.key.toLowerCase() !== k.key && e.code !== `Key${k.key.toUpperCase()}`) || e.shiftKey) return false;
   if (apple) return e.metaKey === !!k.mod && e.ctrlKey === !!k.ctrl && e.altKey === !!k.alt;
   return e.ctrlKey === !!k.mod && e.altKey === !!(k.alt || k.ctrl) && !e.metaKey;
 }
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
-/** The one keydown listener for every registered shortcut. Mount once. */
-export function useShortcuts() {
+/** The one keydown listener for the commands' shortcuts. Plain keys never fire while typing; mod shortcuts do when the command is `global`. */
+export function useShortcuts(commands: Command[]) {
   useEffect(() => {
+    const apple = isApple();
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return;
-      const commands = allCommands(useCommandRegistry.getState().sources);
-      const apple = isApple();
-      for (const c of commands) {
-        if (!c.keys || c.disabled || !matches(e, c.keys, apple)) continue;
-        if (c.when && !c.when()) continue;
-        // Plain keys never fire while typing; mod shortcuts do when the command allows it.
-        if (typing(e.target) && !(c.keys.mod && c.global)) continue;
-        e.preventDefault();
-        c.run();
-        return;
-      }
+      const c = commands.find((c) => c.keys && matches(e, c.keys, apple) && enabled(c) && (!typing(e.target) || (c.keys.mod && c.global)));
+      if (!c) return;
+      e.preventDefault();
+      c.run();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [commands]);
 }

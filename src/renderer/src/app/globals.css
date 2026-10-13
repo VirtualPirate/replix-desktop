@@ -1,34 +1,14 @@
 @import "tailwindcss";
 @import "../styles/tokens.css";
 
-/* next/font set these on <html>. The fonts are bundled (imported in main.tsx)
-   so the desktop app works offline. */
-:root {
-  --font-app-mono: "JetBrains Mono Variable";
-  --font-cap-serif: "DM Serif Display";
-  --font-cap-rounded: "Nunito Variable";
-  --font-cap-condensed: "Oswald Variable";
-}
-
 html {
   color-scheme: dark;
-  -webkit-text-size-adjust: 100%;
 }
 
 body {
   background: var(--rx-bg);
   color: var(--rx-text);
   font-family: var(--rx-font-sans);
-  -webkit-tap-highlight-color: transparent;
-}
-
-a,
-button,
-input,
-label,
-select,
-textarea {
-  touch-action: manipulation;
 }
 
 /* Layered + style-only, so utilities like `truncate` still win. */
@@ -104,28 +84,58 @@ body {
 *:hover::-webkit-scrollbar-thumb {
   background: var(--rx-scroll-thumb);
 }
-@supports (-moz-appearance: none) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
-  }
-  *:hover {
-    scrollbar-color: var(--rx-scroll-thumb) transparent;
-  }
-}
-
 
 /* Frosted glass card (setup). */
 .glass-card {
-  background: var(--rx-glass-bg-solid);
+  background: var(--rx-glass-bg);
   border: 1px solid var(--rx-glass-border);
   box-shadow: var(--rx-glass-shadow);
+  backdrop-filter: var(--rx-glass-blur);
 }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass-card {
-    background: var(--rx-glass-bg);
-    -webkit-backdrop-filter: var(--rx-glass-blur);
-    backdrop-filter: var(--rx-glass-blur);
+
+/* Modal <dialog>s (ui/modal.tsx, the command menu): a dimmed, blurred backdrop;
+   they fade and rise in. */
+.rx-dialog::backdrop {
+  background: var(--rx-overlay);
+  backdrop-filter: blur(2px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rx-dialog,
+  .rx-dialog::backdrop {
+    transition: opacity var(--rx-dur) var(--rx-ease), translate var(--rx-dur) var(--rx-ease);
+  }
+  @starting-style {
+    .rx-dialog[open],
+    .rx-dialog[open]::backdrop {
+      opacity: 0;
+    }
+    .rx-dialog[open] {
+      translate: 0 8px;
+    }
+  }
+}
+
+/* Menus (ui/menu.tsx): a popover anchored below its trigger (position-anchor
+   set inline), flipped above it when there's no room. Layered, so utilities
+   (a margin, an inline `right`) override it. */
+@layer components {
+  .rx-menu {
+    inset: auto;
+    top: anchor(bottom);
+    right: anchor(right);
+    margin: var(--rx-space-sm) 0 0;
+    position-try-fallbacks: flip-block;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rx-menu {
+    transition: opacity var(--rx-dur-fast) var(--rx-ease), translate var(--rx-dur-fast) var(--rx-ease);
+  }
+  @starting-style {
+    .rx-menu:popover-open {
+      opacity: 0;
+      translate: 0 -4px;
+    }
   }
 }
 
@@ -136,18 +146,39 @@ body {
   background-size: var(--rx-grid-gap) var(--rx-grid-gap);
 }
 
-/* Onboarding (/welcome): a page-level dot grid that fades out around the
-   stage centre (--stage-cy, set from JS), a soft light, and the 3D scene
-   parts (glass panels and skeleton bars). Scenes are positioned from a
-   zero-size "world" at the stage centre. */
+/* Onboarding (/welcome, components/onboarding/PlayScene.tsx): a dot grid
+   fading out around the stage, a soft light, and a 3D scene of glass panels
+   and skeleton bars, positioned from a zero-size "world" at the stage centre
+   and scaled to fit the stage (designed at 660 × 416). The rules below are
+   the still frame (reduced motion); otherwise it plays on a 6 s loop. */
+@property --onb-ry {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: -14deg;
+}
+/* The player's seconds, drawn with a counter. */
+@property --onb-s {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 13;
+}
+.onb-stage {
+  container-type: size;
+}
+.onb-grid,
+.onb-light {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  translate: -50% -50%;
+}
 .onb-grid {
+  width: 100vw;
+  height: 100vh;
   background-image: radial-gradient(var(--rx-onb-grid-dot) 1px, transparent 1px);
   background-size: var(--rx-onb-grid-gap) var(--rx-onb-grid-gap);
-  /* The spec's ellipse, faded out by 80% instead of 100%: the stage centre
-     sits ~40% down, so the top edge is only ~80% of the way out and dots
-     still showed there (and ~90% at the sides). */
-  -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% var(--stage-cy, 50%), #000 35%, transparent 80%);
-  mask-image: radial-gradient(ellipse 55% 50% at 50% var(--stage-cy, 50%), #000 35%, transparent 80%);
+  mask-image: radial-gradient(ellipse 55% 50% at 50% 50%, #000 35%, transparent 80%);
 }
 .onb-light {
   width: var(--rx-onb-light-size);
@@ -160,12 +191,12 @@ body {
   left: 50%;
   top: 50%;
   transform-style: preserve-3d;
+  transform: scale(min(1, 100cqw / 660px, 100cqh / 416px)) rotateX(8deg) rotateY(var(--onb-ry));
 }
 .onb-glass {
   position: absolute;
   background: var(--rx-onb-glass-bg);
   border: 1px solid var(--rx-onb-glass-border);
-  -webkit-backdrop-filter: var(--rx-onb-glass-blur);
   backdrop-filter: var(--rx-onb-glass-blur);
   box-shadow: var(--rx-onb-glass-shadow);
   border-radius: var(--rx-onb-glass-radius);
@@ -177,7 +208,157 @@ body {
   border-radius: 3px;
   background: var(--rx-onb-bar);
 }
-
+.onb-card {
+  position: absolute;
+  top: 40px;
+  width: 94px;
+  height: 70px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.08);
+  border: 1px solid rgb(255 255 255 / 0.08);
+}
+.onb-hot {
+  border-color: rgb(255 255 255 / 0.6);
+}
+.onb-zoom {
+  transform-origin: 237px 75px;
+}
+.onb-cursor {
+  left: 235px;
+  top: 76px;
+}
+.onb-ripple {
+  left: 225px;
+  top: 66px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 255 255 / 0.8);
+  opacity: 0;
+}
+.onb-controls {
+  position: absolute;
+  inset: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.onb-pause {
+  display: flex;
+  gap: 4px;
+}
+.onb-pause::before,
+.onb-pause::after {
+  content: "";
+  width: 4px;
+  height: 14px;
+  background: #fff;
+}
+.onb-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.15);
+}
+.onb-fill {
+  display: block;
+  width: 43%;
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+}
+.onb-time {
+  font: 11px/16px var(--rx-font-mono);
+  font-variant-numeric: tabular-nums;
+  color: rgb(255 255 255 / 0.75);
+  counter-reset: onb-s var(--onb-s);
+}
+.onb-time::after {
+  content: "0:" counter(onb-s, decimal-leading-zero) " / 0:30";
+}
+.onb-wave {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  translate: 0 -50%;
+  background: rgb(255 255 255 / 0.55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .onb-world {
+    animation: onb-sway 12s ease-in-out infinite;
+  }
+  .onb-cursor,
+  .onb-ripple,
+  .onb-hot,
+  .onb-zoom,
+  .onb-caption,
+  .onb-cap-a,
+  .onb-cap-b,
+  .onb-fill {
+    animation: 6s linear infinite;
+  }
+  .onb-cursor { animation-name: onb-cursor; }
+  .onb-ripple { animation-name: onb-ripple; }
+  .onb-hot { animation-name: onb-hot; }
+  .onb-zoom { animation-name: onb-zoom; }
+  .onb-caption { animation-name: onb-caption; }
+  .onb-cap-a { animation-name: onb-cap-a; }
+  .onb-cap-b { animation-name: onb-cap-b; }
+  .onb-fill { animation-name: onb-fill; }
+  .onb-time {
+    animation: onb-time 6s steps(30, end) infinite;
+  }
+  .onb-wave {
+    animation: onb-wave 0.5s ease-in-out calc(var(--i) * -0.12s) infinite;
+  }
+}
+/* 1 s = 16.67%. Click at 2 s, zoom 2.4–5.1 s, captions 0.3–2.8 s and 3.2–5.6 s. */
+@keyframes onb-sway {
+  0%, 100% { --onb-ry: -10deg; }
+  50% { --onb-ry: -18deg; }
+}
+@keyframes onb-cursor {
+  0%, 8.33% { translate: 95px 114px; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  31.67%, 100% { translate: 0 0; }
+}
+@keyframes onb-ripple {
+  0%, 33.33% { opacity: 0; scale: 0.3; }
+  33.34% { opacity: 1; scale: 0.3; }
+  43.33%, 100% { opacity: 0; scale: 2.3; }
+}
+@keyframes onb-hot {
+  0%, 33.33%, 76.67%, 100% { border-color: rgb(255 255 255 / 0.08); }
+  33.34%, 76.66% { border-color: rgb(255 255 255 / 0.6); }
+}
+@keyframes onb-zoom {
+  0%, 40% { scale: 1; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  53.33%, 71.67% { scale: 1.35; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+  85%, 100% { scale: 1; }
+}
+@keyframes onb-caption {
+  0%, 5%, 46.67%, 53.33%, 93.33%, 100% { opacity: 0; }
+  10%, 41.67%, 58.33%, 88.33% { opacity: 1; }
+}
+@keyframes onb-cap-a {
+  0%, 49.99% { width: 90px; }
+  50%, 100% { width: 70px; }
+}
+@keyframes onb-cap-b {
+  0%, 49.99% { left: 110px; width: 50px; }
+  50%, 100% { left: 90px; width: 80px; }
+}
+@keyframes onb-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+@keyframes onb-time {
+  from { --onb-s: 0; }
+  to { --onb-s: 30; }
+}
+@keyframes onb-wave {
+  0%, 100% { height: 6px; }
+  50% { height: 36px; }
+}
 
 /* Range: filled track in text, empty track in surface. Set --fill (0–100%) inline. */
 .rx-range {
@@ -189,13 +370,6 @@ body {
 }
 .rx-range::-webkit-slider-thumb {
   appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--rx-radius-pill);
-  background: var(--rx-text);
-  border: 2px solid var(--rx-bg);
-}
-.rx-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: var(--rx-radius-pill);

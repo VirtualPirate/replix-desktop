@@ -3,7 +3,7 @@
 // never loses a result.
 import type { Demo } from "@shared/types";
 import { api } from "./api";
-import { lastCard, latestVersion, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
+import { lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
 import { useToast } from "./toast";
 
 /** Earlier prompts Claude gets with a new one. */
@@ -38,7 +38,7 @@ async function run(demoId: string, messageId: string) {
   const at = d?.chat.findIndex((m) => m.id === messageId) ?? -1;
   const m = d?.chat[at] as UserMessage | undefined;
   if (!d || !p || m?.role !== "user") return;
-  const latest = latestVersion(d);
+  const latest = d.versions.at(-1);
   const kind = latest && !m.text && !m.changed.includes("length") ? "render" : "make";
   const version = (latest?.number ?? 0) + 1;
   const runId = st().startRun(demoId, kind, version, m.id);
@@ -58,7 +58,7 @@ async function run(demoId: string, messageId: string) {
 export async function download(demoId: string): Promise<void> {
   const d = demoOf(demoId);
   const p = st().projects.find((x) => x.id === d?.projectId);
-  const v = d && latestVersion(d);
+  const v = d?.versions.at(-1);
   if (!d || !p || !v) return;
   try {
     await api.files.save({ defaultName: videoFileName(p.name, d.name, v.number), from: v.video });
