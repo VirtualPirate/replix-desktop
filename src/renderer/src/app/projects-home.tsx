@@ -3,6 +3,7 @@ import { useSearchParams } from "@/router/navigation";
 import { Archive, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
 import { tildePath } from "@/lib/claude-code";
 import { useStore } from "@/lib/store";
+import { useDocumentTitle } from "@/lib/use-document-title";
 import type { Demo, Project } from "@shared/types";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
@@ -62,6 +63,7 @@ export default function ProjectsHome() {
   const demos = useStore((s) => s.demos);
   // The sidebar picks the view: Projects > Active (/) or Archived (/?view=archived).
   const tab = useSearchParams().get("view") === "archived" ? "archived" : "active";
+  useDocumentTitle(tab === "archived" ? "Archived" : "Projects");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("updated");
 

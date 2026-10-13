@@ -50,7 +50,14 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
   const archive = (to: boolean) => {
     s.setArchived(item.id, to);
     refocus(anchor.current);
-    toast(to ? "Project archived" : "Project restored", { label: "Undo", onClick: () => useStore.getState().setArchived(item.id, !to) });
+    toast(to ? "Project archived" : "Project restored", {
+      label: "Undo",
+      onClick: () => {
+        useStore.getState().setArchived(item.id, !to);
+        // Focus goes back to the card that came back (the toast hands focus to the page first).
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`a[href="#/p/${item.id}"]`)?.focus());
+      },
+    });
   };
   const items = !project
     ? [rename, duplicate, remove]

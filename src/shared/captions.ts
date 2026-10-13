@@ -27,7 +27,8 @@ export function captionStyles(s: CaptionStyle, k: number, fonts: Record<CaptionF
     textTransform: upper ? "uppercase" : "none",
     letterSpacing: upper ? "0.04em" : "normal",
   };
-  const box: Record<string, string> = {};
+  // The box gets the text's size too: its own line (the strut) is then no taller than the text's, at any scale.
+  const box: Record<string, string> = { fontSize: `${size}px` };
   const pad = `${8 * k}px ${12 * k}px`;
 
   switch (s.captionFill) {
