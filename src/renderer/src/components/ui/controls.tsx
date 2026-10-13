@@ -64,7 +64,8 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T | null;
-  options: { value: T; label: string }[];
+  /** `name` is the accessible name when the label alone doesn't say it (e.g. "Aa"). */
+  options: { value: T; label: string; name?: string }[];
   onChange: (v: T) => void;
   /** solid: page-level choices (active = solid white). subtle: dense panels (active = raised neutral). */
   tone?: "solid" | "subtle";
@@ -83,6 +84,7 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            aria-label={o.name}
             onClick={() => onChange(o.value)}
             tabIndex={active || (value === null && o === options[0]) ? 0 : -1}
             className={cn(

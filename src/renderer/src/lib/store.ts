@@ -22,7 +22,8 @@ type State = {
   cli: Cli | null;
   /** The model new demos start with: the last one picked. */
   model: Model | null;
-  connectCli: (cli: Cli) => void;
+  /** null: Claude Code is gone (Settings › Check again), so the setup gate shows again. */
+  connectCli: (cli: Cli | null) => void;
 
   // Projects (by project id)
   createProject: (folder: FolderInfo) => { projectId: Id; demoId: Id };

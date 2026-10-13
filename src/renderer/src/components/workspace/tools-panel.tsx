@@ -37,7 +37,7 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
 
-function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
+function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string; name?: string }[]; onChange: (v: T) => void; className?: string }) {
   return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
 }
 
@@ -249,8 +249,8 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
             value={o.captionCase}
             onChange={(v) => custom({ captionCase: v })}
             options={[
-              { value: "normal", label: "Aa" },
-              { value: "upper", label: "AA" },
+              { value: "normal", label: "Aa", name: "Normal case" },
+              { value: "upper", label: "AA", name: "Uppercase" },
             ]}
           />
         </Field>

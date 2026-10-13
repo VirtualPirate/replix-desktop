@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 // Settings: the Claude Code CLI Replix runs. SetupGate (root layout) keeps
-// this page behind setup, so the CLI is known here.
+// this page behind setup, so the CLI is known here; if Check again can't find
+// it anymore, the gate takes over and shows how to install it.
 
 export default function SettingsPage() {
   const cli = useStore((s) => s.cli)!;
@@ -19,8 +20,8 @@ export default function SettingsPage() {
     setChecking(true);
     const found = await api.cli.detect().catch(() => null);
     setChecking(false);
-    if (found) connectCli(found);
-    toast(found ? `Claude Code ${found.version} is ready` : "Claude Code wasn’t found");
+    connectCli(found);
+    if (found) toast(`Claude Code ${found.version} is ready`);
   };
   return (
     <div className="mx-auto max-w-(--rx-narrow-w) p-lg">
