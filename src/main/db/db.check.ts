@@ -1,7 +1,7 @@
 // Runnable self-check for the database: `npm run check:db`.
 // Bundles with esbuild and runs under Electron's Node (ELECTRON_RUN_AS_NODE=1).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Demo, Project } from "@shared/types";
@@ -25,7 +25,6 @@ const demo: Demo = {
   changed: ["length", "format"],
   tab: "captions",
   chat: [
-    { id: "m1", role: "ai", text: "What should the video show?" },
     { id: "m2", role: "user", text: "Sign up and invite a teammate", options, changed: ["length"] },
     { id: "m3", role: "run", kind: "make", version: 1, steps: [{ label: "Reading the sign-up page", done: true }, { label: "Recording", done: false }], message: "m2" },
     { id: "m4", role: "version", version: 1, text: "v1 is ready." },
@@ -56,9 +55,20 @@ try {
   assert.throws(() => save({ projects: { upsert: [{ ...project, name: "Renamed" }] }, demos: { upsert: [{ ...demo, id: "d3", projectId: "missing" }] } }));
   assert.equal(load().projects[0].name, "Taskly");
 
-  // Removing a project cascades to its demos.
+  // Removing a demo deletes its folder, unless a remaining demo (a duplicate) uses files in it.
+  const demoDir = (id: string) => join(dir, "projects", "p1", "demos", id);
+  for (const id of ["d3", "d4"]) mkdirSync(join(demoDir(id), "v1"), { recursive: true });
+  const shared = { ...demo.versions[0], video: join(demoDir("d3"), "v1", "video.mp4") };
+  save({ demos: { upsert: [{ ...demo, id: "d3", versions: [shared] }, { ...demo, id: "d4", versions: [shared] }] } });
+  save({ demos: { remove: ["d3"] } });
+  assert.ok(existsSync(demoDir("d3")), "d4 still plays d3's files");
+  save({ demos: { remove: ["d4"] } });
+  assert.ok(!existsSync(demoDir("d3")) && !existsSync(demoDir("d4")));
+
+  // Removing a project cascades to its demos and deletes its folder.
   save({ projects: { remove: ["p1"] } });
   assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, model: "claude-haiku-5-5" } });
+  assert.ok(!existsSync(join(dir, "projects", "p1")));
   closeDb();
 
   // A DB at version 1 (the old schema, with rows): the new migration drops it all.

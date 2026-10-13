@@ -1,14 +1,21 @@
 // App lifecycle, the main window, and wiring of db/ipc/files.
-import { app, BrowserWindow, dialog, Menu } from "electron";
+import { app, BrowserWindow, dialog, Menu, shell } from "electron";
 import { join, resolve } from "node:path";
 import { cancelAll } from "./claude";
 import { closeDb, openDb } from "./db";
 import { handleRxFile, registerRxFileScheme } from "./files";
-import { openExternal, registerIpc } from "./ipc";
+import { registerIpc } from "./ipc";
 import { dbFile } from "./paths";
 
 const BG = "#0f0f10"; // --rx-bg (src/styles/tokens.css)
 let mainWindow: BrowserWindow | null = null;
+
+/** Opens http(s)/mailto links in the default browser; anything else is refused. */
+async function openExternal(url: string): Promise<void> {
+  const { protocol } = new URL(url);
+  if (!["http:", "https:", "mailto:"].includes(protocol)) throw new Error("Only web links can be opened");
+  await shell.openExternal(url);
+}
 
 function createWindow(): BrowserWindow {
   const mac = process.platform === "darwin";

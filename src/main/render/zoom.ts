@@ -1,11 +1,9 @@
 // Auto zoom: which part of the 1280×800 stage the frame shows at time t, from the pointer timeline.
 import type { Box, Timeline } from "@shared/types";
 
-export type Rect = { x: number; y: number; w: number; h: number };
-
 const SW = 1280;
 const SH = 800;
-export const FULL: Rect = { x: 0, y: 0, w: SW, h: SH };
+export const FULL: Box = { x: 0, y: 0, w: SW, h: SH };
 const ZOOM = 1.5;
 const LEAD = 0.6; // the zoom-in starts at least this long before the click
 const HOLD = 1.2; // after the click
@@ -15,7 +13,7 @@ const ease = (p: number) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2
 const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
 
 /** The stage zoomed up to ZOOM× on a box (less when the box is big), kept inside the stage. */
-function on(b: Box): Rect {
+function on(b: Box): Box {
   const z = Math.max(1, Math.min(ZOOM, (SW * 0.8) / b.w, (SH * 0.8) / b.h));
   const w = SW / z;
   const h = SH / z;
@@ -27,10 +25,10 @@ function on(b: Box): Rect {
  * click), hold HOLD s after it, ease out over OUT s; when the next click's zoom-in starts before
  * that zoom-out ends, pan to it instead. Every rect is inside the stage, so its edge never shows.
  */
-export function zoomRect(pointer: Timeline["pointer"], t: number): Rect {
-  const keys: [number, Rect][] = [[0, FULL]]; // between two keys the rect eases from one to the other
+export function zoomRect(pointer: Timeline["pointer"], t: number): Box {
+  const keys: [number, Box][] = [[0, FULL]]; // between two keys the rect eases from one to the other
   let moveAt = Infinity;
-  let prev: { time: number; rect: Rect } | null = null;
+  let prev: { time: number; rect: Box } | null = null;
   for (const p of [...pointer].sort((a, b) => a.time - b.time)) {
     if (p.type === "move") {
       moveAt = p.time;

@@ -6,20 +6,21 @@
 // without capturing (→ its timeline: captions and pointer events); the capture reloads it and, for
 // each frame, advances the clock by 1/30 s and paints the frame number into a 1px row under the frame;
 // the `paint` bitmap whose row carries that number is the frame (raw BGRA, piped into ffmpeg).
-// In the app process, renderVideo runs the render CLI as a child process (keeps the UI responsive;
-// TTS stays out of it).
+// The render CLI calls renderVideo in its own process; the app's jobs call renderInChild, which runs
+// the render CLI as a child process (keeps the UI responsive; TTS stays out of it).
 import { app, BrowserWindow, nativeImage, session } from "electron";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Options, Timeline } from "@shared/types";
+import type { Box, CaptionFont, Options, Timeline } from "@shared/types";
+import { captionStyles } from "@shared/captions";
 import { renderSteps, SIZES } from "@shared/options";
 import { resourcesDir } from "../paths";
-import { abortError, ffmpegPath, runFfmpeg } from "./ffmpeg";
+import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 import { mixAudio, prepareVoice, ttsCached, type Clip } from "./audio";
-import { FULL, zoomRect, type Rect } from "./zoom";
+import { FULL, zoomRect } from "./zoom";
 
 const FPS = 30;
 const LIMIT_S = 330; // a demo that plays longer than this never finished
@@ -27,7 +28,15 @@ const LIMIT_S = 330; // a demo that plays longer than this never finished
 export const CAPTION_HOLD = { base: 1.2, perWord: 0.45 };
 const FADE_S = 0.15; // caption fade in/out
 
-const isRender = () => process.argv.includes("--replix-render");
+/** The caption fonts bundled in resources/render/fonts (frame.js declares their @font-face). */
+const FONTS: Record<CaptionFont, string> = {
+  sans: '"Inter", sans-serif',
+  serif: '"DM Serif Display", Georgia, serif',
+  mono: '"JetBrains Mono", monospace',
+  rounded: '"Nunito", sans-serif',
+  condensed: '"Oswald", "Arial Narrow", sans-serif',
+};
+
 const renderDir = () => join(resourcesDir(), "render");
 
 /* ---------------- the compositor window ---------------- */
@@ -61,7 +70,7 @@ function demoHtml(file: string): string {
   return head + html;
 }
 
-type View = { rect: Rect; cap: { text: string; alpha: number } | null };
+type View = { rect: Box; cap: { text: string; alpha: number } | null };
 type Probe = { timeline: Timeline; done: boolean; errors: string[] };
 
 type Demo = Probe & {
@@ -69,7 +78,7 @@ type Demo = Probe & {
   W: number;
   H: number;
   /** The letterbox rect: where the stage sits in the frame. */
-  box: Rect;
+  box: Box;
   /** Reloads the demo for capturing (the probe played it to the end). */
   replay(): Promise<void>;
   /** Frame i (at i/30 s) as raw BGRA, W×H. */
@@ -97,7 +106,9 @@ async function openDemo(file: string, options: Options): Promise<Demo> {
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     await win.loadFile(join(renderDir(), "frame.html"));
-    const box = await call<Rect>(win, `__frame.setup(${W}, ${H}, ${JSON.stringify(options)})`);
+    // Caption size scales with the frame's short side, as in the app's preview.
+    const caption = captionStyles(options, Math.min(W, H) / 540, FONTS);
+    const box = await call<Box>(win, `__frame.setup(${W}, ${H}, ${JSON.stringify(options)}, ${JSON.stringify(caption)})`);
     await call(win, `__frame.load(${JSON.stringify(html)})`);
     const probe = await call<Probe>(win, `__frame.probe(${LIMIT_S * 1000})`);
     const { captions, pointer } = probe.timeline;
@@ -200,27 +211,20 @@ export async function renderFrames(file: string, outDir: string, times: number[]
 
 /* ---------------- index.html → mp4 ---------------- */
 
-export type VideoResult = { video: string; thumb: string; frame: string; timeline: string; duration: number; caption: string | null };
+export type VideoResult = { video: string; thumb: string; frame: string; duration: number; caption: string | null };
 export type VideoOptions = { html: string; options: Options; out: string; progress?: string; signal?: AbortSignal };
 
-/** Renders a demo to an mp4, with thumb.jpg, frame.jpg and timeline.json next to it. */
-export function renderVideo(o: VideoOptions): Promise<VideoResult> {
-  return isRender() ? renderHere(o) : renderInChild(o);
-}
-
-async function renderHere(o: VideoOptions): Promise<VideoResult> {
+/** Renders a demo to an mp4, with thumb.jpg and frame.jpg next to it (in this process: the render CLI). */
+export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
   const out = resolve(o.out);
   const dir = dirname(out);
-  const files = { thumb: join(dir, "thumb.jpg"), frame: join(dir, "frame.jpg"), timeline: join(dir, "timeline.json") };
+  const files = { thumb: join(dir, "thumb.jpg"), frame: join(dir, "frame.jpg") };
   const { signal, options } = o;
   const labels = renderSteps(options);
   // One progress line per render step, labelled as the progress card lists them.
   const step = (prefix: string) => {
     const label = labels.find((l) => l.startsWith(prefix));
     if (label && o.progress) appendFileSync(o.progress, `${JSON.stringify({ t: "step", label })}\n`);
-  };
-  const check = () => {
-    if (signal?.aborted) throw abortError();
   };
   const d = await openDemo(o.html, options);
   mkdirSync(dir, { recursive: true });
@@ -263,7 +267,7 @@ async function renderHere(o: VideoOptions): Promise<VideoResult> {
     let clean: Buffer | null = null;
     const t0 = Date.now();
     for (let i = 0; i < N; i++) {
-      check();
+      signal?.throwIfAborted();
       if (i === cleanAt) clean = await d.capture(i, { rect: FULL, cap: null });
       const buf = await d.capture(i, d.view(i));
       if (!proc.stdin!.write(buf)) await Promise.race([once(proc.stdin!, "drain"), done]);
@@ -273,7 +277,7 @@ async function renderHere(o: VideoOptions): Promise<VideoResult> {
     const secs = (Date.now() - t0) / 1000;
     process.stderr.write(`rendered ${N} frames (${d.W}x${d.H}) in ${secs.toFixed(1)}s: ${(N / secs).toFixed(1)} fps, ${(secs / D).toFixed(2)}s per video second\n`);
     signal?.removeEventListener("abort", kill);
-    check();
+    signal?.throwIfAborted();
     if (code !== 0) throw new Error(`ffmpeg failed (${code}): ${ffErr.trim().split("\n").slice(-6).join("\n")}`);
     d.win.destroy();
     step("Adding captions"); // drawn into the frames
@@ -294,7 +298,7 @@ async function renderHere(o: VideoOptions): Promise<VideoResult> {
       if (v.err) process.stderr.write(`warning: voice skipped (${v.err.message}); the video has no voice\n`);
       clips = v.clips;
     }
-    check();
+    signal?.throwIfAborted();
     const clicks = tl.pointer.filter((p) => p.type === "click").map((p) => p.time);
     const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, music: options.music, signal, onMusic: () => step("Adding music") });
     if (audio) {
@@ -306,7 +310,6 @@ async function renderHere(o: VideoOptions): Promise<VideoResult> {
     const still = image(clean!, d.W, d.H);
     writeFileSync(files.thumb, still.resize({ width: 640, quality: "best" }).toJPEG(85));
     writeFileSync(files.frame, still.crop({ x: d.box.x, y: d.box.y, width: d.box.w, height: d.box.h }).resize({ width: 1280, height: 800, quality: "best" }).toJPEG(90));
-    writeFileSync(files.timeline, JSON.stringify(tl, null, 2));
     return { video: out, ...files, duration: D, caption: first?.text ?? null };
   } finally {
     ff?.kill("SIGKILL");
@@ -325,15 +328,15 @@ function renderArgv(): string[] {
   return app.isPackaged ? [process.execPath, ...noSandbox, "--replix-render"] : [process.execPath, app.getAppPath(), ...noSandbox, "--replix-render"];
 }
 
-const shellQuote = (s: string) =>
-  process.platform === "win32" ? (/[\s"]/.test(s) ? `"${s.replace(/"/g, '\\"')}"` : s) : /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
+export const shellQuote = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
 /** The shell command line prefix of the render CLI (job.json `tools`). */
 export function renderCommand(): string {
   return renderArgv().map(shellQuote).join(" ");
 }
 
-function renderInChild(o: VideoOptions): Promise<VideoResult> {
+/** renderVideo in a child process (the render CLI's `video` command). */
+export function renderInChild(o: VideoOptions): Promise<VideoResult> {
   const out = resolve(o.out);
   const optionsFile = join(dirname(out), "options.json");
   mkdirSync(dirname(out), { recursive: true });
@@ -344,7 +347,7 @@ function renderInChild(o: VideoOptions): Promise<VideoResult> {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolvePromise, reject) => {
-    if (o.signal?.aborted) return reject(abortError());
+    if (o.signal?.aborted) return reject(o.signal.reason);
     const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let err = "";
@@ -359,7 +362,7 @@ function renderInChild(o: VideoOptions): Promise<VideoResult> {
     child.on("error", reject);
     child.on("close", (code) => {
       o.signal?.removeEventListener("abort", stop);
-      if (o.signal?.aborted) return reject(abortError());
+      if (o.signal?.aborted) return reject(o.signal.reason);
       const last = stdout.trim().split("\n").pop() ?? "";
       if (code === 0) {
         try {

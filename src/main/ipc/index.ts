@@ -1,15 +1,14 @@
 // ipcMain handlers for every ReplixApi method. Channel = "<namespace>:<method>".
 // Inputs come from the renderer: shapes are checked here, at the trust boundary.
 import { isAbsolute } from "node:path";
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
-import { Events, type AppInfo, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
 import { MODELS, OPTION_KEYS, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
-import { cancelJob, listJobs, startJob } from "../claude";
+import { listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
-import { allowed, pickFolder, reveal, saveFile, statFolder } from "../files";
-
+import { allowed, pickFolder, reveal, saveFile } from "../files";
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
@@ -26,12 +25,13 @@ function checkChanges(v: unknown): DbChanges {
   for (const key of ["projects", "demos"] as const) {
     if (c[key] === undefined) continue;
     const part = obj(c[key], key);
-    for (const row of arr(part.upsert, `${key}.upsert`)) str(obj(row, key).id, `${key} id`);
-    for (const id of arr(part.remove, `${key}.remove`)) str(id, `${key} id`);
+    // Ids name folders (db.save removes <userData>/projects/<id>/…): plain ids only.
+    for (const row of arr(part.upsert, `${key}.upsert`)) id(obj(row, key).id, `${key} id`);
+    for (const r of arr(part.remove, `${key}.remove`)) id(r, `${key} id`);
   }
   for (const d of arr((c.demos as { upsert?: unknown[] } | undefined)?.upsert, "demos")) {
     const demo = obj(d, "demo");
-    str(demo.projectId, "demo projectId");
+    id(demo.projectId, "demo projectId");
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
@@ -63,35 +63,21 @@ function broadcast(channel: string, payload: unknown): void {
 const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
 
 export function registerIpc(): void {
-  const handle = (channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) => ipcMain.handle(channel, (e, ...args) => fn(e, ...args));
+  ipcMain.handle("cli:detect", () => detect());
 
-  handle("app:info", (): AppInfo => ({ version: app.getVersion(), platform: process.platform, userDataDir: app.getPath("userData"), e2e: process.env.REPLIX_E2E === "1" }));
-  handle("cli:detect", () => detect());
+  ipcMain.handle("db:load", () => db.load());
+  ipcMain.handle("db:save", (_e, changes) => db.save(checkChanges(changes)));
 
-  handle("db:load", () => db.load());
-  handle("db:save", (_e, changes) => db.save(checkChanges(changes)));
-
-  handle("files:pickFolder", (e) => pickFolder(win(e)));
-  handle("files:statFolder", (_e, path) => statFolder(str(path, "path")));
-  handle("files:save", (e, input) => {
+  ipcMain.handle("files:pickFolder", (e) => pickFolder(win(e)));
+  ipcMain.handle("files:save", (e, input) => {
     const i = obj(input, "save input");
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
-  handle("files:reveal", (_e, path) => reveal(str(path, "path")));
+  ipcMain.handle("files:reveal", (_e, path) => reveal(str(path, "path")));
 
-  handle("jobs:start", async (_e, kind, input) => {
+  ipcMain.handle("jobs:start", async (_e, kind, input) => {
     const [k, i] = await checkJob(kind, input);
     return startJob(k, i, (e) => broadcast(Events.job, e));
   });
-  handle("jobs:cancel", (_e, jobId) => cancelJob(str(jobId, "jobId")));
-  handle("jobs:list", () => listJobs());
-
-  handle("shell:openExternal", (_e, url) => openExternal(str(url, "url")));
-}
-
-/** Opens http(s)/mailto links in the default browser; anything else is refused. */
-export async function openExternal(url: string): Promise<void> {
-  const { protocol } = new URL(url);
-  if (!["http:", "https:", "mailto:"].includes(protocol)) throw new Error("Only web links can be opened");
-  await shell.openExternal(url);
+  ipcMain.handle("jobs:list", () => listJobs());
 }

@@ -1,7 +1,5 @@
 // Ordered schema migrations. `PRAGMA user_version` = how many have run.
 // Append a new string to change the schema; never edit one that shipped.
-// JSON columns hold the matching shared type (src/shared/types.ts).
-// NULL in an optional column means the field is absent on the object.
 export const migrations: string[] = [
   /* 1 */ `
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -81,7 +79,7 @@ export const migrations: string[] = [
   );
   CREATE INDEX jobs_status ON jobs(status);
   `,
-  /* 2: the minimal app. Old rows are not converted. */ `
+  /* 2: the minimal app. Old rows are not converted. Rows are saved whole: `data` is the JSON Project / Demo. */ `
   DROP TABLE messages;
   DROP TABLE versions;
   DROP TABLE jobs;
@@ -89,26 +87,11 @@ export const migrations: string[] = [
   DROP TABLE projects;
   DROP TABLE settings;
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-  CREATE TABLE projects (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    folder TEXT NOT NULL,
-    archived INTEGER NOT NULL DEFAULT 0,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-  );
+  CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE TABLE demos (
     id TEXT PRIMARY KEY,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    model TEXT NOT NULL,
-    tab TEXT NOT NULL,
-    options TEXT NOT NULL,
-    changed TEXT NOT NULL,
-    chat TEXT NOT NULL,
-    versions TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
+    data TEXT NOT NULL
   );
   CREATE INDEX demos_project ON demos(project_id);
   `,

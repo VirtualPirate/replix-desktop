@@ -5,14 +5,14 @@
 // downloaded from Hugging Face on first use into a cache shared by every Replix process
 // (cacheDir()/models); synthesized clips are cached by text+voice (cacheDir()/tts).
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { Music, Timeline, Voice } from "@shared/types";
 import { musicDir } from "../paths";
-import { ffmpegPath, probeDuration, runFfmpeg } from "./ffmpeg";
+import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 
 /** A voice clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
 export type Clip = { file: string; start: number; avail: number };
@@ -26,29 +26,25 @@ const MAX_TEMPO = 1.35;
 /**
  * Bundled beds (resources/music, see its LICENSES.md). Two licensed tracks; `calm-drive` and `pulse`
  * are pre-rendered variants of those files (seek + tempo/EQ already baked into the mp3).
+ * `lufs`: integrated loudness of the first 120 s (ffmpeg ebur128); measure again when a file changes.
  */
-const TRACKS: Record<Exclude<Music, "off">, string> = {
-  "soft-focus": "paulyudin-background-background-music-574010.mp3",
-  "calm-drive": "calm-drive.mp3",
-  "bright-start": "kornevmusic-upbeat-happy-corporate-487426.mp3",
-  pulse: "pulse.mp3",
+const TRACKS: Record<Exclude<Music, "off">, { file: string; lufs: number }> = {
+  "soft-focus": { file: "paulyudin-background-background-music-574010.mp3", lufs: -11.5 },
+  "calm-drive": { file: "calm-drive.mp3", lufs: -11.7 },
+  "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", lufs: -11.6 },
+  pulse: { file: "pulse.mp3", lufs: -10.1 },
 };
 
 /** Cache shared by the app and render-mode processes (their userData differ). */
-function cacheDir(): string {
-  if (process.env.REPLIX_CACHE_DIR) return process.env.REPLIX_CACHE_DIR;
-  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "replix");
-  if (process.platform === "win32") return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "replix", "cache");
-  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "replix");
-}
+const cacheDir = () =>
+  process.platform === "darwin" ? join(homedir(), "Library", "Caches", "replix") : join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "replix");
 
 const sha1 = (s: string) => createHash("sha1").update(s).digest("hex");
 
 /* ---------------- TTS ---------------- */
 
-type Kokoro = { stream(text: unknown, o: { voice: string; speed: number }): AsyncIterable<{ audio: { audio: Float32Array; sampling_rate: number } }> };
-type Splitter = { push(...t: string[]): void; close(): void };
-let model: Promise<{ tts: Kokoro; Splitter: new () => Splitter }> | null = null;
+type Kokoro = { generate(text: string, o: { voice: string }): Promise<{ save(path: string): Promise<void> }> };
+let model: Promise<Kokoro> | null = null;
 
 function kokoro() {
   model ??= (async () => {
@@ -56,29 +52,10 @@ function kokoro() {
     const req = createRequire(__filename);
     const tr = req("@huggingface/transformers");
     tr.env.cacheDir = join(cacheDir(), "models");
-    const { KokoroTTS, TextSplitterStream } = req("kokoro-js");
-    return { tts: await KokoroTTS.from_pretrained(MODEL, { dtype: "q8", device: "cpu" }), Splitter: TextSplitterStream };
+    return req("kokoro-js").KokoroTTS.from_pretrained(MODEL, { dtype: "q8", device: "cpu" });
   })();
   model.catch(() => (model = null));
   return model;
-}
-
-function writeWav(file: string, samples: Float32Array, rate: number) {
-  const b = Buffer.alloc(44 + samples.length * 2);
-  b.write("RIFF", 0);
-  b.writeUInt32LE(36 + samples.length * 2, 4);
-  b.write("WAVEfmt ", 8);
-  b.writeUInt32LE(16, 16);
-  b.writeUInt16LE(1, 20); // PCM
-  b.writeUInt16LE(1, 22); // mono
-  b.writeUInt32LE(rate, 24);
-  b.writeUInt32LE(rate * 2, 28);
-  b.writeUInt16LE(2, 32);
-  b.writeUInt16LE(16, 34);
-  b.write("data", 36);
-  b.writeUInt32LE(samples.length * 2, 40);
-  for (let i = 0; i < samples.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2);
-  writeFileSync(file, b);
 }
 
 /** True once the voice model is in the cache (first use downloads ~90 MB). */
@@ -90,23 +67,10 @@ async function speak(text: string, voice: Exclude<Voice, "off">): Promise<string
   const dir = join(cacheDir(), "tts");
   const file = join(dir, `${sha1(`${MODEL}|q8|${id}|1|${text}`)}.wav`);
   if (existsSync(file)) return file;
-  const { tts, Splitter } = await kokoro();
-  // Sentence by sentence (Kokoro truncates long inputs). The splitter must be closed, or the
-  // stream waits for more text forever.
-  const sentences = new Splitter();
-  sentences.push(text);
-  sentences.close();
-  const parts: Float32Array[] = [];
-  let rate = 24000;
-  for await (const { audio } of tts.stream(sentences, { voice: id, speed: 1 })) {
-    parts.push(audio.audio);
-    rate = audio.sampling_rate;
-  }
-  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
-  let o = 0;
-  for (const p of parts) all.set(p, (o += p.length) - p.length);
+  // One caption is a sentence or two: well under Kokoro's 510-token input.
+  const audio = await (await kokoro()).generate(text, { voice: id });
   mkdirSync(dir, { recursive: true });
-  writeWav(`${file}.tmp`, all, rate);
+  await audio.save(`${file}.tmp`);
   renameSync(`${file}.tmp`, file);
   return file;
 }
@@ -125,11 +89,17 @@ export async function prepareVoice(captions: Timeline["captions"], voice: Voice,
   return clips;
 }
 
+/** Seconds of a wav with a 44-byte header (Kokoro's float32 or older 16-bit cache files): data bytes / byte rate. */
+function wavSeconds(file: string): number {
+  const b = readFileSync(file);
+  return (b.length - 44) / b.readUInt32LE(28);
+}
+
 /* ---------------- mix ---------------- */
 
 /** Integrated loudness via ffmpeg's ebur128 summary (stderr). */
-function lufs(file: string, inputArgs: string[] = []): number | null {
-  const r = spawnSync(ffmpegPath(), ["-hide_banner", "-nostats", ...inputArgs, "-i", file, "-af", "ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 24 });
+function lufs(file: string): number | null {
+  const r = spawnSync(ffmpegPath(), ["-hide_banner", "-nostats", "-i", file, "-af", "ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 24 });
   const m = /Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? "");
   const v = m ? parseFloat(m[1]) : NaN;
   return Number.isFinite(v) && v > -70 ? v : null;
@@ -174,7 +144,7 @@ export async function mixAudio(o: {
     const chains: string[] = [];
     o.clips.forEach((c, i) => {
       args.push("-i", c.file);
-      const len = probeDuration(c.file);
+      const len = wavSeconds(c.file);
       let f = `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono`;
       if (len > c.avail) {
         const tempo = len / c.avail;
@@ -189,7 +159,8 @@ export async function mixAudio(o: {
     await runFfmpeg([...args, "-filter_complex", `${chains.join(";")};${silence(D, "mono")}[sil];[sil]${ins}amix=inputs=${o.clips.length + 1}:duration=first:normalize=0:dropout_transition=0,atrim=0:${n3(D)}[out]`, "-map", "[out]", "-ar", "48000", narr], o.signal);
   }
 
-  const music = o.music === "off" ? null : join(musicDir(), TRACKS[o.music]);
+  const track = o.music === "off" ? null : TRACKS[o.music];
+  const music = track && join(musicDir(), track.file);
   if (music) {
     o.onMusic?.();
     if (!existsSync(music)) throw new Error(`music file not found: ${music}`);
@@ -209,7 +180,7 @@ export async function mixAudio(o: {
     buses.push("[narr]");
   }
   if (music) {
-    const gain = (narr ? -22 : -18) - (lufs(music, ["-t", n3(Math.min(D, 120))]) ?? -14);
+    const gain = (narr ? -22 : -18) - track!.lufs;
     args.push("-stream_loop", "-1", "-i", music);
     let f = `[${idx++}:a]atrim=0:${n3(D)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB`;
     if (narr) {

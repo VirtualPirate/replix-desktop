@@ -1,27 +1,24 @@
 // The SQLite database (<userData>/replix.db) on node:sqlite. Electron-free so
-// db.check.ts runs it under plain Node. Schema: ./migrations.ts.
-import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
+// db.check.ts runs it under plain Node. Schema: ./migrations.ts. Rows are whole JSON objects.
+import { rmSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { DbChanges, DbSnapshot } from "@shared/ipc";
-import type { Demo, Project } from "@shared/types";
+import type { Demo } from "@shared/types";
 import { migrations } from "./migrations";
 
 // Loaded at runtime: the bundler's builtin list (from the build machine's Node) may not know node:sqlite.
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Row = Record<string, any>;
+type Row = Record<string, string>;
 
 let db: Database | null = null;
-const stmts = new Map<string, StatementSync>();
+/** <userData>/projects (next to replix.db): the folders removals delete. */
+let files = "";
 
 function conn(): Database {
   if (!db) throw new Error("database is not open");
   return db;
-}
-function st(sql: string): StatementSync {
-  let s = stmts.get(sql);
-  if (!s) stmts.set(sql, (s = conn().prepare(sql)));
-  return s;
 }
 function tx<T>(d: Database, fn: () => T): T {
   d.exec("BEGIN IMMEDIATE");
@@ -37,7 +34,7 @@ function tx<T>(d: Database, fn: () => T): T {
 
 /** Runs every migration at index ≥ user_version, each in its own transaction. */
 export function migrate(d: Database, list: string[] = migrations): void {
-  const current = (d.prepare("PRAGMA user_version").get() as Row).user_version as number;
+  const current = (d.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
   for (let i = current; i < list.length; i++) {
     tx(d, () => {
       d.exec(list[i]);
@@ -49,89 +46,59 @@ export function migrate(d: Database, list: string[] = migrations): void {
 export function openDb(file: string): void {
   closeDb();
   db = new DatabaseSync(file);
+  files = join(dirname(file), "projects");
   db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 2000;");
   migrate(db);
 }
 
 export function closeDb(): void {
-  stmts.clear();
   db?.close();
   db = null;
 }
 
-/* ---------------- row mapping ---------------- */
-
-const projectRow = (p: Project) => ({
-  id: p.id,
-  name: p.name,
-  folder: p.folder,
-  archived: p.archived ? 1 : 0,
-  created_at: p.createdAt,
-  updated_at: p.updatedAt,
-});
-const projectOf = (r: Row): Project => ({
-  id: r.id,
-  name: r.name,
-  folder: r.folder,
-  archived: !!r.archived,
-  createdAt: r.created_at,
-  updatedAt: r.updated_at,
-});
-
-const demoRow = (d: Demo) => ({
-  id: d.id,
-  project_id: d.projectId,
-  name: d.name,
-  model: d.model,
-  tab: d.tab,
-  options: JSON.stringify(d.options),
-  changed: JSON.stringify(d.changed),
-  chat: JSON.stringify(d.chat),
-  versions: JSON.stringify(d.versions),
-  created_at: d.createdAt,
-  updated_at: d.updatedAt,
-});
-const demoOf = (r: Row): Demo => ({
-  id: r.id,
-  projectId: r.project_id,
-  name: r.name,
-  model: r.model,
-  tab: r.tab,
-  options: JSON.parse(r.options),
-  changed: JSON.parse(r.changed),
-  chat: JSON.parse(r.chat),
-  versions: JSON.parse(r.versions),
-  createdAt: r.created_at,
-  updatedAt: r.updated_at,
-});
-
-const upsertSql = (table: string, row: object, key: string) => {
-  const cols = Object.keys(row);
-  // ON CONFLICT DO UPDATE, never INSERT OR REPLACE: REPLACE deletes the row first and would cascade.
-  return `INSERT INTO ${table} (${cols.join(", ")}) VALUES (${cols.map((c) => `:${c}`).join(", ")}) ON CONFLICT(${key}) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(", ")}`;
-};
-const upsert = (table: string, row: Row, key: string) => st(upsertSql(table, row, key)).run(row);
-
-/* ---------------- API ---------------- */
-
 export function load(): DbSnapshot {
-  const settings = new Map((st("SELECT key, value FROM settings").all() as Row[]).map((r) => [r.key, JSON.parse(r.value)]));
+  const d = conn();
+  const rows = (sql: string) => (d.prepare(sql).all() as Row[]).map((r) => JSON.parse(r.data));
+  const settings = new Map((d.prepare("SELECT key, value FROM settings").all() as Row[]).map((r) => [r.key, JSON.parse(r.value)]));
   return {
-    projects: (st("SELECT * FROM projects ORDER BY created_at, id").all() as Row[]).map(projectOf),
-    demos: (st("SELECT * FROM demos ORDER BY created_at, id").all() as Row[]).map(demoOf),
+    projects: rows("SELECT data FROM projects ORDER BY rowid"),
+    demos: rows("SELECT data FROM demos ORDER BY rowid"),
     settings: { cli: settings.get("cli") ?? null, model: settings.get("model") ?? null },
   };
 }
 
-/** Applies a batch from the renderer in one transaction. */
+/** A demo's folder, and the folders its versions' files are in (a duplicate's point at the original's). */
+function demoDirs(demo: Demo): string[] {
+  const dirs = [join(files, demo.projectId, "demos", demo.id)];
+  for (const v of demo.versions) {
+    const m = /^([\w-]+)\/demos\/([\w-]+)\//.exec(relative(files, String(v.video)));
+    if (m) dirs.push(join(files, m[1], "demos", m[2]));
+  }
+  return dirs;
+}
+
+/** Applies a batch from the renderer in one transaction, then deletes the files of removed demos and projects. */
 export function save(changes: DbChanges): void {
-  tx(conn(), () => {
-    for (const p of changes.projects?.upsert ?? []) upsert("projects", projectRow(p), "id");
-    for (const d of changes.demos?.upsert ?? []) upsert("demos", demoRow(d), "id");
-    for (const id of changes.demos?.remove ?? []) st("DELETE FROM demos WHERE id = ?").run(id);
-    for (const id of changes.projects?.remove ?? []) st("DELETE FROM projects WHERE id = ?").run(id);
-    for (const [key, value] of Object.entries(changes.settings ?? {})) {
-      if (value !== undefined) upsert("settings", { key, value: JSON.stringify(value) }, "key");
+  const d = conn();
+  const dirs: string[] = [];
+  tx(d, () => {
+    // ON CONFLICT DO UPDATE, never INSERT OR REPLACE: REPLACE deletes the row first and would cascade.
+    for (const p of changes.projects?.upsert ?? [])
+      d.prepare("INSERT INTO projects (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").run(p.id, JSON.stringify(p));
+    for (const x of changes.demos?.upsert ?? [])
+      d.prepare("INSERT INTO demos (id, project_id, data) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, data = excluded.data").run(x.id, x.projectId, JSON.stringify(x));
+    const removed = (rows: unknown[]) => rows.forEach((r) => dirs.push(...demoDirs(JSON.parse((r as Row).data))));
+    for (const id of changes.demos?.remove ?? []) removed(d.prepare("DELETE FROM demos WHERE id = ? RETURNING data").all(id));
+    for (const id of changes.projects?.remove ?? []) {
+      removed(d.prepare("DELETE FROM demos WHERE project_id = ? RETURNING data").all(id));
+      d.prepare("DELETE FROM projects WHERE id = ?").run(id);
+      dirs.push(join(files, id));
     }
+    for (const [key, value] of Object.entries(changes.settings ?? {}))
+      if (value !== undefined) d.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
   });
+  // Kept while a remaining demo (a duplicate) still uses files in it. ponytail: a project folder kept that way
+  // stays behind (its .claude/ and empty demos/) once the duplicate's files are gone.
+  const used = d.prepare("SELECT 1 FROM demos WHERE instr(data, ?) > 0");
+  for (const dir of new Set(dirs)) if (!used.get(JSON.stringify(`${dir}/`).slice(1, -1))) rmSync(dir, { recursive: true, force: true });
 }

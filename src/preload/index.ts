@@ -1,5 +1,5 @@
 // Exposes window.replix (ReplixApi, src/shared/ipc.ts). Requires only "electron", so it runs sandboxed.
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer } from "electron";
 import { Events, type ReplixApi } from "@shared/ipc";
 
 const invoke =
@@ -7,20 +7,7 @@ const invoke =
   (...args: unknown[]) =>
     ipcRenderer.invoke(channel, ...args);
 
-function on<T>(channel: string, cb: (payload: T) => void): () => void {
-  const listener = (_e: unknown, payload: T) => cb(payload);
-  ipcRenderer.on(channel, listener);
-  return () => ipcRenderer.removeListener(channel, listener);
-}
-
-/** rx-file://local/<absolute path, each segment URL-encoded>. Windows "C:\a" → rx-file://local/C%3A/a. */
-const fileUrl = (path: string) => {
-  const p = path.replace(/\\/g, "/");
-  return `rx-file://local${p.startsWith("/") ? "" : "/"}${p.split("/").map(encodeURIComponent).join("/")}`;
-};
-
 const api: ReplixApi = {
-  app: { info: invoke("app:info") as ReplixApi["app"]["info"] },
   cli: { detect: invoke("cli:detect") as ReplixApi["cli"]["detect"] },
   db: {
     load: invoke("db:load") as ReplixApi["db"]["load"],
@@ -28,19 +15,20 @@ const api: ReplixApi = {
   },
   files: {
     pickFolder: invoke("files:pickFolder") as ReplixApi["files"]["pickFolder"],
-    statFolder: invoke("files:statFolder") as ReplixApi["files"]["statFolder"],
-    pathFor: (file) => webUtils.getPathForFile(file),
     save: invoke("files:save") as ReplixApi["files"]["save"],
     reveal: invoke("files:reveal") as ReplixApi["files"]["reveal"],
-    url: fileUrl,
+    // rx-file://local/<absolute path, each segment URL-encoded>
+    url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
   },
   jobs: {
     start: invoke("jobs:start") as ReplixApi["jobs"]["start"],
-    cancel: invoke("jobs:cancel") as ReplixApi["jobs"]["cancel"],
     list: invoke("jobs:list") as ReplixApi["jobs"]["list"],
-    onEvent: (cb) => on(Events.job, cb),
+    onEvent: (cb) => {
+      const listener = (_e: unknown, payload: Parameters<typeof cb>[0]) => cb(payload);
+      ipcRenderer.on(Events.job, listener);
+      return () => ipcRenderer.removeListener(Events.job, listener);
+    },
   },
-  shell: { openExternal: invoke("shell:openExternal") as ReplixApi["shell"]["openExternal"] },
 };
 
 contextBridge.exposeInMainWorld("replix", api);

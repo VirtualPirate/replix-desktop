@@ -2,12 +2,12 @@
 // a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
 // whose step lines become the run card's steps.
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, watch, writeFileSync, type FSWatcher } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { JobKind, Options } from "@shared/types";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { projectDir, skillDir, versionDir } from "../paths";
-import { renderCommand, renderVideo } from "../render";
+import { renderCommand, renderInChild, shellQuote as q } from "../render";
 import { JobError, installSkill, isAbort, runClaude } from "./run";
 
 type Emit = (e: JobEvent) => void;
@@ -20,7 +20,7 @@ const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30 };
 
 export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: Emit): { jobId: string } {
   const jobId = randomUUID();
-  const info: JobInfo = { jobId, kind, projectId: input.projectId, demoId: input.demoId, runId: input.runId, version: input.version, startedAt: Date.now() };
+  const info: JobInfo = { jobId, kind, projectId: input.projectId, demoId: input.demoId, runId: input.runId, version: input.version };
   const ctrl = new AbortController();
   jobs.set(jobId, { info, ctrl });
   // A hung CLI or render must not keep a run card spinning forever.
@@ -30,7 +30,7 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
   let closed = false;
   const send = (e: Body) => {
     if (closed) return;
-    if (e.type === "done" || e.type === "error" || e.type === "cancelled") closed = true;
+    if (e.type !== "steps") closed = true;
     emit({ ...info, ...e } as JobEvent);
   };
   const run = (kind === "make" ? make : render) as (i: JobInputs[K], c: Ctx) => Promise<RenderResult>;
@@ -40,7 +40,7 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
       .then((result) => send({ type: "done", result }))
       .catch((err) => {
         if (timedOut) return send({ type: "error", message: `This took longer than ${limit} minutes, so Replix stopped it. Try again.` });
-        if (isAbort(err) || ctrl.signal.aborted) return send({ type: "cancelled" });
+        if (isAbort(err) || ctrl.signal.aborted) return; // the app is quitting
         if (!(err instanceof JobError)) console.error(`[jobs] ${kind} failed`, err);
         send({ type: "error", message: err instanceof JobError ? err.message : `Something went wrong: ${(err as Error)?.message ?? err}` });
       })
@@ -52,9 +52,6 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
   return { jobId };
 }
 
-export function cancelJob(jobId: string): void {
-  jobs.get(jobId)?.ctrl.abort();
-}
 export function listJobs(): JobInfo[] {
   return [...jobs.values()].map((j) => j.info);
 }
@@ -65,8 +62,6 @@ export function cancelAll(): void {
 
 /* ---------------- helpers ---------------- */
 
-const q = (p: string) => (/[^\w@%+=:,./-]/.test(p) ? `"${p.replace(/(["\\$`])/g, "\\$1")}"` : p);
-
 /** v<N>/ recreated empty: a retry starts clean. */
 function freshDir(i: { projectId: string; demoId: string; version: number }) {
   const dir = versionDir(i.projectId, i.demoId, i.version);
@@ -75,7 +70,7 @@ function freshDir(i: { projectId: string; demoId: string; version: number }) {
   return dir;
 }
 
-/** Follows a progress.jsonl as it grows (fs.watch for latency, polling as the fallback). */
+/** Follows a progress.jsonl as it grows (polled every 500 ms). */
 function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
   let offset = 0;
   let rest = "";
@@ -104,17 +99,10 @@ function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
       }
     }
   };
-  let watcher: FSWatcher | null = null;
-  try {
-    watcher = watch(dirname(file), (_e, name) => name === basename(file) && drain());
-  } catch {
-    /* polling only */
-  }
   const timer = setInterval(drain, 500);
   return {
     stop() {
       drain();
-      watcher?.close();
       clearInterval(timer);
     },
   };
@@ -144,7 +132,7 @@ async function withSteps<T>(progress: string, ctx: Ctx, work: () => Promise<T>):
 async function record(dir: string, options: Options, progress: string, signal: AbortSignal): Promise<RenderResult> {
   const html = join(dir, "index.html");
   try {
-    const r = await renderVideo({ html, options, out: join(dir, "video.mp4"), progress, signal });
+    const r = await renderInChild({ html, options, out: join(dir, "video.mp4"), progress, signal });
     return { html, video: r.video, thumb: r.thumb, frame: r.frame, duration: r.duration, caption: r.caption };
   } catch (e) {
     if (isAbort(e) || signal.aborted) throw e;
@@ -169,6 +157,9 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const html = join(dir, "index.html");
   writeFileSync(html, start);
   const progress = join(dir, "progress.jsonl");
+  // The stills Claude checks are composed with the user's options (format, captions, zoom).
+  const optionsFile = join(dir, "options.json");
+  writeFileSync(optionsFile, JSON.stringify(i.options, null, 2));
   const cli = renderCommand();
   const progressCmd = `node ${q(join(skill, "scripts", "progress.mjs"))}`;
   const jobFile = join(dir, "job.json");
@@ -185,7 +176,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
         changed: i.changed,
         repo: i.folder,
         progress,
-        tools: { progress: `${progressCmd} ${q(progress)}`, timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))}` },
+        tools: { progress: `${progressCmd} ${q(progress)}`, timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` },
       },
       null,
       2,

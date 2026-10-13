@@ -3,7 +3,8 @@
  * stage inside the letterbox rect; the caption layer is in frame coordinates on top. The render
  * engine (src/main/render/index.ts) drives it:
  *
- *   __frame.setup(W, H, options) → the letterbox rect { x, y, w, h }
+ *   __frame.setup(W, H, options, caption) → the letterbox rect { x, y, w, h }; `caption` = { box, text } styles
+ *                                         (src/shared/captions.ts, resolved in main with the fonts below)
  *   __frame.load(html, captionText)   (re)loads the demo and waits until its play() started
  *   __frame.probe(limitMs) → { timeline, done, errors }   plays to the end, 1/30 s per step
  *   __frame.show(i, { rect, cap }, mark)   frame i: zoom to `rect` (stage px), caption `cap` ({ text, alpha } or null)
@@ -37,13 +38,6 @@
     Oswald: ["oswald-{s}-wght-normal.woff2", "200 700"],
     "DM Serif Display": ["dm-serif-display-{s}-400-normal.woff2", "400"],
   };
-  const CAPTION_FAMILY = {
-    sans: '"Inter", sans-serif',
-    serif: '"DM Serif Display", Georgia, serif',
-    mono: '"JetBrains Mono", monospace',
-    rounded: '"Nunito", sans-serif',
-    condensed: '"Oswald", "Arial Narrow", sans-serif',
-  };
   {
     const st = document.createElement("style");
     st.textContent = Object.entries(FONTS)
@@ -56,71 +50,9 @@
     document.head.appendChild(st);
   }
 
-  /* ---------------- captions (lib/captions.ts, sizes × k) ---------------- */
-
-  function rgba(hex, alpha) {
-    const h = String(hex || "#000000").replace("#", "");
-    const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16) || 0;
-    return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${alpha})`;
-  }
-  const isDark = (hex) => {
-    const n = parseInt(String(hex || "#ffffff").replace("#", "").padEnd(6, "0").slice(0, 6), 16) || 0;
-    return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 90;
-  };
-
-  function captionStyles(c, k) {
-    const size = Math.max(10, (Number(c.captionSize) || 28) * k);
-    const a = (c.captionFillOpacity ?? 60) / 100;
-    const color = c.captionColor || "#ffffff";
-    const fill = c.captionFillColor || "#000000";
-    const upper = c.captionCase === "upper";
-    const text = {
-      fontFamily: CAPTION_FAMILY[c.captionFont] || CAPTION_FAMILY.sans,
-      fontWeight: String(c.captionWeight || 500),
-      fontSize: px(size),
-      color,
-      textTransform: upper ? "uppercase" : "none",
-      letterSpacing: upper ? "0.04em" : "normal",
-    };
-    const box = {};
-    const pad = `${8 * k}px ${12 * k}px`;
-    switch (c.captionFill) {
-      case "solid":
-        Object.assign(box, { background: rgba(fill, a), padding: pad, borderRadius: px(6 * k) });
-        break;
-      case "glass":
-        Object.assign(box, {
-          background: rgba("#16161a", Math.max(0.12, a * 0.8)),
-          backdropFilter: `blur(${14 * k}px) saturate(160%)`,
-          border: `${k}px solid ${rgba("#ffffff", 0.22)}`,
-          boxShadow: `inset 0 ${k}px 0 rgb(255 255 255 / 0.18), 0 ${8 * k}px ${24 * k}px rgb(0 0 0 / 0.3)`,
-          padding: pad,
-          borderRadius: px(12 * k),
-        });
-        if (!isDark(color)) text.textShadow = `0 ${k}px ${2 * k}px rgb(0 0 0 / 0.35)`;
-        break;
-      case "highlight":
-        Object.assign(text, {
-          background: rgba(fill, Math.max(a, 0.2)),
-          padding: "0.08em 0.35em",
-          borderRadius: px(6 * k),
-          boxDecorationBreak: "clone",
-          webkitBoxDecorationBreak: "clone",
-          lineHeight: "1.55",
-        });
-        break;
-      case "outline":
-        Object.assign(text, { webkitTextStroke: `${Math.max(1.5 * k, size / 12)}px ${fill}`, paintOrder: "stroke fill" });
-        break;
-      default:
-        if (!isDark(color)) text.textShadow = `0 0 ${k}px rgb(0 0 0), 0 0 ${2 * k}px rgb(0 0 0 / 0.85), 0 ${k}px ${3 * k}px rgb(0 0 0 / 0.7), 0 0 ${14 * k}px rgb(0 0 0 / 0.45)`;
-    }
-    return { box, text };
-  }
-
   /* ---------------- the demo ---------------- */
 
-  function setup(W, H, o) {
+  function setup(W, H, o, caption) {
     Object.assign($("frame").style, { width: px(W), height: px(H) });
     $("mark").style.top = px(H);
     scale = Math.min(W / SW, H / SH);
@@ -129,10 +61,8 @@
     const box = { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w, h };
     // Rounded like the skeleton's #stage, so its page background never shows in the corners.
     Object.assign($("clip").style, { left: px(box.x), top: px(box.y), width: px(w), height: px(h), borderRadius: px(14 * scale) });
-    // Caption size scales with the frame's short side, as in the app's preview.
-    const st = captionStyles(o, Math.min(W, H) / 540);
-    Object.assign(capBox.style, st.box);
-    Object.assign(capText.style, st.text);
+    Object.assign(capBox.style, caption.box);
+    Object.assign(capText.style, caption.text);
     row.className = `cap-row ${["top", "middle", "bottom"].includes(o.captionPosition) ? o.captionPosition : "bottom"}`;
     caps.style.transform = `translate(${Number(o.captionX) || 0}%, ${Number(o.captionY) || 0}%)`;
     return box;

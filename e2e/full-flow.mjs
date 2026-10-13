@@ -19,14 +19,7 @@ import { fileURLToPath } from "node:url";
 
 const desktop = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const { _electron } = (() => {
-  for (const p of ["playwright", join(desktop, "..", "node_modules", "playwright"), "playwright-core"]) {
-    try {
-      return require(p);
-    } catch {}
-  }
-  throw new Error("playwright not found");
-})();
+const { _electron } = require("playwright-core");
 
 const arg = (name, d) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -415,6 +408,7 @@ const run = {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     check("demo menu: Delete", await until(async () => !(await db()).demos.some((x) => x.name === "Second demo")));
+    check("Delete keeps the files the original still plays", existsSync(latest(d).video));
     await page.evaluate(() => (location.hash = "#/"));
     await sleep(500);
     await shot("15-projects");
@@ -433,6 +427,7 @@ const run = {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     check("project menu: Delete", await until(async () => !(await db()).projects.some((x) => x.id === copyId)));
+    check("Delete removes the project's folder, keeps the original's files", !existsSync(join(userData, "projects", copyId)) && existsSync(latest(d).video));
     await page.evaluate(() => (location.hash = "#/"));
     await projectCard().getByRole("button", { name: /options$/ }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();

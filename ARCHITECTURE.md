@@ -8,14 +8,15 @@ it with more prompts or option edits. Every message that runs makes a new versio
 desktop/
   electron.vite.config.ts
   src/
-    shared/            types.ts (domain), options.ts (option values, labels, validation), ipc.ts (IPC contract)
+    shared/            types.ts (domain), options.ts (option values, labels, validation), ipc.ts (IPC contract),
+                       captions.ts (the caption style resolver: app preview and render)
     main/              the backend (Node, Electron main process)
       index.ts         entry: the render CLI (--replix-render) or the app
       app.ts           app lifecycle, window, wires the modules below
       db/              node:sqlite database + migrations
       ipc/             ipcMain handlers for every ReplixApi method
       cli.ts           finds `claude` and runs `claude --version`
-      files.ts         folder picker/stat, save dialog, rx-file:// protocol
+      files.ts         folder picker, save dialog, rx-file:// protocol
       claude/          runs Claude Code (`claude -p … --output-format stream-json`) and the job manager
       render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
@@ -41,48 +42,42 @@ desktop/
 ## IPC
 
 Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespace>:<method>"`, e.g.
-`ipcRenderer.invoke("jobs:start", kind, input)`. Synchronous helpers (`files.pathFor`, `files.url`) are implemented
-in preload without IPC. Never expose `ipcRenderer` itself.
+`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url` is implemented in preload without IPC. Never expose
+`ipcRenderer` itself. Links (`target="_blank"`, navigations) leave for the default browser (http(s)/mailto only).
 
 | Method | |
 |---|---|
-| `app.info()` | version, platform, userData, `e2e` |
 | `cli.detect()` | the Claude Code CLI (`{ version, path }`) or null |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model }` |
-| `files.pickFolder()` / `statFolder(path)` / `pathFor(file)` | the project folder |
+| `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
-| `jobs.start(kind, input)` / `cancel` / `list` / `onEvent` | `make` and `render` jobs |
-| `shell.openExternal(url)` | http(s)/mailto only |
+| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (no cancel: quitting the app kills them) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (one of
 `MODELS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
-`previous` inside `<userData>`.
+`previous` inside `<userData>`. `db:save` checks row shapes and that every id is such an id (ids name folders).
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
 `PRAGMA user_version` is the schema version. `db/migrations.ts` is an ordered array of SQL strings; on open, every
 migration with index ≥ user_version runs in a transaction and bumps user_version. Add a migration to change the
 schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs).
+Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model
-CREATE TABLE projects (
-  id TEXT PRIMARY KEY, name TEXT NOT NULL,
-  folder TEXT NOT NULL,                       -- absolute path of the code folder
-  archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, model TEXT NOT NULL, tab TEXT NOT NULL,
-  options TEXT NOT NULL,                      -- JSON Options: the Tools panel
-  changed TEXT NOT NULL,                      -- JSON OptionKey[]: yellow pills
-  chat TEXT NOT NULL,                         -- JSON ChatMessage[]
-  versions TEXT NOT NULL,                     -- JSON Version[]
-  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+  data TEXT NOT NULL);                                                   -- JSON Demo
 CREATE INDEX demos_project ON demos(project_id);
 ```
 
-`load(save(x))` deep-equals `x`. Check: `npm run check:db`.
+`load(save(x))` deep-equals `x` (rows in insertion order). A removal in `db.save` also deletes the files, after the
+commit: `projects/<projectId>/demos/<demoId>/` for a demo (and the folders its versions' files are in), and
+`projects/<projectId>/` for a project, each unless a remaining demo still points into it (Duplicate shares the
+original's files). Check: `npm run check:db`.
 
 ## Files on disk
 
@@ -94,13 +89,15 @@ CREATE INDEX demos_project ON demos(project_id);
     demos/<demoId>/v<N>/                         one folder per version; older ones never change
       job.json  progress.jsonl  claude.log       make job only
       index.html                                 the demo: Claude's transcription of the UI + play() script
-      options.json  timeline.json                what it was rendered with; what it does over time
+      options.json                               what it is rendered with (written before Claude runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
       stills/                                    PNGs Claude rendered to check its work
 ```
 
 `rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only
-(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`), with Range support for `<video>`.
+(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`) through `net.fetch` of the
+`file:` URL. Chromium's file loader answers a Range with the bytes but a 200 and no Content-Range/Length, so a
+`bytes=a-[b]` request gets a 206 with both (without them `<video>` can't seek).
 
 ## Jobs (`main/claude`)
 
@@ -114,7 +111,8 @@ v2+), writes `job.json` and runs:
 
 ```
 claude -p "/create-product-demo-video <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
-       --setting-sources project,local --strict-mcp-config --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5>
+       --setting-sources project,local --strict-mcp-config --permission-prompts none
+       --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5>
        --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
 ```
 
@@ -135,7 +133,8 @@ is unchanged when Claude exits, the run fails ("Claude Code stopped before it wr
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",
-  "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …", "frames": "<render cli> frames … …/stills" }
+  "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …",
+             "frames": "<render cli> frames … …/stills --options …/options.json" }   // Claude appends the times
 }
 ```
 
@@ -171,25 +170,32 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 
 ```
 <electron> <app> --no-sandbox --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl]
-<electron> <app> --no-sandbox --replix-render frames <index.html> <outDir> <t1,t2,…> [--options options.json] [--format 9:16]
+<electron> <app> --no-sandbox --replix-render frames <index.html> <outDir> <t1,t2,…> [--options options.json]
 <electron> <app> --no-sandbox --replix-render timeline <index.html>
 ```
 
 A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
-`process.resourcesPath`. The app runs `video` as a child process (the UI stays responsive, TTS stays out of the
-app process). TTS clips, the voice model (Kokoro-82M q8, downloaded on first use) and the click sound are cached in
-`~/.cache/replix` (per-OS cache dir).
+`process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
+`{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, captions, voice,
+music and zoom (defaults: `DEFAULT_OPTIONS`). The app runs `video` as a child process (the UI stays responsive,
+TTS stays out of the app process). TTS clips (`kokoro-js` `generate` + `save`, one wav per caption), the voice model
+(Kokoro-82M q8, downloaded on first use) and the click sound are cached in `$XDG_CACHE_HOME/replix` (default
+`~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
   1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe; auto zoom inside
-  the letterbox rect; captions on top in frame coordinates, in the user's style (`k = min(W, H) / 540`).
+  the letterbox rect; captions on top in frame coordinates, in the user's style: main resolves it with
+  `src/shared/captions.ts` (`k = min(W, H) / 540`, the render's bundled fonts) and passes it to `__frame.setup`.
 - **Deterministic time** (`resources/render/clock.js`, inserted as the first script of `index.html`): a virtual
   clock replaces timers, `requestAnimationFrame`, `Date` and `performance.now`, drives every Web Animation's
   `currentTime` (CSS transitions and animations included) and tweens smooth scrolls.
 - **Pipeline**: pass 1 plays the page on the virtual clock to the end → timeline; pass 2 steps it frame by frame
   at 30 fps, applies zoom and captions, captures each frame (marker row → `paint` bitmap) into ffmpeg (H.264,
   yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
-  Kokoro clip per caption at its start, the music bed with ducking under the voice, click sounds; mixed and muxed.
+  Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
+  read from the wav header), the music bed with ducking under the voice, click sounds; mixed and muxed. Voice is
+  normalised to -16 LUFS (measured per render); music to -18 LUFS alone / -22 under the voice from the per-track
+  loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes).
 - Render windows load only local files, data/blob URLs and Google Fonts; the network is otherwise blocked.
 
 ## The skill (`resources/skill/create-product-demo-video`)
@@ -207,11 +213,12 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 
 | Variable | Effect |
 |---|---|
-| `REPLIX_E2E=1` | Test mode: no single-instance lock, `app.info().e2e = true` |
+| `REPLIX_E2E=1` | Test mode: no single-instance lock |
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
+| `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, prompt, job) |
-| `REPLIX_FAKE_FAIL=auth\|crash\|nowrite`, `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude failure modes |
+| `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |

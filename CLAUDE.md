@@ -48,7 +48,8 @@ Phases can be re-run on the same `--user-data`. Add `--app dist/linux-unpacked/r
   new API method needs: the type in `ipc.ts`, a handler in `src/main/ipc/index.ts` (channel
   `"<namespace>:<method>"`), and the preload bridge in `src/preload/index.ts`.
 - **Renderer is the single writer of project/demo rows.** The Zustand store (`renderer/src/lib/store.ts`) holds
-  state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own.
+  state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own,
+  but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
   `lib/orchestrator.ts` routes a Send: text, a yellow Length pill or no version yet → `make` job (fresh Claude
   Code process); other yellow pills only → `render` job (no Claude).
 - **Main owns the machine.** It runs SQLite (`node:sqlite`, no native modules), Claude Code processes, the
@@ -60,7 +61,8 @@ Phases can be re-run on the same `--user-data`. Add `--app dist/linux-unpacked/r
   is a headless render CLI (`video` / `frames` / `timeline`): Claude's `index.html` plays in an offscreen
   compositor (`resources/render/`) on a virtual clock and is stepped frame by frame into ffmpeg, with letterbox,
   auto zoom and captions; then audio is mixed in (Kokoro TTS per caption, music, clicks). App renders run the CLI
-  as a child process.
+  as a child process. Caption styles have one resolver, `src/shared/captions.ts`, used by the app's preview and
+  the render (each with its own font families).
 - **The skill is product code.** `resources/skill/create-product-demo-video/` (SKILL.md, `assets/skeleton.html`
   with the playback engine that records `window.__timeline`, `scripts/progress.mjs`) is copied into
   `<userData>/projects/<id>/.claude/skills/` on every job start. Claude runs with that folder as cwd and the

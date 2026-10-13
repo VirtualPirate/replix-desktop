@@ -4,10 +4,8 @@
 // few steps through job.tools.progress and turns job.out (the skeleton, or a copy of the previous version) into a
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
 // Env:
-//   REPLIX_FAKE_DELAY_MS=350              pause between progress steps
 //   REPLIX_FAKE_LOG=<file>                append {argv, model, prompt, job} per run (--version calls are not logged)
-//   REPLIX_FAKE_FAIL=auth|crash|nowrite   nowrite: succeed without touching job.out
-//   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and act as nowrite (one failed run)
+//   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
@@ -20,7 +18,6 @@ const flag = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const DELAY = Number(process.env.REPLIX_FAKE_DELAY_MS ?? 350);
 const session = "fake-" + Math.random().toString(36).slice(2, 10);
 const started = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,22 +47,11 @@ if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSO
 
 out({ type: "system", subtype: "init", cwd: process.cwd(), model: flag("--model") ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 
-if (process.env.REPLIX_FAKE_FAIL === "auth") {
-  out({ type: "assistant", parent_tool_use_id: null, error: "authentication_failed", message: { role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Not logged in · Please run /login" }] } });
-  fail("Not logged in · Please run /login");
-}
-if (process.env.REPLIX_FAKE_FAIL === "crash") {
-  process.stderr.write("fake crash\n");
-  process.exit(3);
-}
 if (!job) fail(jobFile ? `Can't read ${jobFile}` : "fake-claude only handles /create-product-demo-video <job.json>");
 
-let nowrite = process.env.REPLIX_FAKE_FAIL === "nowrite";
 const once = process.env.REPLIX_FAKE_FAIL_ONCE;
-if (once && existsSync(once)) {
-  unlinkSync(once);
-  nowrite = true;
-}
+const nowrite = !!once && existsSync(once);
+if (nowrite) unlinkSync(once);
 
 const v = Number(job.out.match(/v(\d+)[\\/]index\.html$/)?.[1] ?? 1);
 tool("Read", { file_path: jobFile });
@@ -81,7 +67,7 @@ for (const label of steps) {
   } catch (e) {
     fail(`progress failed: ${e.stderr}`);
   }
-  await sleep(DELAY);
+  await sleep(350);
 }
 
 tool("Write", { file_path: job.out, content: "…" });

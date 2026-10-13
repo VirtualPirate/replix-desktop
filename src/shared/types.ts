@@ -77,7 +77,6 @@ export type Version = {
 export type JobKind = "make" | "render";
 
 export type ChatMessage =
-  | { id: string; role: "ai"; text: string }
   /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send. */
   | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[] }
   /** A progress card. `message` is the user message it runs. */

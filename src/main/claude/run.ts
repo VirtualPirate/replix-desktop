@@ -8,8 +8,10 @@ import { claudePath, shellEnv } from "../cli";
 
 /** An error whose message can be shown in the chat as is. */
 export class JobError extends Error {}
+/** What signal.throwIfAborted() / signal.reason throw: a DOMException named AbortError. */
 export const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
-const abortError = () => Object.assign(new Error("cancelled"), { name: "AbortError" });
+
+const NO_CLI = "Claude Code isn't installed. Install it from claude.com/code, then try again.";
 
 export type RunOptions = {
   prompt: string;
@@ -23,13 +25,6 @@ export type RunOptions = {
   /** Bash command prefixes allowed besides `ls` and `wc`. */
   bash: string[];
 };
-
-/** The `claude` executable: REPLIX_CLAUDE_BIN, else what `cli.detect` found. */
-async function claudeBin(): Promise<string> {
-  const bin = process.env.REPLIX_CLAUDE_BIN || (await claudePath());
-  if (!bin) throw new JobError("Claude Code isn't installed. Install it from claude.com/code, then try again.");
-  return bin;
-}
 
 /* ---------------- the skill ---------------- */
 
@@ -53,11 +48,10 @@ function buildArgs(o: RunOptions): string[] {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
     "--setting-sources", "project,local", "--strict-mcp-config", "--permission-prompts", "none",
     "--model", process.env.REPLIX_MODEL || o.model];
-  if (process.env.REPLIX_MAX_BUDGET_USD) args.push("--max-budget-usd", process.env.REPLIX_MAX_BUDGET_USD);
   // Read anywhere; write only inside cwd. `//` = absolute path in permission rules.
   // Bash is limited to exact command prefixes (no bare `node`, no `cp`): a prompt injection in the
   // user's repo must not get arbitrary code execution or a way to overwrite the user's files.
-  const folder = "//" + o.folder.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+  const folder = "//" + o.folder.replace(/^\/+/, "").replace(/\/+$/, "");
   const allow = ["Read", "Glob", "Grep", "Write", "Edit", "Task", "Agent", "TodoWrite", ...["ls", "wc", ...o.bash].map((c) => `Bash(${c} *)`)];
   const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(${folder}/**)`);
   args.push("--permission-mode", "acceptEdits", "--add-dir", o.folder, "--allowedTools", allow.join(","),
@@ -70,8 +64,9 @@ function buildArgs(o: RunOptions): string[] {
 type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null; error?: string; [k: string]: unknown };
 
 export async function runClaude(o: RunOptions): Promise<void> {
-  if (o.signal?.aborted) throw abortError();
-  const bin = await claudeBin();
+  o.signal?.throwIfAborted();
+  const bin = await claudePath();
+  if (!bin) throw new JobError(NO_CLI);
   const env = await shellEnv();
   const args = buildArgs(o);
   mkdirSync(dirname(o.logFile), { recursive: true });
@@ -80,25 +75,21 @@ export async function runClaude(o: RunOptions): Promise<void> {
     try { appendFileSync(o.logFile, s); } catch { /* disk full: keep running */ }
   };
 
-  const script = /\.(m?js|cjs)$/.test(bin);
-  const child = spawn(script ? "node" : bin, script ? [bin, ...args] : args, {
+  const child = spawn(bin, args, {
     cwd: o.cwd,
     env: { ...env, BASH_DEFAULT_TIMEOUT_MS: "600000", BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_ENTRYPOINT: "replix" },
     stdio: ["pipe", "pipe", "pipe"],
-    detached: process.platform !== "win32", // own process group: cancelling kills Bash/render children too
+    detached: true, // own process group: cancelling kills Bash/render children too
   });
   child.stdin.on("error", () => {}); // EPIPE when the CLI exits early; the exit code tells the story
   child.stdin.end(o.prompt);
 
   const kill = (sig: NodeJS.Signals) => {
     try {
-      if (child.pid && process.platform !== "win32") process.kill(-child.pid, sig);
-      else child.kill(sig);
+      if (child.pid) process.kill(-child.pid, sig);
     } catch { /* already gone */ }
   };
-  let aborted = false;
   const onAbort = () => {
-    aborted = true;
     kill("SIGTERM");
     setTimeout(() => kill("SIGKILL"), 3000).unref();
   };
@@ -142,11 +133,11 @@ export async function runClaude(o: RunOptions): Promise<void> {
 
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on("error", (e: NodeJS.ErrnoException) =>
-      reject(e.code === "ENOENT" ? new JobError("Claude Code isn't installed. Install it from claude.com/code, then try again.") : e));
+      reject(e.code === "ENOENT" ? new JobError(NO_CLI) : e));
     child.on("close", (c) => resolve(c));
   }).finally(() => o.signal?.removeEventListener("abort", onAbort));
   if (buf) onLine(buf);
-  if (aborted) throw abortError();
+  o.signal?.throwIfAborted();
 
   const r = result as (Msg & { is_error?: boolean; result?: string }) | null;
   if (!r || r.is_error || r.subtype !== "success" || apiError) throw new JobError(friendly(r?.subtype, apiError || (resetsAt ? "rate_limit" : ""), String(r?.result ?? text ?? ""), stderr, code, resetsAt));
@@ -158,7 +149,6 @@ function friendly(subtype: string | undefined, apiError: string, text: string, s
   const all = `${apiError} ${text.length < 300 ? text : ""} ${stderr}`;
   if (/authentication|not logged in|please run \/login|invalid api key|oauth token/i.test(all))
     return "Claude Code isn't signed in. Run `claude` in a terminal to sign in, then try again.";
-  if (subtype === "error_max_budget_usd") return "This job reached its spending limit before it finished. Try again with a higher limit.";
   if (/rate.?limit|usage limit|limit reached|hit your limit/i.test(all)) {
     const at = resetsAt ? new Date(resetsAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
     return `Claude Code reached your usage limit. ${at ? `It resets at ${at}; try again then.` : "Wait until it resets, then try again."}`;
