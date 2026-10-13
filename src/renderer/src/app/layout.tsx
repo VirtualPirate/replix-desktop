@@ -2,7 +2,7 @@
 // get their title here; pages named after data (a project, a demo) set their
 // own with useDocumentTitle.
 import { createElement, useEffect, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
-import { usePathname } from "@/router/navigation";
+import { useLocation, usePathname } from "@/router/navigation";
 import { MotionProvider } from "@/components/motion-provider";
 import { AppFrame } from "@/components/app/app-shell";
 import { SetupGate } from "@/components/app/setup-gate";
@@ -41,13 +41,14 @@ const skipToMain = (e: MouseEvent) => {
 
 export default function RootLayout() {
   const path = usePathname();
+  const location = useLocation();
   const [, page, title] = routes.find(([re]) => re.test(path)) ?? [null, NotFound];
   // Layout effect: runs before the page's own useDocumentTitle.
   useLayoutEffect(() => {
     document.title = title ? `${title} · Replix` : "Replix";
   }, [title, path]);
   // A new page: focus starts at its content, as after a page load (the control that navigated belongs to the old one).
-  useEffect(focusMain, [path]);
+  useEffect(focusMain, [location]); // the query too: Active ↔ Archived is the same path
 
   return (
     <>
