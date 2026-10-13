@@ -42,8 +42,8 @@ export async function startDbSync(api: ReplixApi, store: Store) {
   let queue = Promise.resolve();
 
   // One save at a time; `saved` only moves on success, so a failed save is resent with the next change.
-  const flush = () => {
-    queue = queue.then(async () => {
+  const flush = () =>
+    (queue = queue.then(async () => {
       const next = current();
       const changes = changesBetween(saved, next);
       if (!changes) return;
@@ -53,13 +53,14 @@ export async function startDbSync(api: ReplixApi, store: Store) {
       } catch (e) {
         console.error("Saving to the database failed; retrying on the next change.", e);
       }
-    });
-  };
+    }));
 
   store.subscribe(() => {
     clearTimeout(timer);
     timer = setTimeout(flush, DEBOUNCE_MS);
   });
+  // Quitting: main waits for this save before it closes the DB.
+  api.db.onFlush(() => (clearTimeout(timer), flush()));
   // Closing or reloading the window: send what's pending right away (IPC goes out synchronously).
   window.addEventListener("beforeunload", () => {
     clearTimeout(timer);

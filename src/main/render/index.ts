@@ -10,6 +10,7 @@
 // the render CLI as a child process (keeps the UI responsive; TTS stays out of it).
 import { app, BrowserWindow, nativeImage, session } from "electron";
 import { spawn } from "node:child_process";
+import { trackGroup } from "../children";
 import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -348,19 +349,29 @@ export function renderInChild(o: VideoOptions): Promise<VideoResult> {
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolvePromise, reject) => {
     if (o.signal?.aborted) return reject(o.signal.reason);
-    const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+    // Own process group: a stop reaches its ffmpeg and Chromium helpers too.
+    const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const untrack = trackGroup(child.pid);
     let stdout = "";
     let err = "";
     child.stdout.on("data", (b) => (stdout += b));
     child.stderr.on("data", (b) => (err = (err + b).slice(-8000)));
-    // SIGTERM lets the CLI clean up; SIGKILL if it doesn't exit soon.
+    // SIGTERM lets the CLI clean up (it exits within 3 s, also when the app quits now); SIGKILL if it doesn't.
+    const kill = (sig: NodeJS.Signals) => {
+      try {
+        process.kill(-child.pid!, sig);
+      } catch {
+        /* already gone */
+      }
+    };
     const stop = () => {
-      child.kill("SIGTERM");
-      setTimeout(() => child.exitCode === null && child.kill("SIGKILL"), 5000).unref();
+      kill("SIGTERM");
+      setTimeout(() => child.exitCode === null && kill("SIGKILL"), 5000).unref();
     };
     o.signal?.addEventListener("abort", stop, { once: true });
     child.on("error", reject);
     child.on("close", (code) => {
+      untrack();
       o.signal?.removeEventListener("abort", stop);
       if (o.signal?.aborted) return reject(o.signal.reason);
       const last = stdout.trim().split("\n").pop() ?? "";

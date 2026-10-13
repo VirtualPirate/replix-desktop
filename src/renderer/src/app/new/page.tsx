@@ -33,7 +33,7 @@ export default function NewProject() {
 
       <div
         className={cn(
-          "mt-3xl flex w-full flex-col items-center justify-center gap-md rounded-xl border-2 border-dashed bg-surface px-2xl py-6xl text-center",
+          "mt-3xl flex h-64 w-full flex-col items-center justify-center gap-md rounded-xl border-2 border-dashed bg-surface px-2xl text-center",
           folder ? "border-selected-border" : "border-border-strong",
         )}
       >

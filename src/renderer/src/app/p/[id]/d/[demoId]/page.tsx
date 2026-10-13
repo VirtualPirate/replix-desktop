@@ -25,6 +25,8 @@ const PANES: { value: Pane; label: string }[] = [
 
 function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const [pane, setPane] = useState<Pane>("preview");
+  // The pane a toggle goes back to when it hides its own.
+  const [back, setBack] = useState<Pane>("preview");
   const chatOpen = useLayout((s) => s.chat);
   const toolsOpen = useLayout((s) => s.inspector);
   const toggle = useLayout((s) => s.toggle);
@@ -32,7 +34,11 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const wide = useMedia(WIDE);
   useDocumentTitle(`${demo.name} · ${project.name}`);
 
-  const flip = (p: Pane) => setPane(pane === p ? "preview" : p);
+  const flip = (p: Pane) => {
+    if (pane === p) return setPane(back === p ? "preview" : back);
+    setBack(pane);
+    setPane(p);
+  };
   // A pill opens its tab, wherever Tools is.
   const openTab = (tab: ToolsTab) => {
     setTab(demo.id, tab);

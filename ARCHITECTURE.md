@@ -36,8 +36,10 @@ desktop/
 - **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
-- A job killed by quitting the app is not resumed: on launch, a run card with no running job becomes an error
-  card with **Try again**.
+- Quitting: main first asks the renderer to save what's pending (`db:flush`, answered with `db:flushed`, at most
+  2 s), then SIGKILLs the process groups of every Claude Code and render child (`main/children.ts`). A job
+  killed that way is not resumed: on launch, a run card with no running job becomes an error card with
+  **Try again**; it keeps the steps that finished.
 
 ## IPC
 

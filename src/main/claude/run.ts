@@ -1,6 +1,7 @@
 // Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`) with the
 // skill's permissions and resolves when it finished successfully. Every make job goes through here.
 import { spawn } from "node:child_process";
+import { trackGroup } from "../children";
 import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Model } from "@shared/types";
@@ -81,6 +82,7 @@ export async function runClaude(o: RunOptions): Promise<void> {
     stdio: ["pipe", "pipe", "pipe"],
     detached: true, // own process group: cancelling kills Bash/render children too
   });
+  const untrack = trackGroup(child.pid);
   child.stdin.on("error", () => {}); // EPIPE when the CLI exits early; the exit code tells the story
   child.stdin.end(o.prompt);
 
@@ -134,7 +136,7 @@ export async function runClaude(o: RunOptions): Promise<void> {
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on("error", (e: NodeJS.ErrnoException) =>
       reject(e.code === "ENOENT" ? new JobError(NO_CLI) : e));
-    child.on("close", (c) => resolve(c));
+    child.on("close", (c) => (untrack(), resolve(c)));
   }).finally(() => o.signal?.removeEventListener("abort", onAbort));
   if (buf) onLine(buf);
   o.signal?.throwIfAborted();

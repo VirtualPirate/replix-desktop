@@ -12,6 +12,7 @@ const api: ReplixApi = {
   db: {
     load: invoke("db:load") as ReplixApi["db"]["load"],
     save: invoke("db:save") as ReplixApi["db"]["save"],
+    onFlush: (cb) => ipcRenderer.on(Events.flush, () => void cb().finally(() => ipcRenderer.send(Events.flushed))),
   },
   files: {
     pickFolder: invoke("files:pickFolder") as ReplixApi["files"]["pickFolder"],

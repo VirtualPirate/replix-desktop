@@ -65,7 +65,12 @@ export type JobEvent = JobInfo &
 
 export interface ReplixApi {
   cli: { detect(): Promise<Cli | null> };
-  db: { load(): Promise<DbSnapshot>; save(changes: DbChanges): Promise<void> };
+  db: {
+    load(): Promise<DbSnapshot>;
+    save(changes: DbChanges): Promise<void>;
+    /** Quitting: main waits (up to 2 s) until `cb` has saved what's pending. */
+    onFlush(cb: () => Promise<void>): void;
+  };
   files: {
     /** Native folder picker (REPLIX_PICK_FOLDER answers it in tests). */
     pickFolder(): Promise<FolderInfo | null>;
@@ -83,7 +88,7 @@ export interface ReplixApi {
 }
 
 /** Main → renderer event channels. */
-export const Events = { job: "jobs:event" } as const;
+export const Events = { job: "jobs:event", flush: "db:flush", flushed: "db:flushed" } as const;
 
 declare global {
   interface Window {

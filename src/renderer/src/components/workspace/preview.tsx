@@ -16,8 +16,8 @@ function fit(format: VideoFormat): CSSProperties {
   return { aspectRatio: `${w} / ${h}`, width: `min(100cqw, calc(100cqh * ${w / h}))` };
 }
 
-/** Arrow keys on the scrub bar jump 5 s; the mouse scrubs smoothly. */
-const SEEK_KEYS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 };
+/** Arrow keys on the scrub bar jump 5 s, Page keys 15 s; the mouse scrubs smoothly. */
+const SEEK_KEYS: Record<string, number> = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -15, PageUp: 15 };
 
 function Player({ v }: { v: Version }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -54,7 +54,6 @@ function Player({ v }: { v: Version }) {
         <video
           ref={video}
           src={api.files.url(v.video)}
-          poster={api.files.url(v.thumb)}
           playsInline
           preload="auto"
           onClick={toggle}

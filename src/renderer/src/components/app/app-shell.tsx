@@ -146,9 +146,14 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
       {/* Leading (navigation) items */}
       <SidebarToggle open={sidebarOpen} onToggle={onToggleSidebar} />
       {!sidebarOpen ? (
-        <a href="#/" className="rounded-xs">
-          <Logo size="sm" />
-        </a>
+        <>
+          <a href="#/" className="rounded-xs">
+            <Logo size="sm" />
+          </a>
+          <span aria-hidden="true" className="text-subheadline text-subtle">
+            /
+          </span>
+        </>
       ) : null}
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-sm text-subheadline">
         {project ? (

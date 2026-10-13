@@ -34,6 +34,7 @@ function devStub(): ReplixApi {
         const next: DbSnapshot = { projects: apply(s.projects, c.projects), demos: apply(s.demos, c.demos), settings: { ...s.settings, ...c.settings } };
         localStorage.setItem(DEV_DB, JSON.stringify(next));
       },
+      onFlush: () => {},
     },
     // Seeded paths can be data: or same-origin URLs, so versions show in screenshots.
     files: { url: (path) => path },

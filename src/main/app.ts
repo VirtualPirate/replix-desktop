@@ -1,6 +1,8 @@
 // App lifecycle, the main window, and wiring of db/ipc/files.
-import { app, BrowserWindow, dialog, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { Events } from "@shared/ipc";
 import { join, resolve } from "node:path";
+import { killGroups } from "./children";
 import { cancelAll } from "./claude";
 import { closeDb, openDb } from "./db";
 import { handleRxFile, registerRxFileScheme } from "./files";
@@ -91,11 +93,24 @@ export function startApp() {
     });
   });
 
+  // Quitting: the store's last changes (a run card's latest steps, an option just set) reach the DB first.
+  let flushed = false;
+  app.on("before-quit", (e) => {
+    const win = mainWindow;
+    if (flushed || !win || win.isDestroyed()) return;
+    flushed = true;
+    e.preventDefault();
+    const quit = () => app.quit();
+    ipcMain.once(Events.flushed, quit);
+    setTimeout(quit, 2000);
+    win.webContents.send(Events.flush);
+  });
+
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
   });
   app.on("will-quit", () => {
-    for (const stop of [cancelAll, closeDb]) {
+    for (const stop of [cancelAll, killGroups, closeDb]) {
       try {
         stop();
       } catch (e) {

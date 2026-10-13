@@ -53,7 +53,12 @@ export async function runRenderCli(argv: string[]): Promise<void> {
   app.commandLine.appendSwitch("disable-partial-raster");
   app.on("window-all-closed", () => {}); // keep running between windows
   const ac = new AbortController();
-  for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => ac.abort());
+  // A stop aborts the render; if that hangs (an ffmpeg that never closes), exit anyway.
+  for (const sig of ["SIGTERM", "SIGINT"] as const)
+    process.on(sig, () => {
+      ac.abort();
+      setTimeout(() => app.exit(1), 3000);
+    });
 
   let code = 1;
   try {
