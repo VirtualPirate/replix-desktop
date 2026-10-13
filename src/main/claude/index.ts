@@ -40,7 +40,7 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
       .then((result) => send({ type: "done", result }))
       .catch((err) => {
         if (timedOut) return send({ type: "error", message: `This took longer than ${limit} minutes, so Replix stopped it. Try again.` });
-        if (isAbort(err) || ctrl.signal.aborted) return; // the app is quitting
+        if (isAbort(err) || ctrl.signal.aborted) return; // the app is quitting, or the demo was deleted
         if (!(err instanceof JobError)) console.error(`[jobs] ${kind} failed`, err);
         send({ type: "error", message: err instanceof JobError ? err.message : `Something went wrong: ${(err as Error)?.message ?? err}` });
       })
@@ -55,6 +55,11 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
 export function listJobs(): JobInfo[] {
   return [...jobs.values()].map((j) => j.info);
 }
+/** Stops the jobs of deleted demos and projects (their folders are about to go). */
+export function cancelJobsOf(demoIds: string[], projectIds: string[]): void {
+  for (const j of jobs.values()) if (demoIds.includes(j.info.demoId) || projectIds.includes(j.info.projectId)) j.ctrl.abort();
+}
+
 /** Kill every running job (app quit). */
 export function cancelAll(): void {
   for (const j of jobs.values()) j.ctrl.abort();

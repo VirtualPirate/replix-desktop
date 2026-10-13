@@ -1,7 +1,7 @@
 // The root layout plus the route table the hash router renders. Static pages
 // get their title here; pages named after data (a project, a demo) set their
 // own with useDocumentTitle.
-import { createElement, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
+import { createElement, useEffect, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
 import { usePathname } from "@/router/navigation";
 import { MotionProvider } from "@/components/motion-provider";
 import { AppFrame } from "@/components/app/app-shell";
@@ -29,11 +29,14 @@ const routes: [RegExp, ComponentType, string?][] = [
 const NotFound = () => <Gone title="This page doesn't exist" />;
 
 // The hash is the route, so the skip link focuses <main> instead of following #main.
-const skipToMain = (e: MouseEvent) => {
-  e.preventDefault();
+const focusMain = () => {
   const main = document.getElementById("main");
   main?.setAttribute("tabindex", "-1");
-  main?.focus();
+  main?.focus({ preventScroll: true });
+};
+const skipToMain = (e: MouseEvent) => {
+  e.preventDefault();
+  focusMain();
 };
 
 export default function RootLayout() {
@@ -43,6 +46,10 @@ export default function RootLayout() {
   useLayoutEffect(() => {
     document.title = title ? `${title} · Replix` : "Replix";
   }, [title, path]);
+  // A new page: focus starts at its content, as after a page load (the control that navigated is gone).
+  useEffect(() => {
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) focusMain();
+  }, [path]);
 
   return (
     <>

@@ -5,7 +5,7 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
 import { MODELS, OPTION_KEYS, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
-import { listJobs, startJob } from "../claude";
+import { cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
 import { allowed, pickFolder, reveal, saveFile } from "../files";
@@ -66,7 +66,11 @@ export function registerIpc(): void {
   ipcMain.handle("cli:detect", () => detect());
 
   ipcMain.handle("db:load", () => db.load());
-  ipcMain.handle("db:save", (_e, changes) => db.save(checkChanges(changes)));
+  ipcMain.handle("db:save", (_e, input) => {
+    const changes = checkChanges(input);
+    cancelJobsOf(changes.demos?.remove ?? [], changes.projects?.remove ?? []);
+    db.save(changes);
+  });
 
   ipcMain.handle("files:pickFolder", (e) => pickFolder(win(e)));
   ipcMain.handle("files:save", (e, input) => {

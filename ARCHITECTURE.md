@@ -54,7 +54,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
-| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (no cancel: quitting the app kills them) |
+| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (no cancel button: deleting a demo or project stops its jobs, quitting kills them) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (one of
 `MODELS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,

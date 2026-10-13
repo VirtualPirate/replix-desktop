@@ -1,6 +1,5 @@
-import { useState } from "react";
 import type { Demo, Project, ToolsTab } from "@shared/types";
-import { useLayout } from "@/lib/layout";
+import { useLayout, type Pane } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { useDocumentTitle } from "@/lib/use-document-title";
@@ -16,7 +15,6 @@ import { cn } from "@/components/ui/cn";
 // sidebar and Tools its inspector; both can be hidden (View menu, toolbar).
 // Below the `wide` breakpoint (1000px) it shows one pane at a time.
 
-type Pane = "chat" | "preview" | "tools";
 const PANES: { value: Pane; label: string }[] = [
   { value: "chat", label: "Chat" },
   { value: "preview", label: "Preview" },
@@ -24,9 +22,7 @@ const PANES: { value: Pane; label: string }[] = [
 ];
 
 function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
-  const [pane, setPane] = useState<Pane>("preview");
-  // The pane a toggle goes back to when it hides its own.
-  const [back, setBack] = useState<Pane>("preview");
+  const { pane, show, flip } = useLayout();
   const chatOpen = useLayout((s) => s.chat);
   const toolsOpen = useLayout((s) => s.inspector);
   const toggle = useLayout((s) => s.toggle);
@@ -34,17 +30,12 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const wide = useMedia(WIDE);
   useDocumentTitle(`${demo.name} · ${project.name}`);
 
-  const flip = (p: Pane) => {
-    if (pane === p) return setPane(back === p ? "preview" : back);
-    setBack(pane);
-    setPane(p);
-  };
   // A pill opens its tab, wherever Tools is.
   const openTab = (tab: ToolsTab) => {
     setTab(demo.id, tab);
     if (wide) toggle("inspector", true);
     else {
-      setPane("tools");
+      show("tools");
       // The Chat pane (and the pill in it) goes away: focus follows to the tab.
       requestAnimationFrame(() => document.getElementById(`tools-tab-${tab}`)?.focus());
     }
@@ -63,7 +54,7 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
         onToggleTools={() => (wide ? toggle("inspector") : flip("tools"))}
       />
       <div className="shrink-0 border-b border-border bg-surface px-lg py-sm wide:hidden">
-        <Segmented label="Show" stretch value={pane} options={PANES} onChange={setPane} />
+        <Segmented label="Show" stretch value={pane} options={PANES} onChange={show} />
       </div>
       <div className="relative flex min-h-0 flex-1">
         <div inert={wide && !chatOpen} className={cn(column, chatOpen ? "wide:w-(--rx-chat-w)" : "wide:w-0", pane !== "chat" && "max-wide:hidden")}>

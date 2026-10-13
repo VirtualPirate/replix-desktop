@@ -69,7 +69,10 @@ function RunCard({ run, live }: { run: Run; live: boolean }) {
               <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded-pill bg-surface-sunken text-text">
                 {s.done ? <Check weight="bold" className="size-2.5" /> : <CircleNotch weight="bold" className="size-3 animate-spin" />}
               </span>
-              <span className="min-w-0 truncate">{s.label}</span>
+              <span className="min-w-0 truncate">
+                {s.label}
+                <span className="sr-only">{s.done ? ", done" : ", in progress"}</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -103,7 +106,15 @@ function ErrorCard({ demo, m, retryable }: { demo: Demo; m: Extract<ChatMessage,
       </p>
       <p className="whitespace-pre-wrap text-footnote text-subtle">{m.text}</p>
       {retryable ? (
-        <Button variant="secondary" size="regular" onClick={() => retry(demo.id, m.id)}>
+        <Button
+          variant="secondary"
+          size="regular"
+          onClick={() => {
+            retry(demo.id, m.id);
+            // The button goes away with the new run card.
+            document.getElementById("composer")?.focus();
+          }}
+        >
           Try again
         </Button>
       ) : null}
@@ -211,6 +222,8 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
     if (!can) return;
     send(demo.id, text);
     setText("");
+    // A clicked Send turns off during the run: keep focus in the prompt box.
+    document.getElementById("composer")?.focus();
   };
   return (
     <form

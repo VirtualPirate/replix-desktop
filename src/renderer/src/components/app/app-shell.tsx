@@ -3,6 +3,7 @@ import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, Term
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { useStore } from "@/lib/store";
 import { useLayout } from "@/lib/layout";
+import { WIDE, useMedia } from "@/lib/use-media";
 import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
 import { ButtonLink, IconButton } from "@/components/ui/button";
@@ -191,7 +192,7 @@ function AppShell({ children }: { children: ReactNode }) {
       <Sidebar open={sidebar} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Toolbar sidebarOpen={sidebar} onToggleSidebar={() => toggle("sidebar")} />
-        <main id="main" className="min-w-0 flex-1">
+        <main id="main" className="no-ring min-w-0 flex-1">
           {children}
         </main>
       </div>
@@ -219,6 +220,7 @@ function AppCommands() {
   const path = usePathname();
   const cli = useStore((s) => s.cli);
   const layout = useLayout();
+  const wide = useMedia(WIDE);
   const workspace = isWorkspace(path);
   const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => clickTarget(name), when: () => !!target(name) });
 
@@ -234,14 +236,14 @@ function AppCommands() {
           {
             id: "view.sidebar",
             menu: "View",
-            label: workspace ? (layout.chat ? "Hide Chat" : "Show Chat") : layout.sidebar ? "Hide Sidebar" : "Show Sidebar",
+            label: workspace ? ((wide ? layout.chat : layout.pane === "chat") ? "Hide Chat" : "Show Chat") : layout.sidebar ? "Hide Sidebar" : "Show Sidebar",
             keys: sidebarKeys,
             global: true,
             when: () => workspace || hasShell(path),
             // In the workspace the toolbar button knows the layout (a pane below 1000px).
             run: () => (workspace ? clickTarget("toggle-chat") : layout.toggle("sidebar")),
           },
-          { ...mirror("view.inspector", "View", layout.inspector ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
+          { ...mirror("view.inspector", "View", (wide ? layout.inspector : layout.pane === "tools") ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
           mirror("video.play", "Video", "Play/Pause", "play"),
           mirror("video.download", "Video", "Download", "download"),
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
@@ -265,7 +267,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <AppCommands />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
       {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
-      {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main">{children}</main>}
+      {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}
     </>
   );
 }

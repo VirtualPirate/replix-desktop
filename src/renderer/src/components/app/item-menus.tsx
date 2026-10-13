@@ -17,6 +17,12 @@ const icon = (I: typeof Copy, danger = false) => <I aria-hidden="true" weight="b
 
 type Props = { onDeleted?: () => void } & ({ project: Project; demo?: never } | { demo: Demo; project?: never });
 
+/** The card (and the menu that opened this) can go with the action: focus the page's New button instead. */
+const refocus = () =>
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>('[data-cmd="new-demo"], [data-cmd="new-project"]')?.focus();
+  });
+
 export function ItemMenu({ project, demo, onDeleted }: Props) {
   const s = useStore.getState();
   const toast = useToast((t) => t.show);
@@ -33,6 +39,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
   const remove = { label: "Delete", danger: true, icon: icon(Trash, true), onSelect: () => setDialog("delete") };
   const archive = (to: boolean) => {
     s.setArchived(item.id, to);
+    refocus();
     toast(to ? "Project archived" : "Project restored", { label: "Undo", onClick: () => useStore.getState().setArchived(item.id, !to) });
   };
   const items = !project
@@ -105,8 +112,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
                   onDeleted?.();
                   (project ? s.deleteProject : s.deleteDemo)(item.id);
                   done("deleted");
-                  // The menu that opened this is gone with its card: focus the page's New button instead.
-                  requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-cmd="new-demo"], [data-cmd="new-project"]')?.focus());
+                  refocus();
                 }}
               >
                 Delete
