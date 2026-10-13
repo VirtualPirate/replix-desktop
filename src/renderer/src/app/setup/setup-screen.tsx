@@ -19,6 +19,8 @@ export function SetupScreen() {
   // undefined until the first check, null when not found.
   const [cli, setCli] = useState<Cli | null | undefined>(undefined);
   const [checking, setChecking] = useState(false);
+  // Said after each Check again that finds nothing (the visible text doesn't change, so nothing else is announced).
+  const [heard, setHeard] = useState("");
   // Check again keeps its button (and focus) while it works; once found, focus moves to Continue.
   const rechecked = useRef(false);
 
@@ -31,7 +33,14 @@ export function SetupScreen() {
   const checkAgain = () => {
     rechecked.current = true;
     setChecking(true);
-    void detect().finally(() => setChecking(false));
+    void api.cli
+      .detect()
+      .catch(() => null)
+      .then((found) => {
+        setCli(found);
+        setChecking(false);
+        if (!found) setHeard(`Checked again at ${new Date().toLocaleTimeString()}: still not found.`);
+      });
   };
   const finish = (found: Cli) => {
     markOnboardingSeen();
@@ -62,6 +71,7 @@ export function SetupScreen() {
           <p className="mt-sm text-body text-muted">Replix uses Claude Code on this computer to read your code and make your videos.</p>
 
           <div aria-live="polite" className="mt-2xl flex items-start gap-md rounded-md border border-border bg-surface-muted p-lg">
+            <span className="sr-only">{heard}</span>
             {cli === undefined || checking ? (
               <>
                 <CircleNotch aria-hidden="true" weight="bold" className="mt-2xs size-5 shrink-0 animate-spin text-muted" />

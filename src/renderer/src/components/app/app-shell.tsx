@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { useStore } from "@/lib/store";
+import { download } from "@/lib/orchestrator";
 import { useLayout } from "@/lib/layout";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { keepFocus } from "@/lib/focus";
@@ -224,6 +225,7 @@ function AppCommands() {
   const wide = useMedia(WIDE);
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const workspace = isWorkspace(path);
+  const demo = useStore((s) => (workspace ? s.demos.find((d) => d.id === path.split("/")[4]) : undefined));
   const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => clickTarget(name), when: () => !!target(name) });
 
   const commands: Command[] = [
@@ -247,8 +249,18 @@ function AppCommands() {
             run: () => clickTarget(workspace ? "toggle-chat" : "toggle-sidebar"),
           },
           { ...mirror("view.inspector", "View", (wide ? layout.inspector : layout.pane === "tools") ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
-          mirror("video.play", "Video", "Play/Pause", "play"),
-          mirror("video.download", "Video", "Download", "download"),
+          // A demo with a version: from any pane (below 1000px, Play/Pause shows the Preview pane first).
+          {
+            id: "video.play",
+            menu: "Video",
+            label: "Play/Pause",
+            when: () => !!demo?.versions.length,
+            run: () => {
+              if (!target("play")) layout.show("preview");
+              requestAnimationFrame(() => clickTarget("play"));
+            },
+          },
+          { id: "video.download", menu: "Video", label: "Download", when: () => !!demo?.versions.length, run: () => demo && void download(demo.id) },
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
           { id: "go.claude", menu: "Go", label: "Claude Code", run: () => navigate("/settings") },

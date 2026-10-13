@@ -134,7 +134,7 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
       return (
         <div className="flex flex-col items-end gap-xs">
           {m.text ? (
-            <p className="max-w-[88%] whitespace-pre-wrap rounded-md bg-surface-muted px-md py-sm text-body text-text">
+            <p className="max-w-[88%] whitespace-pre-wrap wrap-anywhere rounded-md bg-surface-muted px-md py-sm text-body text-text">
               <span className="sr-only">You: </span>
               {m.text}
             </p>
@@ -180,7 +180,8 @@ function Thread({ demo }: { demo: Demo }) {
   return (
     <div
       ref={viewport}
-      aria-live="polite"
+      role="log"
+      aria-label="Conversation"
       onScroll={(e) => (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 48)}
       className="relative min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
       {/* Once the conversation starts it sits on the composer. */}
@@ -227,8 +228,12 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   );
 }
 
+/** Unsent prompts per demo, kept while the app runs (leaving a demo and coming back keeps the draft). */
+const drafts = new Map<string, string>();
+
 function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
-  const [text, setText] = useState("");
+  const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
+  const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
   const can = canSend(demo, text);
   const submit = () => {
     if (!can) return;
