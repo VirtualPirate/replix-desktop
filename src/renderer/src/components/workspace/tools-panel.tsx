@@ -285,14 +285,12 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
 const lengths = LENGTHS.map((l) => ({ value: l === null ? "auto" : String(l), label: l === null ? "Auto" : `${l}s` }));
 
 function VideoTab({ o, set }: { o: Options; set: Set }) {
-  // What's typed in Custom; while it's there no preset is selected. Out of range waits for blur, then clamps.
+  // What's typed in Custom; while it's there no preset is selected. It counts on blur or Enter, clamped to the range.
   const [draft, setDraft] = useState<string | null>(null);
   const preset = draft === null && LENGTHS.includes(o.length) ? (o.length === null ? "auto" : String(o.length)) : null;
-  const take = (raw: string, clamp: boolean) => {
+  const take = (raw: string) => {
     const n = Math.round(Number(raw));
-    if (!raw.trim() || !Number.isFinite(n)) return;
-    const v = clamp ? Math.min(LENGTH_MAX, Math.max(LENGTH_MIN, n)) : n;
-    if (v >= LENGTH_MIN && v <= LENGTH_MAX) set({ length: v }, "length");
+    if (raw.trim() && Number.isFinite(n)) set({ length: Math.min(LENGTH_MAX, Math.max(LENGTH_MIN, n)) }, "length");
   };
   return (
     <>
@@ -318,12 +316,10 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
               step={1}
               placeholder={`${LENGTH_MIN}–${LENGTH_MAX}`}
               value={draft ?? (preset ? "" : String(o.length))}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                take(e.target.value, false);
-              }}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               onBlur={() => {
-                if (draft !== null) take(draft, true);
+                if (draft !== null) take(draft);
                 setDraft(null);
               }}
               // A custom length in use reads as selected, like a preset.

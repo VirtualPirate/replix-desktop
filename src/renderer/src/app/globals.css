@@ -32,8 +32,8 @@ body {
   outline: 2px solid var(--rx-selected-border);
   outline-offset: 2px;
 }
-/* The chat composer shows focus on its container border instead. */
-.composer-input:focus-visible {
+/* Fields whose container shows focus (the composer's border, the command menu's dialog). */
+.no-ring:focus-visible {
   outline: none;
 }
 

@@ -25,7 +25,9 @@ function Panel({ commands }: { commands: Command[] }) {
   const q = query.trim().toLowerCase();
   const groups = MENUS.map((menu) => ({ menu, items: commands.filter((c) => c.menu === menu && (!q || `${c.menu} ${c.label}`.toLowerCase().includes(q))) })).filter((g) => g.items.length);
   const flat = groups.flatMap((g) => g.items);
-  const current = Math.min(active, Math.max(0, flat.length - 1));
+  // The selection only lands on commands that can run.
+  const runnable = flat.filter(enabled);
+  const current = Math.max(0, flat.indexOf(runnable[Math.min(active, runnable.length - 1)]));
 
   useEffect(() => {
     document.getElementById(`${listId}-${current}`)?.scrollIntoView({ block: "nearest" });
@@ -53,7 +55,7 @@ function Panel({ commands }: { commands: Command[] }) {
           role="combobox"
           aria-expanded="true"
           aria-controls={listId}
-          aria-activedescendant={flat.length ? `${listId}-${current}` : undefined}
+          aria-activedescendant={runnable.length ? `${listId}-${current}` : undefined}
           aria-label="Search commands"
           placeholder="Search commands"
           autoComplete="off"
@@ -66,8 +68,8 @@ function Panel({ commands }: { commands: Command[] }) {
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              const n = flat.length || 1;
-              setActive((current + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
+              const n = runnable.length || 1;
+              setActive((runnable.indexOf(flat[current]) + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
             } else if (e.key === "Enter") {
               e.preventDefault();
               run(flat[current]);
@@ -75,7 +77,7 @@ function Panel({ commands }: { commands: Command[] }) {
               e.preventDefault();
             }
           }}
-          className="h-12 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-subtle focus:outline-none focus-visible:outline-none"
+          className="no-ring h-12 min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-subtle"
         />
       </div>
       <div id={listId} role="listbox" aria-label="Commands" className="min-h-0 flex-1 overflow-y-auto p-xs">
@@ -93,13 +95,13 @@ function Panel({ commands }: { commands: Command[] }) {
                   key={c.id}
                   id={`${listId}-${i}`}
                   role="option"
-                  aria-selected={i === current}
+                  aria-selected={i === current && !off}
                   aria-disabled={off || undefined}
-                  onPointerMove={() => setActive(i)}
+                  onPointerMove={() => !off && setActive(runnable.indexOf(c))}
                   onClick={() => run(c)}
                   className={cn(
                     "flex min-h-(--rx-control-md) cursor-default items-center gap-sm rounded-xs px-sm text-subheadline text-text pointer-coarse:min-h-(--rx-touch-target)",
-                    i === current && "bg-selected-fill",
+                    i === current && !off && "bg-selected-fill",
                     off && "opacity-50",
                   )}
                 >

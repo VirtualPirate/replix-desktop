@@ -244,7 +244,7 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
             submit();
           }}
           placeholder={demo.chat.length ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
-          className="composer-input block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
+          className="no-ring block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">
           <ModelMenu demo={demo} disabled={lastCard(demo)?.role === "run"} />

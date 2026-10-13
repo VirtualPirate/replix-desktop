@@ -1,7 +1,7 @@
 // The SQLite database (<userData>/replix.db) on node:sqlite. Electron-free so
 // db.check.ts runs it under plain Node. Schema: ./migrations.ts. Rows are whole JSON objects.
 import { rmSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { DbChanges, DbSnapshot } from "@shared/ipc";
 import type { Demo } from "@shared/types";
@@ -97,8 +97,13 @@ export function save(changes: DbChanges): void {
     for (const [key, value] of Object.entries(changes.settings ?? {}))
       if (value !== undefined) d.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
   });
-  // Kept while a remaining demo (a duplicate) still uses files in it. ponytail: a project folder kept that way
-  // stays behind (its .claude/ and empty demos/) once the duplicate's files are gone.
+  // A deleted project's folder goes too, also when it was kept earlier for a duplicate that is now gone.
+  const project = d.prepare("SELECT 1 FROM projects WHERE id = ?");
+  for (const dir of [...dirs]) {
+    const id = relative(files, dir).split(sep)[0];
+    if (!project.get(id)) dirs.push(join(files, id));
+  }
+  // Kept while a remaining demo (a duplicate) still uses files in it.
   const used = d.prepare("SELECT 1 FROM demos WHERE instr(data, ?) > 0");
   for (const dir of new Set(dirs)) if (!used.get(JSON.stringify(`${dir}/`).slice(1, -1))) rmSync(dir, { recursive: true, force: true });
 }

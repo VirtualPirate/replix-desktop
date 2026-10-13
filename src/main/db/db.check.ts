@@ -65,10 +65,16 @@ try {
   save({ demos: { remove: ["d4"] } });
   assert.ok(!existsSync(demoDir("d3")) && !existsSync(demoDir("d4")));
 
-  // Removing a project cascades to its demos and deletes its folder.
+  // Removing a project cascades to its demos and deletes its folder, unless a duplicate project still plays its
+  // files; then it goes with the duplicate.
+  mkdirSync(join(demoDir("d5"), "v1"), { recursive: true });
+  const kept = { ...demo.versions[0], video: join(demoDir("d5"), "v1", "video.mp4") };
+  save({ projects: { upsert: [{ ...project, id: "p2" }] }, demos: { upsert: [{ ...demo, id: "d5", versions: [kept] }, { ...demo, id: "d6", projectId: "p2", versions: [kept] }] } });
   save({ projects: { remove: ["p1"] } });
+  assert.ok(existsSync(demoDir("d5")), "the duplicate still plays p1's files");
+  save({ projects: { remove: ["p2"] } });
   assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, model: "claude-haiku-5-5" } });
-  assert.ok(!existsSync(join(dir, "projects", "p1")));
+  assert.ok(!existsSync(join(dir, "projects", "p1")) && !existsSync(join(dir, "projects", "p2")));
   closeDb();
 
   // A DB at version 1 (the old schema, with rows): the new migration drops it all.
