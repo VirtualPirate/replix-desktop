@@ -53,15 +53,12 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
     });
   }, [wide]);
 
-  // A pill opens its tab, wherever Tools is.
+  // A pill opens its tab, wherever Tools is, and focus follows to the tab (below 1000px the pill's pane goes away).
   const openTab = (tab: ToolsTab) => {
     setTab(demo.id, tab);
     if (wide) toggle("inspector", true);
-    else {
-      show("tools");
-      // The Chat pane (and the pill in it) goes away: focus follows to the tab.
-      requestAnimationFrame(() => document.getElementById(`tools-tab-${tab}`)?.focus());
-    }
+    else show("tools");
+    requestAnimationFrame(() => document.getElementById(`tools-tab-${tab}`)?.focus());
   };
   // Chat and Tools are fixed-width columns that slide shut; below `wide` each is a full-width pane.
   const column = "flex min-h-0 shrink-0 max-wide:w-full wide:overflow-hidden transition-[width] duration-(--rx-dur-slow) ease-rx motion-reduce:transition-none";
