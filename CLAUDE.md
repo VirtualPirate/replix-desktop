@@ -36,10 +36,11 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 ```
 
 `e2e/full-flow.mjs` drives the built app through Playwright `_electron` and prints PASS/FAIL per feature. Use
-`--fake` (`e2e/fake-claude.mjs`, seconds, free) for UI regressions. Without `--fake` it calls real Claude (minutes
-and real money per version: ask first) against `--target` (default `/home/artaza-sameen/replix-demo-target`).
-Phases can be re-run on the same `--user-data`. Add `--app dist/linux-unpacked/replix` to test a packaged build. Testing env hooks (`REPLIX_E2E`, `REPLIX_USER_DATA`,
-`REPLIX_CLAUDE_BIN`, …) are listed in ARCHITECTURE.md.
+`--fake` (`e2e/fake-claude.mjs`, seconds, free) for UI regressions. `--real` calls real Claude (minutes and real
+money per version: ask first) against `--target` (default `/home/artaza-sameen/replix-demo-target`); one of the
+two is required. Phases can be re-run on the same `--user-data`. Add `--app dist/linux-unpacked/replix` to test a
+packaged build. Testing env hooks (`REPLIX_E2E`, `REPLIX_USER_DATA`, `REPLIX_CLAUDE_BIN`, …) are listed in
+ARCHITECTURE.md.
 
 ## Architecture in brief
 

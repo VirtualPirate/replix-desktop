@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { navigate } from "@/router/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle, CircleNotch, Copy, WarningCircle } from "@phosphor-icons/react/ssr";
 import type { Cli } from "@shared/types";
 import { api } from "@/lib/api";
@@ -16,15 +16,22 @@ import { Button, IconButton } from "@/components/ui/button";
 export function SetupScreen() {
   const connectCli = useStore((s) => s.connectCli);
   const toast = useToast((t) => t.show);
-  // undefined while checking, null when not found.
+  // undefined until the first check, null when not found.
   const [cli, setCli] = useState<Cli | null | undefined>(undefined);
+  const [checking, setChecking] = useState(false);
+  // Check again keeps its button (and focus) while it works; once found, focus moves to Continue.
+  const rechecked = useRef(false);
 
   const detect = () => api.cli.detect().catch(() => null).then(setCli);
   useEffect(() => void detect(), []);
+  useEffect(() => {
+    if (cli && rechecked.current) document.getElementById("setup-continue")?.focus();
+  }, [cli]);
 
   const checkAgain = () => {
-    setCli(undefined);
-    void detect();
+    rechecked.current = true;
+    setChecking(true);
+    void detect().finally(() => setChecking(false));
   };
   const finish = (found: Cli) => {
     markOnboardingSeen();
@@ -55,7 +62,7 @@ export function SetupScreen() {
           <p className="mt-sm text-body text-muted">Replix uses Claude Code on this computer to read your code and make your videos.</p>
 
           <div aria-live="polite" className="mt-2xl flex items-start gap-md rounded-md border border-border bg-surface-muted p-lg">
-            {cli === undefined ? (
+            {cli === undefined || checking ? (
               <>
                 <CircleNotch aria-hidden="true" weight="bold" className="mt-2xs size-5 shrink-0 animate-spin text-muted" />
                 <p className="text-subheadline text-text">Looking for Claude Code…</p>
@@ -86,11 +93,11 @@ export function SetupScreen() {
           </div>
 
           {cli === null ? (
-            <Button key="check" variant="secondary" size="large" className="mt-2xl w-full" onClick={checkAgain}>
+            <Button key="check" variant="secondary" size="large" className="mt-2xl w-full" loading={checking} onClick={checkAgain}>
               Check again
             </Button>
           ) : (
-            <Button key="continue" variant="cta" size="large" className="mt-2xl w-full" disabled={!cli} onClick={() => cli && finish(cli)}>
+            <Button key="continue" id="setup-continue" variant="cta" size="large" className="mt-2xl w-full" disabled={!cli} onClick={() => cli && finish(cli)}>
               Continue
             </Button>
           )}

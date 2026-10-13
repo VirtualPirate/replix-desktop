@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The Replix Desktop flow, driven like a user through the built app (Playwright for Electron), with
-// checks printed as PASS/FAIL. --fake uses e2e/fake-claude.mjs (seconds, no cost); without it the real
-// `claude` runs (minutes and money per version: ask first).
+// checks printed as PASS/FAIL. --fake uses e2e/fake-claude.mjs (seconds, no cost); --real runs the real
+// `claude` (minutes and money per version: ask first). One of the two is required.
 //
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
@@ -26,6 +26,11 @@ const arg = (name, d) => {
   return i >= 0 ? process.argv[i + 1] : d;
 };
 const fake = process.argv.includes("--fake");
+// Real Claude costs money: it needs an explicit --real, so a stray call (e.g. --help) only prints this.
+if (!fake && !process.argv.includes("--real")) {
+  console.log("usage: node e2e/full-flow.mjs --fake | --real [--user-data <dir>] [--target <dir>] [--out <dir>] [--app <binary>] [--phases a,b,…]");
+  process.exit(2);
+}
 const packaged = arg("app") && resolve(arg("app"));
 const userData = resolve(arg("user-data", join(desktop, "e2e-run", "userdata")));
 const out = resolve(arg("out", join(dirname(userData), "e2e-out")));
