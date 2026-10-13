@@ -15,10 +15,15 @@ import { PageHeader } from "@/components/app/page-state";
 export default function NewProject() {
   const createProject = useStore((s) => s.createProject);
   const [folder, setFolder] = useState<FolderInfo | null>(null);
+  // The button that was pressed is replaced: focus goes to the next step's button.
+  const pick = (f: FolderInfo | null) => {
+    setFolder(f);
+    requestAnimationFrame(() => document.getElementById(f ? "start-demo" : "choose-folder")?.focus());
+  };
 
   const choose = () =>
     void api.files.pickFolder().then(
-      (f) => f && setFolder(f),
+      (f) => f && pick(f),
       () => useToast.getState().show("Couldn’t open that folder."),
     );
   const start = () => {
@@ -45,12 +50,12 @@ export default function NewProject() {
             <p className="text-title3 font-semibold text-text" title={folder.path}>
               {folder.name}
             </p>
-            <button type="button" onClick={() => setFolder(null)} className="rounded-pill px-sm text-subheadline font-medium text-muted hover:text-danger">
+            <button type="button" onClick={() => pick(null)} className="rounded-pill px-sm text-subheadline font-medium text-muted hover:text-danger">
               Remove
             </button>
           </div>
         ) : (
-          <Button variant="secondary" icon={<FolderSimple aria-hidden="true" weight="bold" className="size-4" />} onClick={choose}>
+          <Button id="choose-folder" variant="secondary" icon={<FolderSimple aria-hidden="true" weight="bold" className="size-4" />} onClick={choose}>
             Choose folder
           </Button>
         )}
@@ -58,7 +63,7 @@ export default function NewProject() {
 
       <div className="mt-3xl flex items-center justify-end gap-md border-t border-border pt-2xl">
         {!folder ? <p className="mr-auto text-subheadline text-subtle">Choose a folder to continue.</p> : null}
-        <Button variant="cta" size="large" disabled={!folder} onClick={start}>
+        <Button id="start-demo" variant="cta" size="large" disabled={!folder} onClick={start}>
           Start my demo
         </Button>
       </div>
