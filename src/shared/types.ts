@@ -81,7 +81,7 @@ export type ChatMessage =
   | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[] }
   /** A progress card. `message` is the user message it runs. */
   | { id: string; role: "run"; kind: JobKind; version: number; steps: Step[]; message: string }
-  | { id: string; role: "version"; version: number; text: string }
+  | { id: string; role: "version"; version: number }
   /** A failed run. Try again re-sends `message`. */
   | { id: string; role: "error"; version: number; text: string; message: string };
 

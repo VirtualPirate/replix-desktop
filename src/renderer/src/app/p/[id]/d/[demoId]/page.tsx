@@ -21,6 +21,15 @@ const PANES: { value: Pane; label: string }[] = [
   { value: "tools", label: "Tools" },
 ];
 
+/** A toggle can hide the pane that holds focus (a shortcut or command runs it from there): focus moves to the toggle then. */
+const keepFocus = (cmd: string, toggle: () => void) => () => {
+  toggle();
+  requestAnimationFrame(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a.closest("[inert]") || !a.checkVisibility()) document.querySelector<HTMLElement>(`[data-cmd="${cmd}"]`)?.focus();
+  });
+};
+
 function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const { pane, show, flip } = useLayout();
   const chatOpen = useLayout((s) => s.chat);
@@ -49,9 +58,9 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
         project={project}
         demo={demo}
         chatOpen={wide ? chatOpen : pane === "chat"}
-        onToggleChat={() => (wide ? toggle("chat") : flip("chat"))}
+        onToggleChat={keepFocus("toggle-chat", () => (wide ? toggle("chat") : flip("chat")))}
         toolsOpen={wide ? toolsOpen : pane === "tools"}
-        onToggleTools={() => (wide ? toggle("inspector") : flip("tools"))}
+        onToggleTools={keepFocus("toggle-tools", () => (wide ? toggle("inspector") : flip("tools")))}
       />
       <div className="shrink-0 border-b border-border bg-surface px-lg py-sm wide:hidden">
         <Segmented label="Show" stretch value={pane} options={PANES} onChange={show} />

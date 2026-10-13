@@ -221,6 +221,7 @@ function AppCommands() {
   const cli = useStore((s) => s.cli);
   const layout = useLayout();
   const wide = useMedia(WIDE);
+  const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const workspace = isWorkspace(path);
   const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => clickTarget(name), when: () => !!target(name) });
 
@@ -230,7 +231,8 @@ function AppCommands() {
       ? ([
           { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => navigate("/settings") },
           { id: "file.new-project", menu: "File", label: "New Project", keys: { key: "n", mod: true, alt: true }, global: true, run: () => navigate("/new") },
-          mirror("file.new-demo", "File", "New Demo", "new-demo"),
+          // In a project or one of its demos: a new demo in that project.
+          { id: "file.new-demo", menu: "File", label: "New Demo", when: () => !!projectId, run: () => projectId && navigate(`/p/${projectId}/d/${useStore.getState().createDemo(projectId)}`) },
           { id: "file.close", menu: "File", label: "Close", keys: { key: "w", mod: true, alt: true }, global: true, when: () => path !== "/", run: () => navigate(workspace ? `/p/${path.split("/")[2]}` : "/") },
           mirror("edit.find", "Edit", "Find Projects", "search", { key: "f", mod: true }),
           {

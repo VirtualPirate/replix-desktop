@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
 import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
+import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send } from "@/lib/orchestrator";
 import { formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
@@ -83,9 +84,14 @@ function RunCard({ run, live }: { run: Run; live: boolean }) {
 
 function VersionCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: "version" }> }) {
   const v = demo.versions.find((x) => x.number === m.version);
+  const wide = useMedia(WIDE);
+  // The first version says where to go next; Tools is on the right only in a wide window.
+  const next = demo.versions[0]?.number === m.version ? ` Ask for a change, or change a setting ${wide ? "on the right" : "in Tools"}.` : "";
   return (
     <div>
-      <p className="text-body text-text">{m.text}</p>
+      <p className="text-body text-text">
+        v{m.version} is ready.{next}
+      </p>
       <div className="mt-sm overflow-hidden rounded-md border border-border bg-surface-muted">
         <div className="aspect-video bg-letterbox">{v ? <img src={api.files.url(v.thumb)} alt="" draggable={false} className="size-full object-contain" /> : null}</div>
         <p className="p-md text-subheadline font-semibold text-text">

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FolderSimple } from "@phosphor-icons/react/ssr";
 import type { FolderInfo } from "@shared/ipc";
 import { navigate } from "@/router/navigation";
@@ -15,11 +15,16 @@ import { PageHeader } from "@/components/app/page-state";
 export default function NewProject() {
   const createProject = useStore((s) => s.createProject);
   const [folder, setFolder] = useState<FolderInfo | null>(null);
-  // The button that was pressed is replaced: focus goes to the next step's button.
+  // The button that was pressed is replaced: focus goes to the next step's button once it's rendered (and enabled).
+  const next = useRef<string | null>(null);
   const pick = (f: FolderInfo | null) => {
+    next.current = f ? "start-demo" : "choose-folder";
     setFolder(f);
-    requestAnimationFrame(() => document.getElementById(f ? "start-demo" : "choose-folder")?.focus());
   };
+  useEffect(() => {
+    if (next.current) document.getElementById(next.current)?.focus();
+    next.current = null;
+  }, [folder]);
 
   const choose = () =>
     void api.files.pickFolder().then(

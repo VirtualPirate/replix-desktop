@@ -61,7 +61,7 @@ function Range({ label, value, min, max, step = 1, unit = "", onChange }: { labe
           max={max}
           value={draft ?? value}
           onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          onKeyDown={(e) => e.key === "Enter" && commit()}
           onBlur={commit}
           className={cn(numberField, "border-transparent text-right")}
         />
@@ -333,7 +333,11 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
               placeholder={`${LENGTH_MIN}–${LENGTH_MAX}`}
               value={draft ?? (preset ? "" : String(o.length))}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || draft === null) return;
+                take(draft);
+                setDraft(null);
+              }}
               onBlur={() => {
                 if (draft !== null) take(draft);
                 setDraft(null);

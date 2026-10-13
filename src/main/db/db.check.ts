@@ -27,7 +27,7 @@ const demo: Demo = {
   chat: [
     { id: "m2", role: "user", text: "Sign up and invite a teammate", options, changed: ["length"] },
     { id: "m3", role: "run", kind: "make", version: 1, steps: [{ label: "Reading the sign-up page", done: true }, { label: "Recording", done: false }], message: "m2" },
-    { id: "m4", role: "version", version: 1, text: "v1 is ready." },
+    { id: "m4", role: "version", version: 1 },
     { id: "m5", role: "user", text: "", options: DEFAULT_OPTIONS, changed: [] },
     { id: "m6", role: "error", version: 2, text: "Claude Code stopped before it wrote index.html.", message: "m5" },
   ],

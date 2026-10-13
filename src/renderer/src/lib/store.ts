@@ -192,7 +192,7 @@ export const useStore = create<State>()((set, get) => {
           versions: [...d.versions, { number: n, createdAt: Date.now(), options: sent?.options ?? d.options, ...r }],
           chat: [
             ...d.chat.map((m) => (m === run ? { ...run, steps: run.steps.map((s) => ({ ...s, done: true })) } : m)),
-            { id: uid(), role: "version", version: n, text: d.versions.length ? `v${n} is ready.` : `v${n} is ready. Ask for a change, or change a setting on the right.` },
+            { id: uid(), role: "version", version: n },
           ],
         };
       }),
