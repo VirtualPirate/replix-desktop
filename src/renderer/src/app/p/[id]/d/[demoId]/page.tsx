@@ -68,6 +68,10 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
 
   return (
     <div className="relative flex h-dvh min-h-(--rx-window-min-h) min-w-(--rx-window-min-w) flex-col overflow-clip">
+      {/* The page heading for screen readers, whichever pane is shown; the toolbar shows these names. */}
+      <h1 className="sr-only">
+        {demo.name} · {project.name}
+      </h1>
       <WorkspaceBar
         project={project}
         demo={demo}

@@ -13,7 +13,7 @@
 // The fake logs every run to <out>/claude-runs.jsonl (REPLIX_FAKE_LOG): the checks read it and job.json.
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,6 +48,8 @@ const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
 for (const d of [userData, shots, saves]) mkdirSync(d, { recursive: true });
+// The run log counts Claude runs from setup on: a new run from setup starts it again (phases re-run keep it).
+if (phases.includes("setup")) rmSync(runsLog, { force: true });
 
 /* ---------------- reporting ---------------- */
 

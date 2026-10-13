@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { Plus } from "@phosphor-icons/react/ssr";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FORMATS, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
@@ -27,7 +27,7 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
   return (
     <section className="border-b border-border px-lg pb-lg pt-lg last:border-b-0">
       <div className="mb-md flex min-h-(--rx-control-md) items-center justify-between gap-sm">
-        <h3 className="text-footnote font-semibold text-text">{title}</h3>
+        <h2 className="text-footnote font-semibold text-text">{title}</h2>
         {aside}
       </div>
       <div className="flex flex-col gap-md">{children}</div>
@@ -399,13 +399,12 @@ export function ToolsPanel({ demo }: { demo: Demo }) {
         })}
       </div>
       <div id="tools-panel" role="tabpanel" aria-labelledby={`tools-tab-${demo.tab}`} className="relative min-h-0 flex-1 overflow-y-auto">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={demo.tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
-            {demo.tab === "audio" ? <AudioTab o={demo.options} set={set} /> : null}
-            {demo.tab === "captions" ? <CaptionsTab demo={demo} set={set} /> : null}
-            {demo.tab === "video" ? <VideoTab o={demo.options} set={set} /> : null}
-          </motion.div>
-        </AnimatePresence>
+        {/* No exit animation: the old tab's controls go at once, so Tab right after a switch lands in the new one. */}
+        <motion.div key={demo.tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
+          {demo.tab === "audio" ? <AudioTab o={demo.options} set={set} /> : null}
+          {demo.tab === "captions" ? <CaptionsTab demo={demo} set={set} /> : null}
+          {demo.tab === "video" ? <VideoTab o={demo.options} set={set} /> : null}
+        </motion.div>
       </div>
     </aside>
   );

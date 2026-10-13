@@ -2,9 +2,10 @@ import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 
 // A small dialog (confirmations and forms): a modal <dialog> in the top layer.
 // Mount it to open it. Esc or a click outside closes it (onClose); focus starts
-// on [data-autofocus] and goes back to whatever opened it.
+// on [data-autofocus] and goes back to whatever opened it. `describe`: the body is
+// read out with the title (a confirmation's warning).
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ title, onClose, children, footer, describe }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; describe?: boolean }) {
   const titleId = useId();
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -20,13 +21,14 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       ref={ref}
       closedby="any"
       aria-labelledby={titleId}
+      aria-describedby={describe ? `${titleId}-body` : undefined}
       onClose={onClose}
       className="rx-dialog m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2*var(--rx-space-lg))] max-w-(--rx-dialog-sm-w) flex-col overflow-hidden rounded-lg border border-border bg-surface p-0 text-text shadow-lg open:flex"
     >
       <h2 id={titleId} className="shrink-0 px-xl pb-2xs pt-xl text-title3 font-semibold tracking-tight">
         {title}
       </h2>
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-xl py-md">{children}</div>
+      <div id={`${titleId}-body`} className="relative min-h-0 flex-1 overflow-y-auto px-xl py-md">{children}</div>
       {footer ? <div className="shrink-0 border-t border-border px-xl py-lg">{footer}</div> : null}
     </dialog>
   );

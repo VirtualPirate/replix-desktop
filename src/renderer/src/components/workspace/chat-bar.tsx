@@ -163,18 +163,26 @@ function Thread({ demo }: { demo: Demo }) {
   // Messages that existed on mount don't animate in.
   const [initial] = useState(() => new Set(demo.chat.map((m) => m.id)));
   const last = lastCard(demo);
-  // New content (a message, a step) and a new size (the Chat pane shown, the composer growing) keep the end in
+  // New content (a message, a step) and a new size (the Chat pane shown, the composer growing, cards reflowing) keep the end in
   // view while the reader is at the end; scrolled up to read, they stay put until the user sends something.
   const atEnd = useRef(true);
+  const lastTop = useRef(0);
+  // A new run card means the user just sent (or tried again): follow from wherever they were.
+  const runs = demo.chat.filter((m) => m.role === "run").length;
+  const seenRuns = useRef(runs);
   useLayoutEffect(() => {
     const el = viewport.current;
-    if (el && (atEnd.current || demo.chat.at(-1)?.role === "user")) el.scrollTop = el.scrollHeight;
+    if (runs > seenRuns.current) atEnd.current = true;
+    seenRuns.current = runs;
+    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
   }, [demo.chat]);
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
     const ro = new ResizeObserver(() => atEnd.current && (el.scrollTop = el.scrollHeight));
     ro.observe(el);
+    // The content too: cards reflow (and their frames resize) after a width change.
+    ro.observe(el.firstElementChild!);
     return () => ro.disconnect();
   }, []);
   return (
@@ -182,7 +190,13 @@ function Thread({ demo }: { demo: Demo }) {
       ref={viewport}
       role="log"
       aria-label="Conversation"
-      onScroll={(e) => (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 48)}
+      onScroll={(e) => {
+        // Only the reader scrolling up leaves the end; content growing under them (a pane widening) doesn't.
+        const el = e.currentTarget;
+        if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) atEnd.current = true;
+        else if (el.scrollTop < lastTop.current) atEnd.current = false;
+        lastTop.current = el.scrollTop;
+      }}
       className="relative min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
       {/* Once the conversation starts it sits on the composer. */}
       <div className={cn("flex min-h-full flex-col gap-lg", demo.chat.length > 0 && "justify-end")}>

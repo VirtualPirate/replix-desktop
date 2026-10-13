@@ -111,6 +111,7 @@ export function ItemMenu({ project, demo, onDeleted }: Props) {
         <Modal
           title={`Delete ${item.name}?`}
           onClose={close}
+          describe
           footer={
             <div className="flex justify-end gap-sm">
               <Button variant="ghost" onClick={close} data-autofocus>

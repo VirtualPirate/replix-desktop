@@ -110,9 +110,9 @@ export function Preview({ demo }: { demo: Demo }) {
           <div className="flex flex-wrap items-center gap-md px-2xl pt-lg">
             <div className="min-w-0">
               <p className="font-mono text-caption uppercase tracking-wider text-subtle">Latest version</p>
-              <h1 className="mt-2xs truncate text-body font-semibold tracking-tight text-text">
+              <h2 className="mt-2xs truncate text-body font-semibold tracking-tight text-text">
                 {demo.name} · <span className="font-mono">v{v.number}</span>
-              </h1>
+              </h2>
             </div>
             <span className="tabular ml-auto rounded-pill border border-border bg-surface px-md py-2xs font-mono text-caption text-muted">
               {formatTime(v.duration)} · {v.options.format}
