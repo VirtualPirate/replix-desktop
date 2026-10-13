@@ -4,8 +4,8 @@ import { cn } from "./cn";
 
 // Menu: a trigger that opens a small list of actions, a popover in the top
 // layer placed with CSS anchor positioning (.rx-menu: below the trigger, above
-// when there's no room). Esc and outside clicks close it; arrow keys move
-// between items.
+// when there's no room). Esc, outside clicks and Tab close it; arrows, Home and
+// End move between items.
 export function Menu({
   trigger,
   label,
@@ -36,10 +36,13 @@ export function Menu({
   const list = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
 
-  const moveFocus = (dir: 1 | -1) => {
+  /** Focuses the item `dir` steps from the focused one (wrapping), or the first/last. */
+  const moveFocus = (dir: 1 | -1 | "first" | "last") => {
     const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
-    els[(els.indexOf(document.activeElement as HTMLElement) + dir + els.length) % els.length]?.focus();
+    const i = dir === "first" ? 0 : dir === "last" ? els.length - 1 : (els.indexOf(document.activeElement as HTMLElement) + dir + els.length) % els.length;
+    els[i]?.focus();
   };
+  const KEYS: Record<string, Parameters<typeof moveFocus>[0]> = { ArrowDown: 1, ArrowUp: -1, Home: "first", End: "last" };
 
   return (
     <>
@@ -67,10 +70,12 @@ export function Menu({
           if (e.newState === "open") (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
         }}
         onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          if (!(e.key in KEYS)) return;
           e.preventDefault();
-          moveFocus(e.key === "ArrowDown" ? 1 : -1);
+          moveFocus(KEYS[e.key]);
         }}
+        // Focus leaving the menu (Tab) closes it.
+        onBlur={(e) => !list.current?.contains(e.relatedTarget as Node) && list.current?.hidePopover()}
         style={{ positionAnchor: anchor, right: align && `anchor(${align} right)` }}
         className={cn("rx-menu w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs text-text shadow-lg", className)}
       >

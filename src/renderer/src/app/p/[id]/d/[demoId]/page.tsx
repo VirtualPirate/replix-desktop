@@ -49,7 +49,7 @@ function DemoWorkspace({ project, demo }: { project: Project; demo: Demo }) {
   const column = "flex min-h-0 shrink-0 max-wide:w-full wide:overflow-hidden transition-[width] duration-(--rx-dur-slow) ease-rx motion-reduce:transition-none";
 
   return (
-    <div className="relative flex h-dvh min-h-(--rx-window-min-h) min-w-(--rx-window-min-w) flex-col overflow-hidden">
+    <div className="relative flex h-dvh min-h-(--rx-window-min-h) min-w-(--rx-window-min-w) flex-col overflow-clip">
       <WorkspaceBar
         project={project}
         demo={demo}

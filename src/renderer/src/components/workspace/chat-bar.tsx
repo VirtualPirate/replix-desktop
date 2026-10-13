@@ -150,7 +150,7 @@ function Thread({ demo }: { demo: Demo }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <div ref={viewport} aria-live="polite" className="min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
+    <div ref={viewport} aria-live="polite" className="relative min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
       {/* Once the conversation starts it sits on the composer. */}
       <div className={cn("flex min-h-full flex-col gap-lg", demo.chat.length > 0 && "justify-end")}>
         <p className="text-body font-semibold text-text">What video do you want? Describe what it should show.</p>

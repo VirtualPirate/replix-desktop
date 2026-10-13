@@ -259,7 +259,14 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
         title="Layout"
         aside={
           o.captionX || o.captionY ? (
-            <button type="button" onClick={() => style({ captionX: 0, captionY: 0 })} className="text-footnote text-muted transition-colors duration-(--rx-dur) hover:text-text">
+            <button
+              type="button"
+              onClick={(e) => {
+                // The button goes away with the offset: focus moves on to the X offset slider.
+                e.currentTarget.closest("section")?.querySelector<HTMLElement>("input[type=range]")?.focus();
+                style({ captionX: 0, captionY: 0 });
+              }}
+              className="text-footnote text-muted transition-colors duration-(--rx-dur) hover:text-text">
               Reset offset
             </button>
           ) : null
