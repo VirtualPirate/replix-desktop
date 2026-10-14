@@ -4,7 +4,7 @@
 // few steps through job.tools.progress and turns job.out (the skeleton, or a copy of the previous version) into a
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {argv, model, prompt, job} per run (--version calls are not logged)
+//   REPLIX_FAKE_LOG=<file>                append {argv, model, effort, prompt, job} per run (--version calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -43,7 +43,7 @@ let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
 } catch { /* reported below */ }
-if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, prompt, job }) + "\n");
+if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, effort: flag("--effort") ?? null, prompt, job }) + "\n");
 
 out({ type: "system", subtype: "init", cwd: process.cwd(), model: flag("--model") ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 

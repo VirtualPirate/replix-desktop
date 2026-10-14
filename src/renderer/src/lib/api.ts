@@ -14,7 +14,7 @@ function devStub(): ReplixApi {
     } catch {
       // Unreadable: start empty.
     }
-    return { projects: [], demos: [], settings: { cli: null, model: null } };
+    return { projects: [], demos: [], settings: { cli: null, model: null, effort: null } };
   };
   const apply = <T extends { id: string }>(rows: T[], c?: { upsert?: T[]; remove?: string[] }) => {
     if (!c) return rows;

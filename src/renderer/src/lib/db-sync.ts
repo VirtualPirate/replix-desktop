@@ -3,10 +3,11 @@
 // immutable, so a new reference = a changed row), debounced. Pure on purpose
 // (no runtime imports) so db-sync.check.mjs can run it in plain Node.
 import type { DbChanges, ReplixApi } from "@shared/ipc";
+import type { Demo } from "@shared/types";
 import type { useStore } from "./store";
 
 type Store = typeof useStore;
-type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "model">;
+type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "model" | "effort">;
 
 const DEBOUNCE_MS = 300;
 
@@ -25,17 +26,19 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
   const demos = diffRows(prev.demos, next.demos);
   if (projects) changes.projects = projects;
   if (demos) changes.demos = demos;
-  if (prev.cli !== next.cli || prev.model !== next.model) changes.settings = { cli: next.cli, model: next.model };
+  if (prev.cli !== next.cli || prev.model !== next.model || prev.effort !== next.effort) changes.settings = { cli: next.cli, model: next.model, effort: next.effort };
   return Object.keys(changes).length ? changes : null;
 }
 
 export async function startDbSync(api: ReplixApi, store: Store) {
   const db = await api.db.load();
-  store.setState({ projects: db.projects, demos: db.demos, cli: db.settings.cli, model: db.settings.model, hydrated: true });
+  // Demos saved before effort existed run at High (DEFAULT_EFFORT; this file has no runtime imports).
+  const demos = db.demos.map((d): Demo => (d.effort ? d : { ...d, effort: "high" }));
+  store.setState({ projects: db.projects, demos, cli: db.settings.cli, model: db.settings.model, effort: db.settings.effort, hydrated: true });
 
   const current = (): Saved => {
-    const { projects, demos, cli, model } = store.getState();
-    return { projects, demos, cli, model };
+    const { projects, demos, cli, model, effort } = store.getState();
+    return { projects, demos, cli, model, effort };
   };
   let saved = current();
   let timer: ReturnType<typeof setTimeout> | undefined;

@@ -188,7 +188,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
     ),
   );
   return withSteps(progress, ctx, async () => {
-    await runClaude({ prompt: `/create-product-demo-video ${jobFile}`, model: i.model, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
+    await runClaude({ prompt: `/create-product-demo-video ${jobFile}`, model: i.model, effort: i.effort, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
     if (readFileSync(html).equals(start)) throw new JobError("Claude Code stopped before it wrote index.html.");
     return record(dir, i.options, progress, ctx.signal);
   });

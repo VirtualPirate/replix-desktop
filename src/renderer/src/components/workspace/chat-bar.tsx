@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
+import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
 import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -15,7 +15,7 @@ import { cn } from "@/components/ui/cn";
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
 // with the settings they were sent with, progress, version and error cards,
 // then the composer: one pill per option (yellow once set since the last
-// Send), the prompt, the model and Send.
+// Send), the prompt, the model, the effort and Send.
 
 /* ---------- pills ---------- */
 
@@ -213,6 +213,10 @@ function Thread({ demo }: { demo: Demo }) {
 
 /* ---------- composer ---------- */
 
+/** The model and effort buttons next to Send. */
+const barMenuTrigger =
+  "inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45";
+
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
   const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
@@ -225,7 +229,7 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       // Above the model button, flush with the composer's right edge (v6 screen 8).
       align="--composer"
       className="mt-md w-70"
-      triggerClassName="inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45"
+      triggerClassName={barMenuTrigger}
       trigger={
         <>
           {current.label}
@@ -242,6 +246,35 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   );
 }
 
+function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
+  const setEffort = useStore((s) => s.setEffort);
+  const current = EFFORTS.find((e) => e.id === demo.effort) ?? EFFORTS.find((e) => e.id === DEFAULT_EFFORT)!;
+  return (
+    <Menu
+      // The visible text, so voice control's "click High effort" finds it.
+      label={`${current.label} effort`}
+      disabled={disabled}
+      header="Effort"
+      // Where the model menu opens: above the buttons, flush with the composer's right edge.
+      align="--composer"
+      className="mt-md w-60"
+      triggerClassName={barMenuTrigger}
+      trigger={
+        <>
+          {current.label} effort
+          <CaretDown aria-hidden="true" weight="bold" className="size-3" />
+        </>
+      }
+      items={EFFORTS.map((e) => ({
+        label: e.label,
+        description: e.description,
+        checked: e.id === current.id,
+        onSelect: () => setEffort(demo.id, e.id),
+      }))}
+    />
+  );
+}
+
 /** Unsent prompts per demo, kept while the app runs (leaving a demo and coming back keeps the draft). */
 const drafts = new Map<string, string>();
 
@@ -249,6 +282,7 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
   const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
   const can = canSend(demo, text);
+  const running = lastCard(demo)?.role === "run";
   const submit = () => {
     if (!can) return;
     send(demo.id, text);
@@ -300,7 +334,8 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
           className="no-ring block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">
-          <ModelMenu demo={demo} disabled={lastCard(demo)?.role === "run"} />
+          <ModelMenu demo={demo} disabled={running} />
+          <EffortMenu demo={demo} disabled={running} />
           <button
             type="submit"
             aria-label="Send"

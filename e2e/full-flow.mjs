@@ -86,8 +86,8 @@ async function launch() {
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   app.process().stderr?.on("data", (d) => {
     const s = String(d);
-    // Chromium's own noise (GPU/wayland) is not ours, nor the model the model phase sends to be rejected; exceptions from main are.
-    if (/Error|exception|Unhandled/i.test(s) && !/^\[\d+:\d+\//m.test(s) && !/'jobs:start': Error: Invalid model/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    // Chromium's own noise (GPU/wayland) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
+    if (/Error|exception|Unhandled/i.test(s) && !/^\[\d+:\d+\//m.test(s) && !/'jobs:start': Error: Invalid (model|effort)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -116,6 +116,9 @@ const composer = () => page.getByRole("textbox", { name: "Message" });
 const sendButton = () => page.getByRole("button", { name: "Send", exact: true });
 const pill = (name) => page.getByRole("group", { name: "Settings sent with your message" }).getByRole("button", { name: new RegExp(`^${name}:`) });
 const modelButton = () => page.getByRole("button", { name: /^Model: / });
+const effortButton = () => page.getByRole("button", { name: / effort$/ });
+/** The fake's argv carries `--effort <level>`. */
+const effortArg = (r) => r?.argv?.[r.argv.indexOf("--effort") + 1] === r?.effort && r?.effort;
 const tab = (name) => tools().getByRole("tab", { name, exact: true }).click();
 /** A pill is yellow when its border is the --rx-changed colour. */
 const yellow = async (name) => (await sleep(400), (await pill(name).evaluate((el) => getComputedStyle(el).borderTopColor)) === "rgb(245, 197, 66)"); // after the border transition
@@ -189,6 +192,8 @@ const run = {
     check("6 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
+    check("effort menu shows High effort, right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High effort"
+      && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === "High effort");
     check("Tools opens on Audio", (await tools().getByRole("tab", { name: "Audio" }).getAttribute("aria-selected")) === "true");
   },
 
@@ -206,6 +211,11 @@ const run = {
     check("changing the model alone doesn't turn Send on", await sendButton().isDisabled());
     await modelButton().click();
     await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^Low/ }).click();
+    check("changing the effort alone doesn't turn Send on", await sendButton().isDisabled());
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^High/ }).click();
     await composer().fill("x");
     check("text turns Send on", await sendButton().isEnabled());
     await composer().fill("");
@@ -221,6 +231,7 @@ const run = {
     await shot("05-making-v1");
     check("while making v1: Send is off", await sendButton().isDisabled());
     check("while making v1: the model menu is off", await modelButton().isDisabled());
+    check("while making v1: the effort menu is off", await effortButton().isDisabled());
     check("while making v1: preview says Making v1…", /Making v1/.test(await preview().innerText()));
     check("Send cleared the yellow pills", !(await yellow("Music")));
     // Tools stay editable during a run.
@@ -244,6 +255,7 @@ const run = {
     check("preview header: Download", await preview().getByRole("button", { name: "Download" }).isEnabled());
     const r = runs();
     check("v1 ran Claude once with the full model id", r.length === 1 && r[0].model === "claude-opus-5-5", r.map((x) => x.model).join(","));
+    check("v1 ran Claude with --effort high", effortArg(r[0]) === "high", JSON.stringify(r[0]?.argv));
     check("v1 job.json: prompt, no history, no previous, length null", r[0]?.job?.prompt === PROMPT1 && r[0].job.history.length === 0 && !r[0].job.previous && r[0].job.length === null);
   },
 
@@ -328,22 +340,36 @@ const run = {
     check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
       /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
     await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
+    await effortButton().click();
+    await shot("11b-effort-menu");
+    const efforts = await page.getByRole("menu", { name: / effort$/ }).innerText();
+    check("effort menu lists Low…Max with descriptions, High checked",
+      /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
+        && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
+    await page.getByRole("menuitemradio", { name: /^Extra high/ }).click();
+    check("effort pill reads Extra high effort", (await effortButton().innerText()).trim() === "Extra high effort");
     const n = runs().length;
     await sendAndWait("Make the title card say Tasks.");
     check("the picked model's full id reaches the CLI", runs().length === n + 1 && runs().at(-1).model === "claude-sonnet-5-5", runs().at(-1)?.model);
+    check("the picked effort reaches the CLI as --effort xhigh", runs().length === n + 1 && effortArg(runs().at(-1)) === "xhigh", JSON.stringify(runs().at(-1)?.argv));
     check("the model is stored per demo and remembered", (await demo()).model === "claude-sonnet-5-5" && (await db()).settings.model === "claude-sonnet-5-5");
+    check("the effort is stored per demo and remembered", (await demo()).effort === "xhigh" && (await db()).settings.effort === "xhigh");
     const d = await demo();
-    const rejected = await page.evaluate(async (i) => {
+    const start = (i) => page.evaluate(async (i) => {
       try {
-        await window.replix.jobs.start("make", { ...i, model: "claude-3-opus" });
+        await window.replix.jobs.start("make", i);
         return false;
       } catch {
         return true;
       }
-    }, { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [] });
-    check("jobs:start rejects an unknown model", rejected);
+    }, i);
+    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high" };
+    check("jobs:start rejects an unknown model", await start({ ...input, model: "claude-3-opus" }));
+    check("jobs:start rejects an unknown effort", await start({ ...input, effort: "ultra" }));
     await modelButton().click();
     await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^High/ }).click();
   },
 
   async fail() {

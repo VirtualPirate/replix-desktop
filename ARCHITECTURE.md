@@ -31,8 +31,9 @@ desktop/
 ## Process model
 
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (options, pills, chat,
-  versions), the CLI and the remembered model. It is the single writer of project/demo rows: `lib/db-sync.ts`
-  diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load`.
+  versions), the CLI and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
+  diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
+  before `effort` existed gets `high`).
 - **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
@@ -50,14 +51,14 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | Method | |
 |---|---|
 | `cli.detect()` | the Claude Code CLI (`{ version, path }`) or null |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model }` |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (no cancel button: deleting a demo or project stops its jobs, quitting kills them) |
 
-`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (one of
-`MODELS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
+`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
+`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
 `previous` inside `<userData>`. `db:save` checks row shapes and that every id is such an id (ids name folders).
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
@@ -68,7 +69,7 @@ schema — never edit a shipped one. Migration 2 dropped the old app's tables (a
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model, effort
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -114,7 +115,7 @@ v2+), writes `job.json` and runs:
 ```
 claude -p "/create-product-demo-video <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
        --setting-sources project,local --strict-mcp-config --permission-prompts none
-       --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5>
+       --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5> --effort <low|medium|high|xhigh|max>
        --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
 ```
 
@@ -222,5 +223,5 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
-| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, prompt, job) |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, prompt, job) |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |

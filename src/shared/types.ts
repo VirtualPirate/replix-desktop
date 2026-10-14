@@ -41,6 +41,8 @@ export type Options = CaptionStyle & {
 export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "autoZoom";
 
 export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
+/** `claude --effort <level>`. */
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
 
 /** A line of a progress card. The last one that isn't done is the current step. */
@@ -90,6 +92,7 @@ export type Demo = {
   projectId: string;
   name: string;
   model: Model;
+  effort: Effort;
   /** The Tools panel's current values (what the next Send carries). */
   options: Options;
   /** Pills set since the last Send (yellow). */

@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { CaptionPreset, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
+import type { CaptionPreset, Effort, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
 
 export const MODELS: { id: Model; label: string; description: string }[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
@@ -7,6 +7,15 @@ export const MODELS: { id: Model; label: string; description: string }[] = [
   { id: "claude-haiku-5-5", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
 ];
 export const DEFAULT_MODEL: Model = "claude-opus-5-5";
+
+export const EFFORTS: { id: Effort; label: string; description: string }[] = [
+  { id: "low", label: "Low", description: "Quick pass, fewest tokens." },
+  { id: "medium", label: "Medium", description: "Balanced." },
+  { id: "high", label: "High", description: "Default. Careful plans." },
+  { id: "xhigh", label: "Extra high", description: "Slower, more thorough." },
+  { id: "max", label: "Max", description: "Deepest. Uses the most plan." },
+];
+export const DEFAULT_EFFORT: Effort = "high";
 
 /** The Kokoro voices in src/main/render/audio.ts (VOICES), then Off. */
 export const VOICES: { id: Voice; name: string; label: string }[] = [

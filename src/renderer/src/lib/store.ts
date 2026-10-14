@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { DEFAULT_MODEL, DEFAULT_OPTIONS } from "@shared/options";
-import type { ChatMessage, Cli, Demo, JobKind, Model, OptionKey, Options, Project, Step, ToolsTab } from "@shared/types";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS } from "@shared/options";
+import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -22,6 +22,8 @@ type State = {
   cli: Cli | null;
   /** The model new demos start with: the last one picked. */
   model: Model | null;
+  /** The effort new demos start with: the last one picked. */
+  effort: Effort | null;
   /** null: Claude Code is gone (Settings › Check again), so the setup gate shows again. */
   connectCli: (cli: Cli | null) => void;
 
@@ -40,6 +42,8 @@ type State = {
   setTab: (id: Id, tab: ToolsTab) => void;
   /** Also becomes the model of the next new demo. */
   setModel: (id: Id, model: Model) => void;
+  /** Also becomes the effort of the next new demo. */
+  setEffort: (id: Id, effort: Effort) => void;
   /** A Tools edit: `key`'s pill turns yellow until the next Send, even if the value is set back. */
   setOptions: (id: Id, patch: Partial<Options>, key: OptionKey) => void;
 
@@ -90,6 +94,7 @@ export const useStore = create<State>()((set, get) => {
     projectId,
     name: demoName(projectId),
     model: get().model ?? DEFAULT_MODEL,
+    effort: get().effort ?? DEFAULT_EFFORT,
     options: DEFAULT_OPTIONS,
     changed: [],
     tab: "audio",
@@ -114,6 +119,7 @@ export const useStore = create<State>()((set, get) => {
     demos: [],
     cli: null,
     model: null,
+    effort: null,
     connectCli: (cli) => set({ cli }),
 
     createProject: (folder) => {
@@ -164,6 +170,11 @@ export const useStore = create<State>()((set, get) => {
     setModel: (id, model) => {
       set({ model });
       patch(id, () => ({ model }));
+    },
+
+    setEffort: (id, effort) => {
+      set({ effort });
+      patch(id, () => ({ effort }));
     },
 
     // Picking the value that's already set isn't an edit.

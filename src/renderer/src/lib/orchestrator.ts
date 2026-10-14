@@ -47,7 +47,7 @@ async function run(demoId: string, messageId: string) {
     if (kind === "render" && latest) await api.jobs.start("render", { ...base, previous: latest.html });
     else {
       const history = d.chat.slice(0, at).flatMap((x) => (x.role === "user" && x.text ? [x.text] : [])).slice(-HISTORY);
-      await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
+      await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, effort: d.effort, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
     }
   } catch (e) {
     st().failRun(demoId, runId, `Replix couldn't start this: ${reason(e)}`);

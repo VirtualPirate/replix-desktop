@@ -63,7 +63,7 @@ export function load(): DbSnapshot {
   return {
     projects: rows("SELECT data FROM projects ORDER BY rowid"),
     demos: rows("SELECT data FROM demos ORDER BY rowid"),
-    settings: { cli: settings.get("cli") ?? null, model: settings.get("model") ?? null },
+    settings: { cli: settings.get("cli") ?? null, model: settings.get("model") ?? null, effort: settings.get("effort") ?? null },
   };
 }
 
