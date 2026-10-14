@@ -253,6 +253,30 @@ const run = {
     check("toolbar reads v1", /\bv1\b/.test(await toolbarTag()));
     check("thread has the version card", /v1 is ready/.test(await chat().innerText()));
     check("preview header: Download", await preview().getByRole("button", { name: "Download" }).isEnabled());
+    // The dock: filmstrip frames, volume, mute and the playhead's keys.
+    const tiles = () => preview().locator("canvas").evaluateAll((cs) => ({ n: cs.length, loading: cs.filter((c) => c.classList.contains("shimmer")).length }));
+    const strip = await until(async () => {
+      const s = await tiles();
+      return s.n >= 1 && s.loading === 0 && s;
+    }, { timeout: 10_000, what: "filmstrip frames" }).catch(() => tiles());
+    check("preview filmstrip draws frames", strip.n >= 1 && strip.loading === 0, JSON.stringify(strip));
+    const video = preview().locator("video");
+    const volume = preview().getByRole("slider", { name: "Volume" });
+    await volume.fill("0.5");
+    await sleep(200);
+    check("preview volume slider sets the video's volume", (await video.evaluate((el) => el.volume)) === 0.5, await video.evaluate((el) => el.volume));
+    await preview().getByRole("button", { name: "Mute", exact: true }).click();
+    await sleep(200);
+    const muted = await video.evaluate((el) => el.muted);
+    await preview().getByRole("button", { name: "Unmute", exact: true }).click();
+    await sleep(200);
+    check("preview Mute mutes, Unmute restores", muted && (await video.evaluate((el) => !el.muted && el.volume === 0.5)));
+    const playhead = preview().getByRole("slider", { name: "Playhead" });
+    await playhead.focus();
+    await playhead.press("ArrowRight");
+    const at = await video.evaluate((el) => el.currentTime);
+    check("preview playhead seeks with arrow keys", Math.abs(at - 5) < 0.25, `${at} s`);
+    await volume.fill("1");
     const r = runs();
     check("v1 ran Claude once with the full model id", r.length === 1 && r[0].model === "claude-opus-5-5", r.map((x) => x.model).join(","));
     check("v1 ran Claude with --effort high", effortArg(r[0]) === "high", JSON.stringify(r[0]?.argv));
