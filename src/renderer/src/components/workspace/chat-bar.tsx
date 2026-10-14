@@ -1,19 +1,19 @@
 import { motion } from "motion/react";
-import { ArrowUp, CaretDown, Check, CircleNotch, X } from "@phosphor-icons/react/ssr";
+import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
 import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
-import { canSend, retry, send } from "@/lib/orchestrator";
+import { canSend, retry, send, stop } from "@/lib/orchestrator";
 import { formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
 
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
-// with the settings they were sent with, progress, version and error cards,
+// with the settings they were sent with, progress (Stop while live), version and error cards,
 // then the composer: one pill per option (yellow once set since the last
 // Send), the prompt, the model, the effort and Send.
 
@@ -54,14 +54,40 @@ function PillText({ k, o, label }: { k: OptionKey; o: Options; label?: string })
 
 type Run = Extract<ChatMessage, { role: "run" }>;
 
-function RunCard({ run, live }: { run: Run; live: boolean }) {
+/** On the live run card and under the preview's "Making v1…": reads Stopping… from the click until the run ends. */
+export function StopButton({ demo, run }: { demo: Demo; run: Run }) {
+  const stopping = useStore((s) => s.stopping.includes(run.id));
+  return (
+    <Button
+      variant="ghost"
+      size="regular"
+      aria-label={`Stop ${run.kind === "make" ? "making" : "rendering"} v${run.version}`}
+      icon={<Stop aria-hidden="true" weight="fill" className="size-2.5" />}
+      loading={stopping}
+      loadingText="Stopping…"
+      className="border border-border-strong hover:bg-surface-sunken"
+      onClick={() => {
+        void stop(demo.id);
+        // The button goes away with the run card.
+        document.getElementById("composer")?.focus();
+      }}
+    >
+      Stop
+    </Button>
+  );
+}
+
+function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
   // Until the first step arrives, a placeholder spins. A run that ended keeps the steps it finished.
   const steps = run.steps.length || !live ? run.steps : [{ label: run.kind === "make" ? "Starting Claude Code" : "Starting", done: false }];
   return (
     <div>
-      <p className="text-subheadline font-semibold text-text">
-        {run.kind === "make" ? "Making" : "Rendering"} v{run.version}
-      </p>
+      <div className="flex min-h-(--rx-control-md) items-center justify-between">
+        <p className="text-subheadline font-semibold text-text">
+          {run.kind === "make" ? "Making" : "Rendering"} v{run.version}
+        </p>
+        {live ? <StopButton demo={demo} run={run} /> : null}
+      </div>
       {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, Claude isn&rsquo;t used.</p> : null}
       {steps.length ? (
         <ul className="mt-sm flex flex-col gap-sm rounded-md border border-border bg-surface p-md text-subheadline text-muted">
@@ -107,8 +133,18 @@ function ErrorCard({ demo, m, retryable }: { demo: Demo; m: Extract<ChatMessage,
   return (
     <div className="flex flex-col items-start gap-sm">
       <p className="flex items-center gap-sm text-body text-text">
-        <X aria-hidden="true" weight="bold" className="size-4 shrink-0 text-danger" />
-        Couldn&rsquo;t make v{m.version}.
+        {/* A stop isn't a failure: a neutral square, not the red X. */}
+        {m.stopped ? (
+          <>
+            <Stop aria-hidden="true" weight="fill" className="size-3 shrink-0 text-subtle" />
+            You stopped v{m.version}.
+          </>
+        ) : (
+          <>
+            <X aria-hidden="true" weight="bold" className="size-4 shrink-0 text-danger" />
+            Couldn&rsquo;t make v{m.version}.
+          </>
+        )}
       </p>
       <p className="whitespace-pre-wrap text-footnote text-subtle">{m.text}</p>
       {retryable ? (
@@ -149,7 +185,7 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
         </div>
       );
     case "run":
-      return <RunCard run={m} live={last} />;
+      return <RunCard demo={demo} run={m} live={last} />;
     case "version":
       return <VersionCard demo={demo} m={m} />;
     case "error":

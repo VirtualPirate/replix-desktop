@@ -7,10 +7,12 @@ import { download } from "@/lib/orchestrator";
 import { formatTime, pendingRun } from "@/lib/store";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { StopButton } from "./chat-bar";
 
-// The preview pane always shows the latest version: an empty frame before v1,
-// then its mp4 with a header (Download) and a dock: transport and volume, a
-// ruler over a filmstrip of the video's frames, and a playhead. No version switcher.
+// The preview pane always shows the latest version: an empty frame before v1
+// (with Stop while v1 is being made), then its mp4 with a header (Download)
+// and a dock: transport and volume, a ruler over a filmstrip of the video's
+// frames, and a playhead. No version switcher.
 
 /** The largest box of the format's ratio that fits the pane. */
 function fit(format: VideoFormat): CSSProperties {
@@ -323,16 +325,17 @@ export function Preview({ demo }: { demo: Demo }) {
       ) : (
         <div className="grid min-h-0 flex-1 place-items-center px-2xl py-lg [container-type:size]">
           <div className="grid place-items-center rounded-lg border border-dashed border-border-strong bg-surface" style={fit(demo.options.format)}>
-            <p className="flex items-center gap-sm text-subheadline text-subtle">
-              {making ? (
-                <>
+            {making ? (
+              <div className="flex flex-col items-center gap-md">
+                <p className="flex items-center gap-sm text-subheadline text-subtle">
                   <CircleNotch aria-hidden="true" weight="bold" className="size-3.5 animate-spin" />
                   Making v1…
-                </>
-              ) : (
-                "Your video will play here."
-              )}
-            </p>
+                </p>
+                <StopButton demo={demo} run={making} />
+              </div>
+            ) : (
+              <p className="flex items-center gap-sm text-subheadline text-subtle">Your video will play here.</p>
+            )}
           </div>
         </div>
       )}

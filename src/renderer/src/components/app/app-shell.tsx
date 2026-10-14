@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
-import { useStore } from "@/lib/store";
-import { download } from "@/lib/orchestrator";
+import { pendingRun, useStore } from "@/lib/store";
+import { download, stop } from "@/lib/orchestrator";
 import { useLayout } from "@/lib/layout";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { keepFocus } from "@/lib/focus";
@@ -226,6 +226,7 @@ function AppCommands() {
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const workspace = isWorkspace(path);
   const demo = useStore((s) => (workspace ? s.demos.find((d) => d.id === path.split("/")[4]) : undefined));
+  const pending = demo && pendingRun(demo);
   const mirror = (id: string, menu: Command["menu"], label: string, name: string, keys?: Command["keys"]): Command => ({ id, menu, label, keys, run: () => clickTarget(name), when: () => !!target(name) });
 
   const commands: Command[] = [
@@ -261,6 +262,16 @@ function AppCommands() {
             },
           },
           { id: "video.download", menu: "Video", label: "Download", when: () => !!demo?.versions.length, run: () => demo && void download(demo.id) },
+          // The open demo's run in progress, from any pane: what its Stop button does, without the focus move.
+          {
+            id: "video.stop",
+            menu: "Video",
+            label: pending ? `Stop ${pending.kind === "make" ? "making" : "rendering"} v${pending.version}` : "Stop",
+            keys: { key: ".", mod: true },
+            global: true,
+            when: () => !!pending && !useStore.getState().stopping.includes(pending.id),
+            run: () => demo && void stop(demo.id),
+          },
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
           { id: "go.claude", menu: "Go", label: "Claude Code", run: () => navigate("/settings") },

@@ -15,14 +15,16 @@ type DOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DOmit<JobEvent, keyof JobInfo>;
 type Ctx = { send: (e: Body) => void; signal: AbortSignal };
 
-const jobs = new Map<string, { info: JobInfo; ctrl: AbortController }>();
+/** `stopped`: aborted by the user's Stop (cancelJob), not by a deletion or quitting. */
+const jobs = new Map<string, { info: JobInfo; ctrl: AbortController; stopped: boolean }>();
 const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30 };
 
 export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: Emit): { jobId: string } {
   const jobId = randomUUID();
   const info: JobInfo = { jobId, kind, projectId: input.projectId, demoId: input.demoId, runId: input.runId, version: input.version };
   const ctrl = new AbortController();
-  jobs.set(jobId, { info, ctrl });
+  const job = { info, ctrl, stopped: false };
+  jobs.set(jobId, job);
   // A hung CLI or render must not keep a run card spinning forever.
   let timedOut = false;
   const limit = TIME_LIMIT_MIN[kind];
@@ -40,6 +42,7 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
       .then((result) => send({ type: "done", result }))
       .catch((err) => {
         if (timedOut) return send({ type: "error", message: `This took longer than ${limit} minutes, so Replix stopped it. Try again.` });
+        if (job.stopped) return send({ type: "stopped" });
         if (isAbort(err) || ctrl.signal.aborted) return; // the app is quitting, or the demo was deleted
         if (!(err instanceof JobError)) console.error(`[jobs] ${kind} failed`, err);
         send({ type: "error", message: err instanceof JobError ? err.message : `Something went wrong: ${(err as Error)?.message ?? err}` });
@@ -55,6 +58,15 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
 export function listJobs(): JobInfo[] {
   return [...jobs.values()].map((j) => j.info);
 }
+/** Stop (the run card's button): the job of run card `runId` ends with a `stopped` event once its processes are gone. */
+export function cancelJob(runId: string): void {
+  for (const j of jobs.values())
+    if (j.info.runId === runId) {
+      j.stopped = true;
+      j.ctrl.abort();
+    }
+}
+
 /** Stops the jobs of deleted demos and projects (their folders are about to go). */
 export function cancelJobsOf(demoIds: string[], projectIds: string[]): void {
   for (const j of jobs.values()) if (demoIds.includes(j.info.demoId) || projectIds.includes(j.info.projectId)) j.ctrl.abort();

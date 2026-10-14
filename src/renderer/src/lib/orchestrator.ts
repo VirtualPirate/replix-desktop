@@ -1,4 +1,4 @@
-// Everything that starts backend work (jobs) from the UI goes through here.
+// Everything that starts or stops backend work (jobs) from the UI goes through here.
 // Job events are applied to the store in lib/jobs.ts by runId, so a reload
 // never loses a result.
 import type { Demo } from "@shared/types";
@@ -31,6 +31,20 @@ export function retry(demoId: string, errorId: string): void {
   if (error?.id === errorId && error.role === "error") void run(demoId, error.message);
 }
 
+/** Stop: the demo's run in progress ends with the stopped card (lib/jobs.ts). Once per run; a failed stop says why. */
+export async function stop(demoId: string): Promise<void> {
+  const d = demoOf(demoId);
+  const run = d && pendingRun(d);
+  if (!run || st().stopping.includes(run.id)) return;
+  st().setStopping(run.id, true);
+  await api.jobs.cancel(run.id).catch((e) => stopFailed(run.id, e));
+}
+
+function stopFailed(runId: string, e: unknown) {
+  st().setStopping(runId, false);
+  useToast.getState().show(`Couldn't stop this: ${reason(e)}`);
+}
+
 /** Text, a yellow Length or no version yet: Claude makes the next version. Otherwise the latest is rendered again with the new options. */
 async function run(demoId: string, messageId: string) {
   const d = demoOf(demoId);
@@ -49,6 +63,8 @@ async function run(demoId: string, messageId: string) {
       const history = d.chat.slice(0, at).flatMap((x) => (x.role === "user" && x.text ? [x.text] : [])).slice(-HISTORY);
       await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, effort: d.effort, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
     }
+    // A Stop clicked while the job was starting found no job to cancel; it's registered now.
+    if (st().stopping.includes(runId)) void api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));
   } catch (e) {
     st().failRun(demoId, runId, `Replix couldn't start this: ${reason(e)}`);
   }

@@ -6,6 +6,7 @@
 // Env:
 //   REPLIX_FAKE_LOG=<file>                append {argv, model, effort, prompt, job} per run (--version calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
+//   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
@@ -52,6 +53,9 @@ if (!job) fail(jobFile ? `Can't read ${jobFile}` : "fake-claude only handles /cr
 const once = process.env.REPLIX_FAKE_FAIL_ONCE;
 const nowrite = !!once && existsSync(once);
 if (nowrite) unlinkSync(once);
+const hangOnce = process.env.REPLIX_FAKE_HANG_ONCE;
+const hang = !!hangOnce && existsSync(hangOnce);
+if (hang) unlinkSync(hangOnce);
 
 const v = Number(job.out.match(/v(\d+)[\\/]index\.html$/)?.[1] ?? 1);
 tool("Read", { file_path: jobFile });
@@ -59,7 +63,7 @@ say(job.previous ? `I'll edit v${v - 1} into v${v}.` : "I'll build v1 from the s
 const steps = job.previous
   ? [`Reading v${v - 1}`, job.prompt ? "Making the changes" : job.length ? `Retiming to ${job.length}s` : "Retiming", "Checking stills"]
   : ["Finding the screens for this flow", "Copying the UI", "Writing the steps and captions", "Checking stills"];
-for (const label of steps) {
+for (const [k, label] of steps.entries()) {
   const command = `${job.tools.progress} ${JSON.stringify(label)}`;
   tool("Bash", { command });
   try {
@@ -68,6 +72,8 @@ for (const label of steps) {
     fail(`progress failed: ${e.stderr}`);
   }
   await sleep(350);
+  // A pending promise alone lets node exit: the interval keeps it alive until Stop kills it.
+  if (hang && k === 1) await new Promise(() => setInterval(() => {}, 60_000));
 }
 
 tool("Write", { file_path: job.out, content: "…" });

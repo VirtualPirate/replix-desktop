@@ -24,6 +24,8 @@ type State = {
   model: Model | null;
   /** The effort new demos start with: the last one picked. */
   effort: Effort | null;
+  /** Runs (runIds) being stopped: from the Stop click until the run ends in any way. Not saved. */
+  stopping: Id[];
   /** null: Claude Code is gone (Settings › Check again), so the setup gate shows again. */
   connectCli: (cli: Cli | null) => void;
 
@@ -56,6 +58,10 @@ type State = {
   finishRun: (id: Id, runId: Id, result: RenderResult) => void;
   /** The run failed: an error card with Try again, the steps done so far stay. */
   failRun: (id: Id, runId: Id, detail: string) => void;
+  /** Stop clicked (true), or the stop failed (false). */
+  setStopping: (runId: Id, on: boolean) => void;
+  /** The user stopped the run: as failRun, with the stopped card. Nothing is saved. */
+  stopRun: (id: Id, runId: Id) => void;
 };
 
 /** The latest run, version or error card. A run card there is the run in progress. */
@@ -112,6 +118,20 @@ export const useStore = create<State>()((set, get) => {
       : d.chat;
     return { ...structuredClone({ ...d, chat }), id: uid(), projectId, name, createdAt: Date.now(), updatedAt: Date.now() };
   };
+  /** Ends the demo's pending run `runId` with an error card; the steps done so far stay. */
+  const endRun = (id: Id, runId: Id, card: (d: Demo) => { text: string; stopped?: true }) => {
+    patch(id, (d) => {
+      const run = pendingRun(d);
+      if (run?.id !== runId) return {};
+      return {
+        chat: [
+          ...d.chat.map((m) => (m === run ? { ...run, steps: run.steps.filter((s) => s.done) } : m)),
+          { id: uid(), role: "error", version: run.version, ...card(d), message: run.message },
+        ],
+      };
+    });
+    get().setStopping(runId, false);
+  };
 
   return {
     hydrated: false,
@@ -120,6 +140,7 @@ export const useStore = create<State>()((set, get) => {
     cli: null,
     model: null,
     effort: null,
+    stopping: [],
     connectCli: (cli) => set({ cli }),
 
     createProject: (folder) => {
@@ -201,7 +222,8 @@ export const useStore = create<State>()((set, get) => {
 
     setSteps: (id, runId, steps) => patch(id, (d) => (pendingRun(d)?.id === runId ? { chat: d.chat.map((m) => (m.id === runId ? { ...m, steps } : m)) } : {})),
 
-    finishRun: (id, runId, r) =>
+    finishRun: (id, runId, r) => {
+      // A done that beat the stop: the version is made all the same.
       patch(id, (d) => {
         const run = pendingRun(d);
         if (run?.id !== runId) return {};
@@ -214,18 +236,18 @@ export const useStore = create<State>()((set, get) => {
             { id: uid(), role: "version", version: n },
           ],
         };
-      }),
+      });
+      get().setStopping(runId, false);
+    },
 
-    failRun: (id, runId, detail) =>
-      patch(id, (d) => {
-        const run = pendingRun(d);
-        if (run?.id !== runId) return {};
-        return {
-          chat: [
-            ...d.chat.map((m) => (m === run ? { ...run, steps: run.steps.filter((s) => s.done) } : m)),
-            { id: uid(), role: "error", version: run.version, text: detail, message: run.message },
-          ],
-        };
+    failRun: (id, runId, detail) => endRun(id, runId, () => ({ text: detail })),
+
+    setStopping: (runId, on) => set((s) => (s.stopping.includes(runId) === on ? {} : { stopping: on ? [...s.stopping, runId] : s.stopping.filter((x) => x !== runId) })),
+
+    stopRun: (id, runId) =>
+      endRun(id, runId, (d) => {
+        const latest = d.versions.at(-1);
+        return { text: latest ? `Nothing was saved. v${latest.number} is still the latest.` : "Nothing was saved.", stopped: true };
       }),
   };
 });

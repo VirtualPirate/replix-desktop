@@ -1,7 +1,7 @@
 // Applies backend job events (api.jobs.onEvent) to the store by demoId + runId,
 // never through closures, so leaving the page or reloading the window never
 // loses a result. Steps update the run card; done adds the version; an error
-// (or a stop) adds the error card.
+// adds the error card, a stop the stopped card.
 import type { JobEvent } from "@shared/ipc";
 import { api } from "./api";
 import { interrupted, pendingRun, useStore } from "./store";
@@ -12,7 +12,8 @@ const st = () => useStore.getState();
 function onEvent(e: JobEvent) {
   if (e.type === "steps") st().setSteps(e.demoId, e.runId, e.steps);
   else if (e.type === "done") st().finishRun(e.demoId, e.runId, e.result);
-  else st().failRun(e.demoId, e.runId, e.type === "error" ? e.message : "This was stopped before it finished.");
+  else if (e.type === "stopped") st().stopRun(e.demoId, e.runId);
+  else st().failRun(e.demoId, e.runId, e.message);
 }
 
 /**

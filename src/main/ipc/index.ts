@@ -5,7 +5,7 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
 import { EFFORTS, MODELS, OPTION_KEYS, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
-import { cancelJobsOf, listJobs, startJob } from "../claude";
+import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
 import { allowed, pickFolder, reveal, saveFile } from "../files";
@@ -85,4 +85,5 @@ export function registerIpc(): void {
     return startJob(k, i, (e) => broadcast(Events.job, e));
   });
   ipcMain.handle("jobs:list", () => listJobs());
+  ipcMain.handle("jobs:cancel", (_e, runId) => cancelJob(id(runId, "runId")));
 }

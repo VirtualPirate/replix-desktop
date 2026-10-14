@@ -61,6 +61,7 @@ export type JobEvent = JobInfo &
     | { type: "steps"; steps: Step[] } // the full list, replaces the previous one
     | { type: "done"; result: RenderResult }
     | { type: "error"; message: string }
+    | { type: "stopped" } // the user stopped it (jobs.cancel)
   );
 
 /* ---------------- the API ---------------- */
@@ -85,6 +86,8 @@ export interface ReplixApi {
   jobs: {
     start<K extends JobKind>(kind: K, input: JobInputs[K]): Promise<{ jobId: string }>;
     list(): Promise<JobInfo[]>;
+    /** Stop: aborts the job of run card `runId`, which then ends with a `stopped` event. An unknown runId does nothing. */
+    cancel(runId: string): Promise<void>;
     onEvent(cb: (e: JobEvent) => void): () => void;
   };
 }

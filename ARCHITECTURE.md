@@ -41,6 +41,10 @@ desktop/
   2 s), then SIGKILLs the process groups of every Claude Code and render child (`main/children.ts`). A job
   killed that way is not resumed: on launch, a run card with no running job becomes an error card with
   **Try again**; it keeps the steps that finished.
+- Stop (the live run card's button, the preview's under "Making v1…", Video › Stop, `⌘.` / `Ctrl+.`) calls
+  `jobs.cancel`: the job is aborted (its process groups get SIGTERM, then SIGKILL if they linger); once they are gone
+  it sends `stopped` and the run card becomes a stopped card (an `error` message with `stopped: true`) with
+  **Try again**. Nothing is saved; the next run makes the same version.
 
 ## IPC
 
@@ -55,11 +59,13 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
-| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (no cancel button: deleting a demo or project stops its jobs, quitting kills them) |
+| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (deleting a demo or project stops its jobs, quitting kills them) |
+| `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
 `MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
-`previous` inside `<userData>`. `db:save` checks row shapes and that every id is such an id (ids name folders).
+`previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes and that every id
+is such an id (ids name folders).
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
@@ -108,6 +114,9 @@ original's files). Check: `npm run check:db`.
 |---|---|---|
 | `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code process writes `v<N>/index.html`, then render |
 | `render` | only other pills are yellow | no Claude: the latest `index.html` copied to `v<N>/` and rendered with the new options |
+
+A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), `error` (its message) or `stopped`
+(the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
 
 A make job copies the starting point into `v<N>/index.html` (the skill's skeleton for v1, the latest version for
 v2+), writes `job.json` and runs:
@@ -225,3 +234,4 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, prompt, job) |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
+| `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |

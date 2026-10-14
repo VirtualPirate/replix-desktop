@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,narrow,download,menus,restart]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -43,7 +43,8 @@ const shots = join(out, "shots");
 const saves = join(out, "saves");
 const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,narrow,download,menus,restart";
+const hangOnce = join(out, "hang-once");
+const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,narrow,download,menus,restart";
 const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
@@ -79,7 +80,7 @@ let app, page;
 const consoleErrors = [];
 const mainErrors = [];
 async function launch() {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce };
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce };
   delete env.REPLIX_MODEL;
   if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
   const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
@@ -96,10 +97,12 @@ async function launch() {
   await page.setViewportSize({ width: 1440, height: 900 });
   await sleep(1000);
 }
+/** This checkout's live processes whose command line has `pattern` (`--`: it may start with dashes). */
+const procs = (pattern) => spawnSync("pgrep", ["-af", "--", pattern], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(desktop));
 async function close() {
   await app.close();
   await sleep(1500);
-  const left = spawnSync("pgrep", ["-af", "--replix-render"], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(desktop) && !l.includes("pgrep"));
+  const left = procs("--replix-render");
   check("no --replix-render processes left after closing", left.length === 0, left.join(" | "));
 }
 const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
@@ -419,6 +422,110 @@ const run = {
     check("Try again re-sends the same message and options", retried.prompt === failed.prompt && JSON.stringify(retried.options) === JSON.stringify(failed.options) && retried.options.music === "calm-drive");
     check("Try again makes the version", latest(d).number === n + 1);
     await shot("13-retried");
+  },
+
+  async stop() {
+    const d0 = await openDemo();
+    const n = d0.versions.length + 1;
+    const stopIn = (where, name) => where.getByRole("button", { name, exact: true });
+    /** Send with the fake set to hang after 2 steps; waits for the job too (a Stop before it starts finds nothing to stop). */
+    const sendHanging = async (text, name) => {
+      writeFileSync(hangOnce, "");
+      await composer().fill(text);
+      await sendButton().click();
+      await stopIn(chat(), name).waitFor({ timeout: 10_000 });
+      await until(async () => (await jobsRunning()) > 0, { timeout: 10_000, what: "the job" });
+      // A stop before fake-claude takes the file would leave it for the next run (Try again), which would hang.
+      await until(async () => !existsSync(hangOnce), { timeout: 10_000, what: "fake-claude to take the hang file" });
+    };
+    const stoppedCard = (v) => until(async () => (await chat().innerText()).includes(`You stopped v${v}.`), { timeout: 30_000, what: `You stopped v${v}.` });
+    const versionAfter = (count, what) => until(async () => {
+      const x = await demo();
+      return x.versions.length > count && !(await jobsRunning()) && x;
+    }, { timeout: 3 * 60_000, every: 700, what });
+
+    // 1–3: Stop on the run card.
+    await sendHanging("Add a pricing screen after the task list.", `Stop making v${n}`);
+    await shot("17-stop-running");
+    check("while making: the run card has Stop making vN", await stopIn(chat(), `Stop making v${n}`).isVisible());
+    check("while making: Send is off", await sendButton().isDisabled());
+    // The fake dies at once on SIGTERM, so Stopping… may last only a few ms: the DOM is watched from before the click.
+    const button = stopIn(chat(), `Stop making v${n}`);
+    await button.evaluate((el) => {
+      window.__sawStopping = false;
+      new MutationObserver((_, mo) => {
+        if (!el.textContent.includes("Stopping…")) return;
+        window.__sawStopping = true;
+        mo.disconnect();
+      }).observe(el, { subtree: true, childList: true, characterData: true });
+    });
+    await button.click();
+    check("Stop reads Stopping… right after the click", await page.evaluate(() => window.__sawStopping));
+    check("Stop puts focus in the prompt box", await page.evaluate(() => document.activeElement?.id === "composer"));
+    await stoppedCard(n);
+    await shot("18-stopped");
+    const text = await chat().innerText();
+    check("the stopped card: You stopped vN, nothing saved, vN-1 still the latest, Try again",
+      text.includes(`Nothing was saved. v${n - 1} is still the latest.`) && (await chat().getByRole("button", { name: "Try again" }).count()) === 1, text.slice(-160).replace(/\n+/g, " | "));
+    check("a stopped run isn't a failure (no Couldn't make)", !new RegExp(`Couldn.t make v${n}\\b`).test(text));
+    const d1 = await demo();
+    check("a stopped run adds no version", !d1.versions.some((v) => v.number === n) && new RegExp(`\\bv${n - 1}\\b`).test(await toolbarTag()));
+    check("after a stop: the model and effort menus are on", (await modelButton().isEnabled()) && (await effortButton().isEnabled()));
+    check("a stop leaves no fake-claude process", procs("fake-claude.mjs").length === 0, procs("fake-claude.mjs").join(" | "));
+
+    // 4: Try again makes the same version number.
+    await chat().getByRole("button", { name: "Try again" }).click();
+    let d = await versionAfter(d1.versions.length, `v${n}`);
+    check("Try again after a stop makes vN", latest(d).number === n && d.chat.at(-1).role === "version");
+
+    // 5: Ctrl+. while typing.
+    await sendHanging("Show the empty task list first.", `Stop making v${n + 1}`);
+    await composer().press("Control+.");
+    await stoppedCard(n + 1);
+    check("Ctrl+. in the prompt box stops the run", (await demo()).chat.at(-1)?.stopped === true);
+    await chat().getByRole("button", { name: "Try again" }).click();
+    d = await versionAfter(d.versions.length, `v${n + 1}`);
+    check("Try again after Ctrl+. makes it", latest(d).number === n + 1);
+
+    // 6: a settings-only render.
+    await tab("Video");
+    const zoom = tools().getByRole("switch", { name: "Auto zoom" });
+    await zoom.click();
+    await sendButton().click();
+    await stopIn(chat(), `Stop rendering v${n + 2}`).waitFor({ timeout: 10_000 });
+    await until(async () => (await jobsRunning()) > 0, { timeout: 10_000, what: "the render job" });
+    await stopIn(chat(), `Stop rendering v${n + 2}`).click();
+    await stoppedCard(n + 2);
+    await shot("19-stopped-render");
+    check("Stop rendering vN: the stopped card", (await demo()).chat.at(-1)?.stopped === true);
+    check("a stopped render leaves no --replix-render process", procs("--replix-render").length === 0, procs("--replix-render").join(" | "));
+    await zoom.click();
+    d = await sendAndWait("");
+    check("the render sent again makes it", latest(d).number === n + 2 && d.chat.at(-1).role === "version");
+
+    // 7: stopping v1 of a new demo, from the preview.
+    await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
+    await sleep(600);
+    await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
+    await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !page.url().endsWith(d.id), { what: "the new demo" });
+    const newId = page.url().split("/").pop();
+    await sendHanging(PROMPT1, "Stop making v1");
+    check("making v1: the preview has Making v1… and Stop making v1",
+      /Making v1…/.test(await preview().innerText()) && (await stopIn(preview(), "Stop making v1").isVisible()));
+    await shot("20-stop-v1-preview");
+    await stopIn(preview(), "Stop making v1").click();
+    await stoppedCard(1);
+    const t1 = await chat().innerText();
+    check("a stopped v1: Nothing was saved. without still the latest", t1.includes("Nothing was saved.") && !t1.includes("still the latest"));
+    check("after a stopped v1 the preview reads Your video will play here.", /Your video will play here\./.test(await preview().innerText()));
+    const name = (await db()).demos.find((x) => x.id === newId).name;
+    await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
+    await sleep(600);
+    await page.getByRole("main").getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: /options$/ }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await until(async () => !(await db()).demos.some((x) => x.id === newId), { what: "the new demo deleted" });
+    await openDemo();
   },
 
   async narrow() {

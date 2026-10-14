@@ -24,6 +24,7 @@ const api: ReplixApi = {
   jobs: {
     start: invoke("jobs:start") as ReplixApi["jobs"]["start"],
     list: invoke("jobs:list") as ReplixApi["jobs"]["list"],
+    cancel: invoke("jobs:cancel") as ReplixApi["jobs"]["cancel"],
     onEvent: (cb) => {
       const listener = (_e: unknown, payload: Parameters<typeof cb>[0]) => cb(payload);
       ipcRenderer.on(Events.job, listener);
