@@ -79,6 +79,19 @@ jobs:
 
       - run: npm run build
 
+      # onnxruntime (the voice) needs the VC++ runtime, which a clean Windows lacks. Ship it next to
+      # onnxruntime_binding.node: Windows looks in a native module's own folder first for its DLLs, and
+      # build.files/asarUnpack already ship that folder.
+      - name: VC++ runtime next to onnxruntime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dll = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find 'VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT\vcruntime140.dll' | Select-Object -First 1
+          if (-not $dll) { throw "VC++ redist folder not found" }
+          $crt = Split-Path $dll
+          Copy-Item "$crt\msvcp140.dll","$crt\msvcp140_1.dll","$crt\vcruntime140.dll","$crt\vcruntime140_1.dll" node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
+          Get-ChildItem node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
+
       # --publish never: the release job below uploads, once every leg (and the checks) passed.
       # electron-builder still writes latest*.yml next to the installers.
       - name: Package
