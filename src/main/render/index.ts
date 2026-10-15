@@ -4,8 +4,9 @@
 // virtual (resources/render/clock.js, inserted as the demo's first script), letterboxed in the W×H
 // frame, with auto zoom and the caption layer on top. Two passes: the probe plays the demo to the end
 // without capturing (→ its timeline: captions and pointer events); the capture reloads it and, for
-// each frame, advances the clock by 1/30 s and paints the frame number into a 1px row under the frame;
-// the `paint` bitmap whose row carries that number is the frame (raw BGRA, piped into ffmpeg).
+// each frame, advances the clock by 1/fps s (options.fps: 30 or 60) and paints the frame number into
+// a 1px row under the frame; the `paint` bitmap whose row carries that number is the frame (raw BGRA,
+// piped into ffmpeg).
 // The render CLI calls renderVideo in its own process; the app's jobs call renderInChild, which runs
 // the render CLI as a child process (keeps the UI responsive; TTS stays out of it).
 import { app, BrowserWindow, nativeImage, session } from "electron";
@@ -23,7 +24,6 @@ import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 import { mixAudio, prepareVoice, ttsCached, type Clip } from "./audio";
 import { FULL, zoomRect } from "./zoom";
 
-const FPS = 30;
 const LIMIT_S = 330; // a demo that plays longer than this never finished
 /** Seconds a caption needs on screen so the voice can say it at 1×: base + perWord × words. */
 export const CAPTION_HOLD = { base: 1.2, perWord: 0.45 };
@@ -82,7 +82,7 @@ type Demo = Probe & {
   box: Box;
   /** Reloads the demo for capturing (the probe played it to the end). */
   replay(): Promise<void>;
-  /** Frame i (at i/30 s) as raw BGRA, W×H. */
+  /** Frame i (at i/fps s) as raw BGRA, W×H. */
   capture(i: number, view: View): Promise<Buffer>;
   /** What frame i shows with these options: zoom and caption. */
   view(i: number): View;
@@ -140,13 +140,13 @@ async function openDemo(file: string, options: Options): Promise<Demo> {
         const buf = await Promise.race([got, late]);
         clearTimeout(timer);
         if (buf) return buf;
-        if (tries >= 4) throw new Error(`frame ${i} (t=${(i / FPS).toFixed(2)}s) never painted`);
+        if (tries >= 4) throw new Error(`frame ${i} (t=${(i / options.fps).toFixed(2)}s) never painted`);
         process.stderr.write(`warning: frame ${i} was slow to paint, repainting\n`);
         wc.invalidate();
       }
     };
     const view = (i: number): View => {
-      const t = i / FPS;
+      const t = i / options.fps;
       const c = options.captions ? captions.find((c) => t >= c.start && t < c.end) : undefined;
       return {
         rect: options.autoZoom ? zoomRect(pointer, t) : FULL,
@@ -179,7 +179,7 @@ function warnings(d: Probe): string[] {
 }
 
 const unfinished = (d: Probe) => new Error(`the demo never finished: play() did not return within ${LIMIT_S} s${d.errors.length ? ` (page error: ${d.errors[0]})` : ""}`);
-const frameCount = (tl: Timeline) => Math.max(1, Math.round(tl.duration * FPS));
+const frameCount = (tl: Timeline, fps: number) => Math.max(1, Math.round(tl.duration * fps));
 const image = (buf: Buffer, width: number, height: number) => nativeImage.createFromBitmap(buf, { width, height });
 
 /* ---------------- timeline and frames (the agent's checks) ---------------- */
@@ -195,8 +195,8 @@ export async function probeTimeline(file: string, options: Options): Promise<Tim
 export async function renderFrames(file: string, outDir: string, times: number[], options: Options): Promise<{ files: string[]; warnings: string[]; duration: number }> {
   const d = await openDemo(file, options);
   try {
-    const last = frameCount(d.timeline) - 1;
-    const at = times.map((t) => Math.min(last, Math.max(0, Math.round(t * FPS))));
+    const last = frameCount(d.timeline, options.fps) - 1;
+    const at = times.map((t) => Math.min(last, Math.max(0, Math.round(t * options.fps))));
     const files = times.map((t) => join(outDir, `frame-${t.toFixed(2)}s.png`));
     mkdirSync(outDir, { recursive: true });
     await d.replay();
@@ -235,8 +235,8 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
     for (const w of warnings(d)) process.stderr.write(`warning: ${w}\n`);
     if (!d.done) throw unfinished(d);
     const tl = d.timeline;
-    const N = frameCount(tl);
-    const D = N / FPS;
+    const N = frameCount(tl, options.fps);
+    const D = N / options.fps;
     // TTS runs while frames render. Never rejects (an unhandled rejection would kill the process).
     const voice = prepareVoice(tl.captions, options.voice, D).then(
       (clips): { clips: Clip[]; err?: Error } => ({ clips }),
@@ -248,7 +248,7 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
     const video = join(tmp, "video.mp4");
     const proc = spawn(ffmpegPath(), [
       "-hide_banner", "-loglevel", "error", "-y",
-      "-f", "rawvideo", "-pix_fmt", "bgra", "-s", `${d.W}x${d.H}`, "-r", String(FPS), "-i", "-",
+      "-f", "rawvideo", "-pix_fmt", "bgra", "-s", `${d.W}x${d.H}`, "-r", String(options.fps), "-i", "-",
       "-an", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
@@ -264,7 +264,7 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
 
     // The clean frame (no captions, no zoom): at the first caption, or a third in.
     const first = tl.captions[0];
-    const cleanAt = Math.min(N - 1, Math.round((first ? first.start + Math.min(1, (first.end - first.start) / 2) : D / 3) * FPS));
+    const cleanAt = Math.min(N - 1, Math.round((first ? first.start + Math.min(1, (first.end - first.start) / 2) : D / 3) * options.fps));
     let clean: Buffer | null = null;
     const t0 = Date.now();
     for (let i = 0; i < N; i++) {

@@ -26,6 +26,7 @@ const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options
   captions: { name: "Captions", tab: "captions", value: (o) => (o.captions ? (captionPresets.find((p) => p.value === o.captionPreset)?.label ?? "Custom") : "Off") },
   length: { name: "Length", tab: "video", value: (o) => (o.length ? `${o.length}s` : "Auto") },
   format: { name: "Format", tab: "video", value: (o) => o.format },
+  fps: { name: "Frame rate", tab: "video", value: (o) => `${o.fps} fps` },
   autoZoom: { name: "Auto zoom", tab: "video", value: (o) => (o.autoZoom ? "On" : "Off") },
 };
 

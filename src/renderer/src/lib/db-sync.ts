@@ -3,7 +3,7 @@
 // immutable, so a new reference = a changed row), debounced. Pure on purpose
 // (no runtime imports) so db-sync.check.mjs can run it in plain Node.
 import type { DbChanges, ReplixApi } from "@shared/ipc";
-import type { Demo } from "@shared/types";
+import type { Demo, Options } from "@shared/types";
 import type { useStore } from "./store";
 
 type Store = typeof useStore;
@@ -33,7 +33,17 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
 export async function startDbSync(api: ReplixApi, store: Store) {
   const db = await api.db.load();
   // Demos saved before effort existed run at High (DEFAULT_EFFORT; this file has no runtime imports).
-  const demos = db.demos.map((d): Demo => (d.effort ? d : { ...d, effort: "high" }));
+  // Options saved before the frame rate existed were rendered at 30 fps (new demos start at 60).
+  const fps = <T extends { options: Options }>(x: T): T => (x.options.fps ? x : { ...x, options: { ...x.options, fps: 30 } });
+  const demos = db.demos.map(
+    (d): Demo =>
+      fps({
+        ...d,
+        effort: d.effort ?? "high",
+        chat: d.chat.map((m) => ("options" in m ? fps(m) : m)),
+        versions: d.versions.map(fps),
+      }),
+  );
   store.setState({ projects: db.projects, demos, cli: db.settings.cli, model: db.settings.model, effort: db.settings.effort, hydrated: true });
 
   const current = (): Saved => {

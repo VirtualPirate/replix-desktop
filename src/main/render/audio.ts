@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { Music, Timeline, Voice } from "@shared/types";
-import { musicDir } from "../paths";
+import { musicDir, voiceSamplesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 
 /** A voice clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
@@ -34,6 +34,14 @@ const TRACKS: Record<Exclude<Music, "off">, { file: string; lufs: number }> = {
   "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", lufs: -11.6 },
   pulse: { file: "pulse.mp3", lufs: -10.1 },
 };
+
+/** The bundled file the Audio tab previews (rx-file://sample/<kind>/<id>): a voice's clip
+ *  (resources/voice-samples) or a track. Null for an unknown kind or id. */
+export function sampleFile(kind: string, id: string): string | null {
+  if (kind === "voice" && Object.hasOwn(VOICES, id)) return join(voiceSamplesDir(), `${id}.mp3`);
+  if (kind === "music" && Object.hasOwn(TRACKS, id)) return join(musicDir(), TRACKS[id as keyof typeof TRACKS].file);
+  return null;
+}
 
 /** Cache shared by the app and render-mode processes (their userData differ). */
 const cacheDir = () =>

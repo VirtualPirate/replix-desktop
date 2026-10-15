@@ -1,11 +1,11 @@
 import { motion } from "motion/react";
-import { Plus } from "@phosphor-icons/react/ssr";
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FORMATS, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
-import type { CaptionStyle, Demo, Music, OptionKey, Options, ToolsTab, VideoFormat, Voice } from "@shared/types";
+import { Play, Plus, Stop } from "@phosphor-icons/react/ssr";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { FORMATS, FPS_RATES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
+import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
-import { useStore } from "@/lib/store";
+import { formatTime, useStore } from "@/lib/store";
 import { CaptionOverlay } from "@/components/video/caption-overlay";
 import { arrowKeys, Segmented, SwitchButton } from "@/components/ui/controls";
 import { Field, Select } from "@/components/ui/input";
@@ -115,33 +115,168 @@ function ColourRow({ label, value, options, onChange }: { label: string; value: 
 
 /* ---------- Audio ---------- */
 
-function AudioTab({ o, set }: { o: Options; set: Set }) {
+// A play button beside each menu previews what is picked, without changing an option:
+// the voice's sample clip (resources/voice-samples) or the track's first 15 s.
+
+type Sample = "voice" | "music";
+
+/** Seconds of a track the preview plays; the last one fades out. */
+const CLIP = 15;
+// ponytail: one level for every track (all are -10 to -12 LUFS, so ≈ the render's -18 LUFS music
+// alone); a much louder or quieter new track would need its own gain.
+const MUSIC_VOLUME = 0.45;
+
+const SAMPLE: Record<Sample, { label: string; title: string; error: string }> = {
+  voice: { label: "Play voice sample", title: "Play sample", error: "Couldn't play this sample." },
+  music: { label: "Play track", title: "Play first 15 seconds", error: "Couldn't play this track." },
+};
+
+/** One sound at a time. It stops on a second press, Escape, its end, or unmount (Tools tab or demo switch). */
+function useSample() {
+  const el = useRef<HTMLAudioElement | null>(null);
+  const raf = useRef(0);
+  const [playing, setPlaying] = useState<Sample | null>(null);
+  const [time, setTime] = useState({ t: 0, total: 0 });
+  const [failed, setFailed] = useState<Sample | null>(null);
+
+  const halt = () => {
+    cancelAnimationFrame(raf.current);
+    el.current?.pause();
+    el.current = null;
+  };
+  const stop = () => {
+    halt();
+    setPlaying(null);
+  };
+  useEffect(() => halt, []);
+
+  const play = (kind: Sample, id: string) => {
+    halt();
+    setFailed(null);
+    const a = new Audio(`rx-file://sample/${kind}/${id}`);
+    a.volume = kind === "music" ? MUSIC_VOLUME : 1;
+    el.current = a;
+    // A stopped or replaced sound is no longer ours (pause() also rejects its pending play()).
+    const fail = () => {
+      if (el.current !== a) return;
+      stop();
+      setFailed(kind);
+    };
+    a.onerror = fail;
+    a.onended = () => el.current === a && stop();
+    a.play().catch(fail);
+    setPlaying(kind);
+    const tick = () => {
+      if (el.current !== a) return;
+      const t = a.currentTime;
+      if (kind === "music") {
+        if (t >= CLIP) return stop();
+        a.volume = MUSIC_VOLUME * Math.min(1, CLIP - t);
+      }
+      // The clip's length once known (0:05 until then).
+      setTime({ t, total: kind === "music" ? CLIP : a.duration || 5 });
+      raf.current = requestAnimationFrame(tick);
+    };
+    tick();
+  };
+
+  /** A new pick clears the error; while its row plays it restarts with it (Off stops). */
+  const picked = (kind: Sample, id: string) => {
+    setFailed(null);
+    if (playing === kind) id === "off" ? stop() : play(kind, id);
+  };
+
+  return { playing, time, failed, play, stop, picked };
+}
+
+/** [menu][play] and, under it, the progress line while it plays or the error. */
+function Sampled({ kind, value, s, children }: { kind: Sample; value: string; s: ReturnType<typeof useSample>; children: ReactNode }) {
+  const on = s.playing === kind;
   return (
     <>
+      <div className="flex items-center gap-2xs">
+        {children}
+        <button
+          type="button"
+          aria-label={on ? "Stop" : SAMPLE[kind].label}
+          title={SAMPLE[kind].title}
+          disabled={value === "off"}
+          onClick={() => (on ? s.stop() : s.play(kind, value))}
+          className={cn(
+            "grid size-(--rx-control-md) shrink-0 place-items-center rounded-xs border transition-[border-color,color] duration-(--rx-dur) focus-visible:border-selected-border focus-visible:outline-none enabled:hover:border-border-strong enabled:hover:text-text disabled:text-subtle disabled:opacity-45",
+            on ? "border-selected-border bg-selected-fill text-text" : "border-transparent bg-surface-muted text-muted",
+          )}
+        >
+          {on ? <Stop aria-hidden="true" weight="fill" className="size-2.5" /> : <Play aria-hidden="true" weight="fill" className="size-2.5" />}
+        </button>
+      </div>
+      {on ? (
+        <div className="flex items-center gap-sm">
+          <div className="h-0.5 flex-1 overflow-hidden rounded-pill bg-surface-sunken">
+            <div className="h-full bg-text" style={{ width: `${Math.min(100, (s.time.t / s.time.total) * 100)}%` }} />
+          </div>
+          <span className="tabular whitespace-nowrap font-mono text-caption text-subtle">
+            {formatTime(s.time.t)} / {formatTime(s.time.total)}
+          </span>
+        </div>
+      ) : s.failed === kind ? (
+        <p className="text-footnote text-danger">{SAMPLE[kind].error}</p>
+      ) : null}
+    </>
+  );
+}
+
+function AudioTab({ o, set }: { o: Options; set: Set }) {
+  const s = useSample();
+  return (
+    // Escape stops a sample while focus is in this tab (not app-wide).
+    <div onKeyDown={(e) => e.key === "Escape" && s.stop()}>
       <Section title="Voice">
         <Field dense label="Voice" htmlFor="voice">
-          <Select tone="panel" id="voice" value={o.voice} onChange={(e) => set({ voice: e.target.value as Voice }, "voice")}>
-            {VOICES.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
-          </Select>
+          <Sampled kind="voice" value={o.voice} s={s}>
+            <Select
+              tone="panel"
+              id="voice"
+              value={o.voice}
+              onChange={(e) => {
+                set({ voice: e.target.value as Voice }, "voice");
+                s.picked("voice", e.target.value);
+              }}
+              className="min-w-0 flex-1"
+            >
+              {VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </Select>
+          </Sampled>
         </Field>
         <Note>Reads the captions aloud.</Note>
       </Section>
       <Section title="Music">
         <Field dense label="Track" htmlFor="track">
-          <Select tone="panel" id="track" value={o.music} onChange={(e) => set({ music: e.target.value as Music }, "music")}>
-            {TRACKS.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </Select>
+          <Sampled kind="music" value={o.music} s={s}>
+            <Select
+              tone="panel"
+              id="track"
+              value={o.music}
+              onChange={(e) => {
+                set({ music: e.target.value as Music }, "music");
+                s.picked("music", e.target.value);
+              }}
+              className="min-w-0 flex-1"
+            >
+              {TRACKS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </Select>
+          </Sampled>
         </Field>
       </Section>
-    </>
+    </div>
   );
 }
 
@@ -353,6 +488,10 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
       <Section title="Format">
         <Seg label="Format" value={o.format} options={FORMATS.map((f) => ({ value: f, label: f }))} onChange={(f) => set({ format: f }, "format")} />
         <Note>Your app fits inside the frame, with black bars.</Note>
+      </Section>
+      <Section title="Frame rate">
+        <Seg label="Frame rate" value={String(o.fps)} options={FPS_RATES.map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => set({ fps: Number(v) as Fps }, "fps")} />
+        <Note>60 fps moves smoother. Rendering takes about a fifth longer.</Note>
       </Section>
       <Section title="Auto zoom" aside={<SwitchButton label="Auto zoom" checked={o.autoZoom} onChange={(v) => set({ autoZoom: v }, "autoZoom")} />}>
         <Note>Eases in on each click.</Note>

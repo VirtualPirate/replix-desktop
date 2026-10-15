@@ -3,6 +3,8 @@
 // that runs makes a new version (index.html written by Claude Code, rendered to mp4).
 
 export type VideoFormat = "16:9" | "9:16" | "1:1";
+/** Render frames per second. */
+export type Fps = 30 | 60;
 export type Voice = "off" | "ava" | "leo" | "maya" | "sam";
 export type Music = "off" | "soft-focus" | "bright-start" | "calm-drive" | "pulse";
 export type CaptionFont = "sans" | "serif" | "mono" | "rounded" | "condensed";
@@ -34,11 +36,12 @@ export type Options = CaptionStyle & {
   /** Target seconds, or null for Auto. */
   length: number | null;
   format: VideoFormat;
+  fps: Fps;
   autoZoom: boolean;
 };
 
 /** One composer pill per key, in tab order. */
-export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "autoZoom";
+export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom";
 
 export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
 /** `claude --effort <level>`. */

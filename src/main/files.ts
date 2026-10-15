@@ -1,10 +1,12 @@
-// Folders, the save dialog, and the rx-file:// protocol that serves files under <userData> to the renderer.
+// Folders, the save dialog, and the rx-file:// protocol that serves files under <userData> (and the bundled
+// audio samples) to the renderer.
 import { app, BrowserWindow, dialog, net, protocol, shell } from "electron";
 import { promises as fs, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { FolderInfo } from "@shared/ipc";
 import { userData } from "./paths";
+import { sampleFile } from "./render/audio";
 
 export async function pickFolder(win: BrowserWindow | null): Promise<FolderInfo | null> {
   const opts = { properties: ["openDirectory" as const, "createDirectory" as const] };
@@ -62,11 +64,18 @@ export function registerRxFileScheme(): void {
   ]);
 }
 
-/** rx-file://local/<url-encoded absolute path> → the file, with Range support so <video> can seek. */
+/** rx-file://local/<url-encoded absolute path> → the file, with Range support so <video> can seek.
+ *  rx-file://sample/<voice|music>/<id> → a bundled file the Audio tab previews (sampleFile). */
 export function handleRxFile(): void {
   protocol.handle(RX_SCHEME, async (req) => {
-    const path = decodeURIComponent(new URL(req.url).pathname);
-    if (!(await allowed(path))) return new Response("Forbidden", { status: 403 });
+    const url = new URL(req.url);
+    let path = decodeURIComponent(url.pathname);
+    if (url.host === "sample") {
+      const [, kind = "", id = ""] = path.split("/");
+      const file = sampleFile(kind, id);
+      if (!file) return new Response("Not found", { status: 404 });
+      path = file;
+    } else if (!(await allowed(path))) return new Response("Forbidden", { status: 403 });
     const res = await net.fetch(pathToFileURL(path).toString(), { method: req.method, headers: req.headers });
     // Chromium's file loader sends only the asked bytes, but as a 200 without Content-Range or Content-Length,
     // so <video> can't seek: make it a 206. ponytail: `bytes=a-` / `bytes=a-b` only (what <video> sends).

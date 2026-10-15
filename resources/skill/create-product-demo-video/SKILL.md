@@ -28,7 +28,7 @@ needs: no up-front scan of the whole codebase.
 | `progress` | The progress file. Write to it only through `tools.progress`. |
 | `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
 
-Voice, music, caption style, format (16:9, 9:16, 1:1) and auto zoom are applied by the app at render time.
+Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a
 portrait format. The page is always the 1280×800 stage. If the prompt only asks for one of these, change
 nothing and say in your final message which option in the Tools panel does it.

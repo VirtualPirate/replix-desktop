@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { CaptionPreset, Effort, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
+import type { CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
 
 export const MODELS: { id: Model; label: string; description: string }[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
@@ -36,11 +36,13 @@ export const TRACKS: { id: Music; label: string }[] = [
 ];
 
 /** One composer pill per key, in tab order. */
-export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "autoZoom"];
+export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "fps", "autoZoom"];
 
 export const FORMATS: VideoFormat[] = ["16:9", "9:16", "1:1"];
 /** Output size per format. */
 export const SIZES: Record<VideoFormat, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
+/** Render frame rates. */
+export const FPS_RATES: Fps[] = [30, 60];
 /** Length presets (null = Auto); a custom length is whole seconds in LENGTH_MIN–LENGTH_MAX. */
 export const LENGTHS: (number | null)[] = [null, 15, 30, 60, 90];
 export const LENGTH_MIN = 5;
@@ -66,6 +68,7 @@ export const DEFAULT_OPTIONS: Options = {
   captionColor: "#ffffff",
   length: null,
   format: "16:9",
+  fps: 60,
   autoZoom: true,
 };
 
@@ -95,6 +98,7 @@ export function checkOptions(v: unknown): Options {
   oneOf("voice", VOICES.map((x) => x.id));
   oneOf("music", TRACKS.map((x) => x.id));
   oneOf("format", FORMATS);
+  oneOf("fps", FPS_RATES);
   oneOf("autoZoom", [true, false]);
   oneOf("captions", [true, false]);
   oneOf("captionPreset", CAPTION_PRESETS);

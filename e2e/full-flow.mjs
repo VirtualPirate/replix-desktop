@@ -153,7 +153,7 @@ async function sendAndWait(text, { minutes = 3 } = {}) {
     return d.versions.length > before && !(await jobsRunning()) && d;
   }, { timeout: minutes * 60_000, every: 700, what: `v${before + 1}` });
 }
-const ffprobe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height:format=duration", "-of", "json", f], { encoding: "utf8" }));
+const ffprobe = (f) => JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate:format=duration", "-of", "json", f], { encoding: "utf8" }));
 const versionDir = (d, n) => join(userData, "projects", d.projectId, "demos", d.id, `v${n}`);
 
 /* ---------------- phases ---------------- */
@@ -191,8 +191,8 @@ const run = {
     check("a new project opens its first demo", true, page.url());
     check("toolbar reads Draft", /Draft/.test(await toolbarTag()));
     const texts = [];
-    for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Auto zoom"]) texts.push(await pillText(n));
-    check("6 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Auto zoom On", texts.join(" | "));
+    for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom"]) texts.push(await pillText(n));
+    check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 60 fps | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     check("effort menu shows High effort, right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High effort"
@@ -204,11 +204,30 @@ const run = {
     await openDemo();
     check("before v1: Send is off without text", await sendButton().isDisabled());
     await tab("Audio");
-    await tools().getByLabel("Track").selectOption({ label: "Pulse" });
+    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Pulse" });
     check("before v1: a picked option turns its pill yellow", await yellow("Music"), await pillText("Music"));
     check("before v1: a yellow pill alone doesn't turn Send on", await sendButton().isDisabled());
-    await tools().getByLabel("Track").selectOption({ label: "Soft focus" });
+    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Soft focus" });
     check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
+    // Audio previews: a play button beside each menu, one sound at a time, never an option change.
+    const playVoice = () => tools().getByRole("button", { name: "Play voice sample", exact: true });
+    const playTrack = () => tools().getByRole("button", { name: "Play track", exact: true });
+    const stopSample = () => tools().getByRole("button", { name: "Stop", exact: true });
+    const sampleTime = () => tools().getByText(/^\d:\d\d \/ \d:\d\d$/);
+    const voicePill = [await pillText("Voice"), await yellow("Voice")].join();
+    await playVoice().click();
+    check("voice sample: its button becomes Stop and the time shows", (await stopSample().count()) === 1 && (await playVoice().count()) === 0 && (await sampleTime().isVisible()));
+    const ran = await until(async () => /^0:0[1-9]/.test(await sampleTime().innerText()), { timeout: 4000, what: "sample time" }).catch(() => false);
+    check("the voice sample plays (its time runs)", ran, await sampleTime().innerText().catch(() => "no time line"));
+    await playTrack().click();
+    check("playing the track stops the voice", (await playVoice().count()) === 1 && (await playTrack().count()) === 0 && (await stopSample().count()) === 1);
+    await stopSample().click();
+    check("a second press stops the track", (await stopSample().count()) === 0 && (await playTrack().count()) === 1 && (await sampleTime().count()) === 0);
+    check("no sample failed to play", !/Couldn't play/.test(await tools().innerText()));
+    check("playing a sample leaves the Voice pill as it was", [await pillText("Voice"), await yellow("Voice")].join() === voicePill, voicePill);
+    await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
+    check("Voice Off disables its play button", await playVoice().isDisabled());
+    await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Ava (warm)" });
     await modelButton().click();
     await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     check("changing the model alone doesn't turn Send on", await sendButton().isDisabled());
@@ -238,7 +257,7 @@ const run = {
     check("while making v1: preview says Making v1…", /Making v1/.test(await preview().innerText()));
     check("Send cleared the yellow pills", !(await yellow("Music")));
     // Tools stay editable during a run.
-    await tools().getByLabel("Voice").selectOption({ label: "Maya (energetic)" });
+    await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Maya (energetic)" });
     check("a Tools edit during the run turns its pill yellow", await yellow("Voice"), await pillText("Voice"));
     const d = await until(async () => {
       const x = await demo();
@@ -253,6 +272,7 @@ const run = {
     const p = ffprobe(v.video);
     const vs = p.streams.find((s) => s.codec_type === "video");
     check("v1 is 1920×1080 with an audio track", vs.width === 1920 && vs.height === 1080 && p.streams.some((s) => s.codec_type === "audio"), JSON.stringify(p.streams.map((s) => `${s.codec_type}:${s.width ?? ""}`)));
+    check("v1 is 60 fps", vs.r_frame_rate === "60/1", vs.r_frame_rate);
     check("toolbar reads v1", /\bv1\b/.test(await toolbarTag()));
     check("thread has the version card", /v1 is ready/.test(await chat().innerText()));
     check("preview header: Download", await preview().getByRole("button", { name: "Download" }).isEnabled());
@@ -304,6 +324,8 @@ const run = {
     const n = runs().length;
     await tab("Video");
     await tools().getByRole("radiogroup", { name: "Format" }).getByRole("radio", { name: "9:16" }).click();
+    await tools().getByRole("radiogroup", { name: "Frame rate" }).getByRole("radio", { name: "30 fps" }).click();
+    check("Frame rate pill reads 30 fps and is yellow", (await pillText("Frame rate")) === "Frame rate 30 fps" && (await yellow("Frame rate")), await pillText("Frame rate"));
     await tab("Captions");
     await tools().getByRole("switch", { name: "Show captions" }).click();
     check("Captions pill reads Off and is yellow", (await pillText("Captions")) === "Captions Off" && (await yellow("Captions")));
@@ -322,10 +344,11 @@ const run = {
     const v = latest(d);
     const vs = ffprobe(v.video).streams.find((s) => s.codec_type === "video");
     check("the 9:16 version is 1080×1920", vs.width === 1080 && vs.height === 1920, `${vs.width}×${vs.height}`);
+    check("the 30 fps version is 30 fps", vs.r_frame_rate === "30/1", vs.r_frame_rate);
     check("the render reused the latest index.html", readFileSync(v.html, "utf8") === readFileSync(latest(before).html, "utf8"));
     check("Send cleared the yellow pills; pills stay", !(await yellow("Captions")) && !(await yellow("Format")) && (await pillText("Format")) === "Format 9:16");
     const sent = d.chat.filter((m) => m.role === "user").at(-1);
-    check("the pills-only message has no text and the changed pills", sent.text === "" && sent.changed.includes("format") && sent.changed.includes("captions"), JSON.stringify(sent.changed));
+    check("the pills-only message has no text and the changed pills", sent.text === "" && sent.changed.includes("format") && sent.changed.includes("captions") && sent.changed.includes("fps"), JSON.stringify(sent.changed));
     // Back to 16:9 with captions for the next versions.
     await tools().getByRole("switch", { name: "Show captions" }).click();
     await tab("Video");
@@ -404,7 +427,7 @@ const run = {
     writeFileSync(failOnce, "");
     const n = d0.versions.length;
     await tools().getByRole("tab", { name: "Audio" }).click();
-    await tools().getByLabel("Track").selectOption({ label: "Calm drive" });
+    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Calm drive" });
     await composer().fill("Add a pricing screen.");
     await sendButton().click();
     await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });

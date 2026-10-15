@@ -6,7 +6,7 @@
  *   __frame.setup(W, H, options, caption) → the letterbox rect { x, y, w, h }; `caption` = { box, text } styles
  *                                         (src/shared/captions.ts, resolved in main with the fonts below)
  *   __frame.load(html, captionText)   (re)loads the demo and waits until its play() started
- *   __frame.probe(limitMs) → { timeline, done, errors }   plays to the end, 1/30 s per step
+ *   __frame.probe(limitMs) → { timeline, done, errors }   plays to the end, 1/fps s per step (options.fps)
  *   __frame.show(i, { rect, cap }, mark)   frame i: zoom to `rect` (stage px), caption `cap` ({ text, alpha } or null)
  */
 (() => {
@@ -14,7 +14,6 @@
 
   const SW = 1280;
   const SH = 800;
-  const FPS = 30;
   const $ = (id) => document.getElementById(id);
   const stage = $("stage");
   const caps = $("caps");
@@ -28,6 +27,7 @@
   let frameH = 0;
   let start = 0; // virtual ms when play() started
   let cur = 0; // frame index the demo's clock is at
+  let fps = 60; // the options' frame rate (setup)
 
   /* ---------------- fonts (the caption fonts, bundled in fonts/) ---------------- */
 
@@ -57,6 +57,7 @@
   function setup(W, H, o, caption) {
     frameW = W;
     frameH = H;
+    fps = o.fps;
     Object.assign($("frame").style, { width: px(W), height: px(H) });
     $("mark").style.top = px(H);
     scale = Math.min(W / SW, H / SH);
@@ -112,12 +113,12 @@
 
   async function to(i) {
     const clock = stage.contentWindow.__clock;
-    while (cur < i) await clock.advanceTo(start + (++cur * 1000) / FPS);
+    while (cur < i) await clock.advanceTo(start + (++cur * 1000) / fps);
   }
 
   async function probe(limitMs) {
     const win = stage.contentWindow;
-    while (!win.__demoDone && (cur * 1000) / FPS < limitMs) await to(cur + 1);
+    while (!win.__demoDone && (cur * 1000) / fps < limitMs) await to(cur + 1);
     const done = !!win.__demoDone;
     const at = Math.round(win.__clock.now() - start) / 1000;
     const tl = win.__timeline;

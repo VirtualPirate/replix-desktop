@@ -25,6 +25,7 @@ desktop/
     skill/create-product-demo-video/   the Claude Code skill shipped with the app
     render/                            the compositor page, the virtual clock, caption fonts
     music/                             licensed music beds
+    voice-samples/                     one clip per voice for the Audio tab's preview (see its LICENSES.md)
   e2e/                 Playwright-for-Electron end-to-end flow + fake claude for fast runs
 ```
 
@@ -33,7 +34,8 @@ desktop/
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (options, pills, chat,
   versions), the CLI and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
-  before `effort` existed gets `high`).
+  before `effort` existed gets `high`; options saved before `fps` existed, in the demo, its messages and its versions,
+  get `30`).
 - **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
@@ -103,10 +105,14 @@ original's files). Check: `npm run check:db`.
       stills/                                    PNGs Claude rendered to check its work
 ```
 
-`rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only
-(`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`) through `net.fetch` of the
+`rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only on host
+`local` (`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`) through `net.fetch` of the
 `file:` URL. Chromium's file loader answers a Range with the bytes but a 200 and no Content-Range/Length, so a
-`bytes=a-[b]` request gets a 206 with both (without them `<video>` can't seek).
+`bytes=a-[b]` request gets a 206 with both (without them `<video>` can't seek). Host `sample` serves bundled
+files the Audio tab previews, through the same code: `rx-file://sample/voice/<voice>` →
+`resources/voice-samples/<voice>.mp3`, `rx-file://sample/music/<track>` → the track's file in `resources/music`
+(`sampleFile` in `render/audio.ts`); an unknown kind or id is a 404. `skill/`, `music/`, `render/` and
+`voice-samples/` ship as `extraResources` (`build` in `package.json`).
 
 ## Jobs (`main/claude`)
 
@@ -141,7 +147,7 @@ is unchanged when Claude exits, the run fails ("Claude Code stopped before it wr
   "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point
   "length": 30,                                               // target seconds; null = Auto
-  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "autoZoom": true, … },   // info only
+  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 60, "autoZoom": true, … },   // info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",
@@ -188,9 +194,9 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 
 A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
 `process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
-`{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, captions, voice,
-music and zoom (defaults: `DEFAULT_OPTIONS`). The app runs `video` as a child process (the UI stays responsive,
-TTS stays out of the app process). TTS clips (`kokoro-js` `generate` + `save`, one wav per caption), the voice model
+`{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, frame rate,
+captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`). The app runs `video` as a child process (the UI
+stays responsive, TTS stays out of the app process). TTS clips (`kokoro-js` `generate` + `save`, one wav per caption), the voice model
 (Kokoro-82M q8, downloaded on first use) and the click sound are cached in `$XDG_CACHE_HOME/replix` (default
 `~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
 
@@ -202,8 +208,8 @@ TTS stays out of the app process). TTS clips (`kokoro-js` `generate` + `save`, o
   clock replaces timers, `requestAnimationFrame`, `Date` and `performance.now`, drives every Web Animation's
   `currentTime` (CSS transitions and animations included) and tweens smooth scrolls.
 - **Pipeline**: pass 1 plays the page on the virtual clock to the end → timeline; pass 2 steps it frame by frame
-  at 30 fps, applies zoom and captions, captures each frame (marker row → `paint` bitmap) into ffmpeg (H.264,
-  yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
+  at the options' frame rate (`fps`: 30 or 60, default 60), applies zoom and captions, captures each frame
+  (marker row → `paint` bitmap) into ffmpeg (H.264, yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
   Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
   read from the wav header), the music bed with ducking under the voice, click sounds; mixed and muxed. Voice is
   normalised to -16 LUFS (measured per render); music to -18 LUFS alone / -22 under the voice from the per-track
