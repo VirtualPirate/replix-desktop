@@ -8,6 +8,7 @@ import { MotionProvider } from "@/components/motion-provider";
 import { AppFrame } from "@/components/app/app-shell";
 import { SetupGate } from "@/components/app/setup-gate";
 import { Gone } from "@/components/app/gone";
+import { UpdateBanner } from "@/components/app/update-banner";
 import { ToastHost } from "@/components/ui/toast";
 import Home from "./projects-home";
 import NewProject from "./new/page";
@@ -56,6 +57,7 @@ export default function RootLayout() {
           {/* Keyed by path: a new route (or another project) mounts fresh. */}
           <SetupGate>{createElement(page, { key: path })}</SetupGate>
         </AppFrame>
+        <UpdateBanner />
         <ToastHost />
       </MotionProvider>
     </>

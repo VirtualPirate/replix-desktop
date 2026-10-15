@@ -23,6 +23,7 @@ npm run build                # build into out/
 npx electron --no-sandbox .  # run the built app
 npm run typecheck            # tsc for node (main/preload/shared) and web (renderer) projects
 npm run dist:linux           # package: AppImage, deb, dist/linux-unpacked/
+git tag v<version> && git push origin v<version>   # release: CI drafts a GitHub release (README › Release)
 npx vite --config src/renderer/vite.standalone.config.ts   # renderer alone in a browser (api.ts dev stub)
 ```
 
@@ -69,7 +70,10 @@ ARCHITECTURE.md.
   `<userData>/projects/<id>/.claude/skills/` on every job start. Claude runs with that folder as cwd and the
   user's repo as a read-only `--add-dir`, and writes only `demos/<demoId>/v<N>/index.html`. The timeline
   (captions, pointer) is the contract between the skeleton and the render engine.
-- **Packaging.** The electron-builder config is the `build` key in `package.json`. Only 4 Kokoro voices ship:
+- **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
+  (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp
+  binaries are host-arch) and drafts the release on a tag; publishing it feeds the in-app updater and
+  `apt.yml` (the apt repository on GitHub Pages). Only 4 Kokoro voices ship:
   a voice added to `VOICES` in `src/main/render/audio.ts` must also be added to the `build.files` filter.
   Runtime `dependencies` are only what main needs at runtime; everything Vite bundles is a devDependency.
 

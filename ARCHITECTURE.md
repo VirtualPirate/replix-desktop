@@ -16,6 +16,7 @@ desktop/
       db/              node:sqlite database + migrations
       ipc/             ipcMain handlers for every ReplixApi method
       cli.ts           finds `claude` and runs `claude --version`
+      updater.ts       app updates (electron-updater, the GitHub releases feed)
       files.ts         folder picker, save dialog, rx-file:// protocol
       claude/          runs Claude Code (`claude -p … --output-format stream-json`) and the job manager
       render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
@@ -63,6 +64,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (deleting a demo or project stops its jobs, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
+| `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
 `MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
@@ -227,6 +229,26 @@ scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 Every screen is a transcription of the real UI, read from the source files the prompted flow needs. v2 and later
 edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on screen at least 1.2 s + 0.45 s per word, so the Kokoro voice fits at 1× even when Voice is Off.
 
+## Updates
+
+`main/updater.ts` runs electron-updater against the GitHub releases feed (`build.publish` in `package.json`,
+baked into `resources/app-update.yml`): 30 s after launch, every 6 h, and on Replix › Check for Updates….
+Only a published release counts; CI's drafts are invisible to it. Off in dev, in an unpacked Linux build and
+under `REPLIX_E2E` (unless `REPLIX_UPDATE_URL` is set).
+
+- **Windows, AppImage** (`canInstall`): the update downloads in the background; the banner (bottom right)
+  offers Restart, disabled while a run is in progress (restarting would kill it). Unclicked, it installs on
+  the next quit. Restart goes through `before-quit`, so the store is saved first. The AppImage swaps its
+  file, then a detached bash (outside the AppImage's mount) waits for this process to exit and starts the
+  new one: started earlier, it would quit on the single-instance lock.
+- **macOS** (ad-hoc signed; Squirrel.Mac refuses an update whose signature differs) **and an installed deb**
+  (apt owns it, `resources/package-type`): nothing downloads; the banner says the version is out and
+  Download opens the releases page.
+
+States: `idle`, `available` (found; downloading where it installs), `ready` (downloaded; stays until the
+restart, whatever later checks say), `error` (silent; the command's toast says it). Later hides the banner
+for that version.
+
 ## Testing hooks (environment variables)
 
 | Variable | Effect |
@@ -238,6 +260,7 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
+| `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |
 | `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, prompt, job) |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |

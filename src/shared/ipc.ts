@@ -64,6 +64,24 @@ export type JobEvent = JobInfo &
     | { type: "stopped" } // the user stopped it (jobs.cancel)
   );
 
+/* ---------------- updates ---------------- */
+
+export type UpdateState =
+  | { status: "idle" }
+  | { status: "available"; version: string } // found (and downloading, where the app installs updates itself)
+  | { status: "ready"; version: string } // downloaded: Restart installs it
+  | { status: "error"; message: string };
+
+export type UpdateSnapshot = {
+  state: UpdateState;
+  /** The running app's version. */
+  version: string;
+  /** False in dev, in an unpacked Linux build and in e2e runs: nothing checks. */
+  enabled: boolean;
+  /** False on macOS and an installed deb: `install` opens the releases page instead. */
+  canInstall: boolean;
+};
+
 /* ---------------- the API ---------------- */
 
 export interface ReplixApi {
@@ -90,10 +108,18 @@ export interface ReplixApi {
     cancel(runId: string): Promise<void>;
     onEvent(cb: (e: JobEvent) => void): () => void;
   };
+  updates: {
+    state(): Promise<UpdateSnapshot>;
+    /** Checks the release feed now; answers the state after the check. */
+    check(): Promise<UpdateSnapshot>;
+    /** Restart into the downloaded update, or (`canInstall` false) open the releases page. */
+    install(): Promise<void>;
+    onChange(cb: (s: UpdateSnapshot) => void): () => void;
+  };
 }
 
 /** Main → renderer event channels. */
-export const Events = { job: "jobs:event", flush: "db:flush", flushed: "db:flushed" } as const;
+export const Events = { job: "jobs:event", flush: "db:flush", flushed: "db:flushed", update: "updates:changed" } as const;
 
 declare global {
   interface Window {

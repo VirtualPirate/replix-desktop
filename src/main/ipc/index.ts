@@ -9,6 +9,7 @@ import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
 import { allowed, pickFolder, reveal, saveFile } from "../files";
+import * as updates from "../updater";
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
@@ -86,4 +87,9 @@ export function registerIpc(): void {
   });
   ipcMain.handle("jobs:list", () => listJobs());
   ipcMain.handle("jobs:cancel", (_e, runId) => cancelJob(id(runId, "runId")));
+
+  ipcMain.handle("updates:state", () => updates.snapshot());
+  ipcMain.handle("updates:check", () => updates.check());
+  ipcMain.handle("updates:install", () => updates.install());
+  updates.startUpdates((s) => broadcast(Events.update, s));
 }

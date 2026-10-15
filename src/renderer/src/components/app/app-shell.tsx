@@ -4,6 +4,7 @@ import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { pendingRun, useStore } from "@/lib/store";
 import { download, stop } from "@/lib/orchestrator";
 import { useLayout } from "@/lib/layout";
+import { checkForUpdates, useUpdates } from "@/lib/updates";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { keepFocus } from "@/lib/focus";
 import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
@@ -231,6 +232,7 @@ function AppCommands() {
 
   const commands: Command[] = [
     { id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => useCommandMenu.setState((s) => ({ open: !s.open })) },
+    { id: "app.updates", menu: "Replix", label: "Check for Updates…", when: () => useUpdates.getState().enabled, run: () => void checkForUpdates() },
     ...(cli
       ? ([
           { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => navigate("/settings") },

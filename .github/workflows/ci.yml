@@ -1,0 +1,161 @@
+# Build every installer on its own native runner, run the checks, and on a v* tag draft a GitHub release
+# with all of them.
+#
+# Native runners, not cross-builds: ffmpeg-static downloads its binary for the host at `npm ci`, and
+# sharp's libvips (transformers.js, for the voice) comes as per-platform optional packages, so a mac x64
+# app built on an arm64 runner would ship arm64 binaries.
+#
+# Nothing is signed. mac is ad-hoc (`identity: "-"`): it launches where it was built, but Gatekeeper
+# refuses it on a real download until there is a Developer ID and notarization. The Windows installer
+# trips SmartScreen without an Authenticode certificate.
+#
+# A tag only ever makes a DRAFT release. Nothing reaches users (the in-app updater reads the published
+# release's latest*.yml) until a maintainer publishes it by hand, which also runs apt.yml.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second push to the same branch makes the first one's runners pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The version every local build so far ran on. package.json has no engines field; node:sqlite is
+  # Electron's, so this only builds.
+  NODE_VERSION: 22.21.1
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # One platform failing must not hide the state of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux x64
+            os: ubuntu-latest
+            args: --linux --x64
+          - name: mac arm64
+            os: macos-15
+            args: --mac --arm64
+          - name: mac x64
+            # The Intel image. If GitHub retires the label, swap it rather than building x64 on arm64 (see top).
+            os: macos-15-intel
+            args: --mac --x64
+          - name: windows x64
+            os: windows-latest
+            args: --win --x64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # electron-builder names everything from package.json's version, not the tag, and installed apps
+      # believe latest*.yml. Fail before spending 20 minutes building v0.1.0 under a tag that says v0.1.1.
+      - name: The tag must match package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          [ "$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME but package.json says $version" >&2; exit 1; }
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # --publish never: the release job below uploads, once every leg (and the checks) passed.
+      # electron-builder still writes latest*.yml next to the installers.
+      - name: Package
+        run: npx electron-builder ${{ matrix.args }} --publish never
+
+      # The whole flow, with the fake Claude, against the packaged app: the asar, the unpacked ffmpeg and
+      # onnxruntime, extraResources (skill, render, music). Linux only: fake-claude.mjs is a shebang script.
+      # The app gets --no-sandbox from the script, so Ubuntu's AppArmor userns rule doesn't matter.
+      - name: E2E (packaged app, fake Claude)
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node e2e/full-flow.mjs --fake --user-data "$RUNNER_TEMP/e2e/userdata" --app dist/linux-unpacked/replix
+
+      - name: E2E screenshots
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-out
+          path: ${{ runner.temp }}/e2e/e2e-out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest*.yml
+          if-no-files-found: error
+
+  checks:
+    name: typecheck + checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run check:db
+      - run: node --experimental-strip-types src/renderer/src/lib/db-sync.check.mjs
+      - run: node src/main/render/zoom.check.mjs
+
+  release:
+    name: draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    # Nothing is uploaded from a commit whose checks did not pass, and never a release missing a platform.
+    needs: [build, checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+
+      # Each mac leg wrote its own latest-mac.yml. Uploaded as is, the second would replace the first and
+      # point every Mac at one arch. electron-updater picks its arch's file from a single list.
+      # (yq is preinstalled on GitHub's Ubuntu images.)
+      - name: One latest-mac.yml for both arches
+        run: |
+          yq -i '.files += load("assets/mac x64/latest-mac.yml").files' "assets/mac arm64/latest-mac.yml"
+          rm "assets/mac x64/latest-mac.yml"
+
+      # Re-running the job (a flaky upload) reuses the draft instead of making a second one.
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --draft --verify-tag --title "Replix ${tag#v}" --generate-notes
+          gh release upload "$tag" assets/*/* --clobber

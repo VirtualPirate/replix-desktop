@@ -9,14 +9,52 @@ your computer: pick a folder, type a prompt, get a video, refine it with more pr
 Requires Node 22+ to build and [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in to run. The
 first voice-over downloads the Kokoro voice model (~90 MB) into `~/.cache/replix`.
 
+## Install
+
+Debian and Ubuntu, from the apt repository (upgrades come from `apt upgrade`; key and removal in
+[docs/install-apt.md](docs/install-apt.md)):
+
+```bash
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://virtualpirate.github.io/replix-desktop/replix.asc \
+  | sudo tee /etc/apt/keyrings/replix.asc >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/replix.asc] https://virtualpirate.github.io/replix-desktop ./" \
+  | sudo tee /etc/apt/sources.list.d/replix.list
+sudo apt update && sudo apt install replix
+```
+
+The AppImage, macOS (dmg) and Windows builds are on the
+[releases page](https://github.com/VirtualPirate/replix-desktop/releases). Nothing is signed: macOS refuses
+the ad-hoc signed app on a download until `xattr -dr com.apple.quarantine /Applications/Replix.app`, Windows
+shows SmartScreen. Only Linux has been run end to end.
+
 ## Package
 
 `npm run dist:linux` → `dist/` (AppImage 184 MB, deb 148 MB / 426 MB installed, `linux-unpacked/` 427 MB).
 Electron is 283 MB of that; the rest is mostly the bundled ffmpeg (77 MB), onnxruntime (21 MB) and libvips
-(16 MB, for transformers.js). macOS (dmg) is configured but untested; nothing is signed and there is no
-auto-update.
+(16 MB, for transformers.js).
+
+## Release
+
+CI (`.github/workflows/ci.yml`) builds every installer on its own native runner (Linux, mac arm64, mac x64,
+Windows), runs the checks and the fake e2e against the packaged Linux app, on every push and pull request.
+To release:
+
+1. Bump `version` in `package.json`, commit, then `git tag v<version> && git push origin main v<version>`.
+2. CI uploads every installer and the `latest*.yml` update feeds to a **draft** release.
+3. Publish the draft on GitHub. Installed apps see it within 6 hours (Replix › Check for Updates… at once):
+   Windows and the AppImage download it and offer Restart; macOS and the deb link to the release.
+   Publishing also runs `.github/workflows/apt.yml`, which rebuilds the apt repository on GitHub Pages.
+
+One-time setup: Settings › Pages › Source = GitHub Actions, and the `APT_GPG_PRIVATE_KEY` secret
+([docs/install-apt.md](docs/install-apt.md#the-signing-key)).
 
 Linux sandbox: Chromium's sandbox needs unprivileged user namespaces or a setuid `chrome-sandbox`. The AppImage
 adds `--no-sandbox` by itself when user namespaces aren't usable (e.g. Ubuntu 24.04's AppArmor restriction), and
 the deb's install script sets up `chrome-sandbox` or an AppArmor profile. Running `dist/linux-unpacked/replix`
 directly on such a machine needs `--no-sandbox`. The render CLI child always gets `--no-sandbox` on Linux.
+
+## License
+
+[MIT](LICENSE), except the bundled media: `resources/music/` (Pixabay Content License) and
+`resources/voice-samples/` (Apache-2.0, Kokoro-82M), each listed in its folder's `LICENSES.md`.

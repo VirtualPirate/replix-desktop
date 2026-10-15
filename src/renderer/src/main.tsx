@@ -11,6 +11,7 @@ import { startDbSync } from "@/lib/db-sync";
 import { startJobsBridge } from "@/lib/jobs";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
+import { startUpdates } from "@/lib/updates";
 import RootLayout from "./app/layout";
 
 startDbSync(api, useStore)
@@ -20,5 +21,7 @@ startDbSync(api, useStore)
   console.error(e);
   useToast.getState().show("Couldn’t open your projects. Restart Replix to try again.");
 });
+
+startUpdates();
 
 createRoot(document.getElementById("root")!).render(<RootLayout />);

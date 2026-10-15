@@ -31,6 +31,16 @@ const api: ReplixApi = {
       return () => ipcRenderer.removeListener(Events.job, listener);
     },
   },
+  updates: {
+    state: invoke("updates:state") as ReplixApi["updates"]["state"],
+    check: invoke("updates:check") as ReplixApi["updates"]["check"],
+    install: invoke("updates:install") as ReplixApi["updates"]["install"],
+    onChange: (cb) => {
+      const listener = (_e: unknown, payload: Parameters<typeof cb>[0]) => cb(payload);
+      ipcRenderer.on(Events.update, listener);
+      return () => ipcRenderer.removeListener(Events.update, listener);
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld("replix", api);
