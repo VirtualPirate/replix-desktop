@@ -27,6 +27,7 @@ desktop/
     render/                            the compositor page, the virtual clock, caption fonts
     music/                             licensed music beds
     voice-samples/                     one clip per voice for the Audio tab's preview (see its LICENSES.md)
+    models/                            the Kokoro TTS model, not in git: `npm install` runs scripts/fetch-model.mjs
   e2e/                 Playwright-for-Electron end-to-end flow + fake claude for fast runs
 ```
 
@@ -113,8 +114,8 @@ original's files). Check: `npm run check:db`.
 `bytes=a-[b]` request gets a 206 with both (without them `<video>` can't seek). Host `sample` serves bundled
 files the Audio tab previews, through the same code: `rx-file://sample/voice/<voice>` →
 `resources/voice-samples/<voice>.mp3`, `rx-file://sample/music/<track>` → the track's file in `resources/music`
-(`sampleFile` in `render/audio.ts`); an unknown kind or id is a 404. `skill/`, `music/`, `render/` and
-`voice-samples/` ship as `extraResources` (`build` in `package.json`).
+(`sampleFile` in `render/audio.ts`); an unknown kind or id is a 404. `skill/`, `music/`, `render/`,
+`voice-samples/` and `models/` ship as `extraResources` (`build` in `package.json`).
 
 ## Jobs (`main/claude`)
 
@@ -198,9 +199,10 @@ A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and 
 `process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
 `{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, frame rate,
 captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`). The app runs `video` as a child process (the UI
-stays responsive, TTS stays out of the app process). TTS clips (`kokoro-js` `generate` + `save`, one wav per caption), the voice model
-(Kokoro-82M q8, downloaded on first use) and the click sound are cached in `$XDG_CACHE_HOME/replix` (default
-`~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
+stays responsive, TTS stays out of the app process). The voice model (Kokoro-82M q8, `resources/models`, pinned
+and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never downloaded at runtime. TTS clips
+(`kokoro-js` `generate` + `save`, one wav per caption) and the click sound are cached in `$XDG_CACHE_HOME/replix`
+(default `~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
   1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe; auto zoom inside

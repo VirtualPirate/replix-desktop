@@ -28,7 +28,8 @@ a version is right, download it.
 - Commands, checks and how to verify a change: [CLAUDE.md](CLAUDE.md)
 
 Requires Node 22+ to build and [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in to run. The
-first voice-over downloads the Kokoro voice model (~90 MB) into `~/.cache/replix`.
+Kokoro voice model (~90 MB) ships with the app; `npm install` fetches it into `resources/models/`
+(`scripts/fetch-model.mjs`, pinned and hash-checked).
 
 ## Install
 
@@ -51,9 +52,9 @@ shows SmartScreen. Only Linux has been run end to end.
 
 ## Package
 
-`npm run dist:linux` → `dist/` (AppImage 184 MB, deb 148 MB / 426 MB installed, `linux-unpacked/` 427 MB).
-Electron is 283 MB of that; the rest is mostly the bundled ffmpeg (77 MB), onnxruntime (21 MB) and libvips
-(16 MB, for transformers.js).
+`npm run dist:linux` → `dist/` (AppImage 245 MB, deb 210 MB / 515 MB installed, `linux-unpacked/` 516 MB).
+Electron is 283 MB of that; the rest is mostly the Kokoro voice model (88 MB), the bundled ffmpeg (77 MB),
+onnxruntime (21 MB) and libvips (16 MB, for transformers.js).
 
 ## Release
 
@@ -78,4 +79,5 @@ directly on such a machine needs `--no-sandbox`. The render CLI child always get
 ## License
 
 [MIT](LICENSE), except the bundled media: `resources/music/` (Pixabay Content License) and
-`resources/voice-samples/` (Apache-2.0, Kokoro-82M), each listed in its folder's `LICENSES.md`.
+`resources/voice-samples/` (Apache-2.0, Kokoro-82M), each listed in its folder's `LICENSES.md`, and the voice
+model in `resources/models/` ([Kokoro-82M](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), Apache-2.0).

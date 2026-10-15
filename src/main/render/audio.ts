@@ -1,9 +1,9 @@
 // The video's audio track: the voice (Kokoro TTS, one clip per caption), a bundled music bed, click
 // sounds. Mixed with ffmpeg.
 //
-// TTS: kokoro-js (Kokoro-82M, ONNX q8) runs in this process (render mode). The model (~90 MB) is
-// downloaded from Hugging Face on first use into a cache shared by every Replix process
-// (cacheDir()/models); synthesized clips are cached by text+voice (cacheDir()/tts).
+// TTS: kokoro-js (Kokoro-82M, ONNX q8) runs in this process (render mode). The model (~90 MB) ships
+// in resources/models (scripts/fetch-model.mjs) and is never downloaded; synthesized clips are cached
+// by text+voice in a cache shared by every Replix process (cacheDir()/tts).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { Music, Timeline, Voice } from "@shared/types";
-import { musicDir, voiceSamplesDir } from "../paths";
+import { modelsDir, musicDir, voiceSamplesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 
 /** A voice clip placed on the timeline. `avail` = seconds it may last (sped up / trimmed past that). */
@@ -59,15 +59,13 @@ function kokoro() {
     // require (not import) so kokoro-js and this file share one @huggingface/transformers instance.
     const req = createRequire(__filename);
     const tr = req("@huggingface/transformers");
-    tr.env.cacheDir = join(cacheDir(), "models");
+    // Only the bundled copy: no download, and no file cache (it is read before local files).
+    Object.assign(tr.env, { localModelPath: modelsDir(), allowRemoteModels: false, useFSCache: false });
     return req("kokoro-js").KokoroTTS.from_pretrained(MODEL, { dtype: "q8", device: "cpu" });
   })();
   model.catch(() => (model = null));
   return model;
 }
-
-/** True once the voice model is in the cache (first use downloads ~90 MB). */
-export const ttsCached = () => existsSync(join(cacheDir(), "models", MODEL, "onnx", "model_quantized.onnx"));
 
 /** Speaks `text` with a Replix voice at 1×; returns a cached wav. */
 async function speak(text: string, voice: Exclude<Voice, "off">): Promise<string> {

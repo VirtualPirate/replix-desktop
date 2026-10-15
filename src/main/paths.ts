@@ -13,5 +13,7 @@ export const versionDir = (projectId: string, demoId: string, version: number) =
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));
 export const skillDir = () => join(resourcesDir(), "skill", "create-product-demo-video");
 export const musicDir = () => join(resourcesDir(), "music");
+/** The Kokoro TTS model, fetched by scripts/fetch-model.mjs on `npm install`. */
+export const modelsDir = () => join(resourcesDir(), "models");
 /** One short clip per voice, played by the Audio tab's preview (no TTS model needed). */
 export const voiceSamplesDir = () => join(resourcesDir(), "voice-samples");

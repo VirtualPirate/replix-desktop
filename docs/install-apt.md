@@ -13,7 +13,7 @@ Then `replix`, or the launcher entry. Upgrades come from `apt upgrade` like any 
 updater stands down on a deb build (`canInstall` in `src/main/updater.ts`): it says a new version is out
 and links to the releases page, so it never races apt to install over the same files. Removal is
 `sudo apt remove replix`; that leaves `~/.config/Replix` (projects, demos, videos) and `~/.cache/replix`
-(the voice model) alone.
+(cached voice clips) alone.
 
 `signed-by` pins this repository to one key. Dropping it, or reaching for `[trusted=yes]`, tells apt to run
 whatever that URL hands back as root. Check the key you fetched with `gpg --show-keys

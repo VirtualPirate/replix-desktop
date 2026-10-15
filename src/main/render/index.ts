@@ -21,7 +21,7 @@ import { captionStyles } from "@shared/captions";
 import { renderSteps, SIZES } from "@shared/options";
 import { resourcesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
-import { mixAudio, prepareVoice, ttsCached, type Clip } from "./audio";
+import { mixAudio, prepareVoice, type Clip } from "./audio";
 import { FULL, zoomRect } from "./zoom";
 
 const LIMIT_S = 330; // a demo that plays longer than this never finished
@@ -286,9 +286,9 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
     let clips: Clip[] = [];
     if (options.voice !== "off") {
       step("Adding the voice");
-      // TTS had the whole capture to work; give it a bounded extra wait (longer while the voice
-      // model still has to download), then go on without a voice rather than hang.
-      const wait = ttsCached() ? 120_000 : 600_000;
+      // TTS had the whole capture to work; give it a bounded extra wait, then go on without a
+      // voice rather than hang.
+      const wait = 120_000;
       let timer: NodeJS.Timeout | undefined;
       const v = await Promise.race([
         voice,
