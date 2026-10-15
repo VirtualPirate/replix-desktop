@@ -60,6 +60,8 @@ export function startApp() {
   app.setName("Replix");
   app.setPath("userData", process.env.REPLIX_USER_DATA ? resolve(process.env.REPLIX_USER_DATA) : join(app.getPath("appData"), "Replix"));
   registerRxFileScheme();
+  // Devtron: an IPC inspector tab in DevTools. Unpackaged builds only (it is a devDependency).
+  if (!app.isPackaged) import("@electron/devtron").then(({ devtron }) => devtron.install()).catch((e) => console.error("Devtron:", e));
 
   if (process.env.REPLIX_E2E !== "1") {
     if (!app.requestSingleInstanceLock()) {
