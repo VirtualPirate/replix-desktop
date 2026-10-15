@@ -87,8 +87,8 @@ async function launch() {
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   app.process().stderr?.on("data", (d) => {
     const s = String(d);
-    // Chromium's own noise (GPU/wayland) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
-    if (/Error|exception|Unhandled/i.test(s) && !/^\[\d+:\d+\//m.test(s) && !/'jobs:start': Error: Invalid (model|effort)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
+    if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/m.test(s) &&!/'jobs:start': Error: Invalid (model|effort)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
