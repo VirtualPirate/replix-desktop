@@ -171,6 +171,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # A re-run after a failed E2E also downloads that attempt's e2e-out screenshots: not a release asset.
+          rm -rf assets/e2e-out
           tag="$GITHUB_REF_NAME"
           gh release view "$tag" >/dev/null 2>&1 \
             || gh release create "$tag" --draft --verify-tag --title "Replix ${tag#v}" --generate-notes
