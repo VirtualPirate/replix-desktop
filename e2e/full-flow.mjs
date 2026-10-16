@@ -86,10 +86,13 @@ async function launch() {
   if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
   const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
+  // Whole lines: ALSA writes its "ALSA lib …" prefix, message and newline as separate writes, so a chunk can be a bare fragment.
+  let partial = "";
   app.process().stderr?.on("data", (d) => {
-    const s = String(d);
+    const lines = (partial + d).split("\n");
+    partial = lines.pop();
     // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
-    if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/m.test(s) &&!/'jobs:start': Error: Invalid (model|effort|style)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
