@@ -1,14 +1,16 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, trackLabel, voiceName } from "@shared/options";
-import type { ChatMessage, Demo, OptionKey, Options, ToolsTab } from "@shared/types";
+import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
+import type { ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send, stop } from "@/lib/orchestrator";
 import { formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
+import { Tag } from "@/components/ui/chip";
+import { arrowKeys } from "@/components/ui/controls";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
 
@@ -30,8 +32,10 @@ const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options
   autoZoom: { name: "Auto zoom", tab: "video", value: (o) => (o.autoZoom ? "On" : "Off") },
 };
 
-const pill = (changed: boolean) =>
-  cn("inline-flex h-(--rx-control-md) max-w-full items-center gap-2xs whitespace-nowrap rounded-pill border bg-surface px-sm text-footnote", changed ? "border-changed" : "border-border");
+const PILL = "inline-flex h-(--rx-control-md) max-w-full items-center gap-2xs whitespace-nowrap rounded-pill border bg-surface px-sm text-footnote";
+const pill = (changed: boolean) => cn(PILL, changed ? "border-changed" : "border-border");
+
+const styleOf = (id: Style) => STYLES.find((s) => s.id === id) ?? STYLES[0];
 
 /** "Length: 60s", plus ", changed" for screen readers when it's yellow. */
 const pillLabel = (k: OptionKey, o: Options, changed: boolean) => `${PILLS[k].name}: ${PILLS[k].value(o)}${changed ? ", changed" : ""}`;
@@ -123,7 +127,9 @@ function VersionCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: 
         <div className="aspect-video bg-letterbox">{v ? <img src={api.files.url(v.thumb)} alt="" draggable={false} className="size-full object-contain" /> : null}</div>
         <p className="p-md text-subheadline font-semibold text-text">
           v{m.version}
-          {v ? <span className="tabular font-mono"> · {formatTime(v.duration)} · {v.options.format}</span> : null}
+          {v ? <span className="tabular font-mono"> · {formatTime(v.duration)} · {v.options.format}</span> : null}{" "}
+          {/* Sunken: the card is already surface-muted, Tag's own fill. */}
+          <Tag className="bg-surface-sunken!">{styleOf(demo.style).short}</Tag>
         </p>
       </div>
     </div>
@@ -177,6 +183,18 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
             </p>
           ) : null}
           <div role="group" aria-label="Sent with this message" className="flex max-w-[88%] flex-wrap justify-end gap-xs">
+            {/* Before v1 only, never yellow. */}
+            {m.style ? (
+              <span className={cn(PILL, "border-border-strong text-muted")}>
+                <span aria-hidden="true" className="text-subtle">
+                  Style
+                </span>
+                <span aria-hidden="true" className="min-w-0 truncate">
+                  {styleOf(m.style).short}
+                </span>
+                <span className="sr-only">Style: {styleOf(m.style).short}</span>
+              </span>
+            ) : null}
             {OPTION_KEYS.map((k) => (
               <span key={k} className={cn(pill(m.changed.includes(k)), "text-muted")}>
                 <PillText k={k} o={m.options} label={pillLabel(k, m.options, m.changed.includes(k))} />
@@ -193,6 +211,56 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
       // Only the latest error can be retried, and not while a run is in progress (its run card would be the latest).
       return <ErrorCard demo={demo} m={m} retryable={last} />;
   }
+}
+
+/** A tiny picture of each style (decoration). */
+const PICTURE = "relative aspect-[16/10] w-full overflow-hidden rounded-2xs bg-letterbox before:absolute after:absolute";
+const PICTURES: Record<Style, string> = {
+  walkthrough:
+    "before:inset-x-[8%] before:inset-y-[14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_6px_0_#dfe2e8] after:left-[58%] after:top-[52%] after:size-[7px] after:rounded-pill after:bg-[#111] after:shadow-[0_0_0_2px_#fff]",
+  polished:
+    "bg-[linear-gradient(135deg,#283a72,#5a3a7a_60%,#a0566e)] before:inset-[20%_16%_14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_5px_0_#dfe2e8,0_6px_14px_rgb(0_0_0/.45)] before:[transform:perspective(120px)_rotateY(-9deg)_rotateX(4deg)] after:right-[9%] after:top-[26%] after:h-[15%] after:w-[30%] after:rounded-pill after:bg-[#fff] after:shadow-[0_3px_8px_rgb(0_0_0/.4)]",
+};
+
+/** The demo's style, while it has no version and no run: a new demo, or after a failed or stopped v1 (then labelled). */
+function StyleCards({ demo }: { demo: Demo }) {
+  const setStyle = useStore((s) => s.setStyle);
+  return (
+    <div role="radiogroup" aria-label="Style" onKeyDown={arrowKeys} className="flex flex-col gap-sm">
+      {demo.chat.length ? (
+        <span aria-hidden="true" className="text-footnote font-semibold text-subtle">
+          Style
+        </span>
+      ) : null}
+      {STYLES.map((s) => {
+        const on = s.id === demo.style;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={s.label}
+            aria-describedby={`style-${s.id}`}
+            tabIndex={on ? 0 : -1}
+            onClick={() => setStyle(demo.id, s.id)}
+            className={cn(
+              "grid grid-cols-[104px_minmax(0,1fr)] items-center gap-md rounded-[12px] border p-sm text-left transition-[border-color,background-color] duration-(--rx-dur)",
+              on ? "border-selected-border bg-selected-fill" : "border-border bg-surface-muted hover:border-border-strong",
+            )}
+          >
+            <span aria-hidden="true" className={cn(PICTURE, PICTURES[s.id])} />
+            <span className="min-w-0">
+              <span className="block text-callout font-semibold text-text">{s.label}</span>
+              <span id={`style-${s.id}`} className="mt-inset block text-footnote text-subtle">
+                {s.description}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function Thread({ demo }: { demo: Demo }) {
@@ -237,12 +305,15 @@ function Thread({ demo }: { demo: Demo }) {
       className="relative min-h-0 flex-1 overflow-y-auto px-lg pb-lg pt-2xl">
       {/* Once the conversation starts it sits on the composer. */}
       <div className={cn("flex min-h-full flex-col gap-lg", demo.chat.length > 0 && "justify-end")}>
-        <p className="text-body font-semibold text-text">What video do you want? Describe what it should show.</p>
+        <p className="text-body font-semibold text-text">
+          What video do you want? {demo.versions.length ? "Describe what it should show." : "Pick a style, then describe what it should show."}
+        </p>
         {demo.chat.map((m) => (
           <motion.div key={m.id} initial={initial.has(m.id) ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
             <Message demo={demo} m={m} last={m === last} />
           </motion.div>
         ))}
+        {!demo.versions.length && !pendingRun(demo) ? <StyleCards demo={demo} /> : null}
       </div>
     </div>
   );

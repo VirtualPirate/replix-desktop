@@ -2,7 +2,7 @@
 // The preload script exposes `window.replix: ReplixApi`; every async method
 // is `ipcRenderer.invoke("<namespace>:<method>", input)` and is handled in
 // src/main/ipc. Events flow main → renderer on the channels in `Events`.
-import type { Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step } from "./types";
+import type { Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style } from "./types";
 
 /* ---------------- db, files ---------------- */
 
@@ -38,6 +38,8 @@ export type MakeInput = JobBase & {
   folder: string;
   model: Model;
   effort: Effort;
+  /** The demo's style: which skill runs. */
+  style: Style;
   /** Empty when only Length changed. */
   prompt: string;
   /** Earlier prompts of this demo, oldest first, at most 5. */

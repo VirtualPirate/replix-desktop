@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -44,7 +44,8 @@ const saves = join(out, "saves");
 const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
 const hangOnce = join(out, "hang-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,narrow,download,menus,restart";
+const replyOnce = join(out, "reply-once");
+const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart";
 const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
@@ -80,7 +81,7 @@ let app, page;
 const consoleErrors = [];
 const mainErrors = [];
 async function launch() {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce };
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
   delete env.REPLIX_MODEL;
   if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
   const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
@@ -88,7 +89,7 @@ async function launch() {
   app.process().stderr?.on("data", (d) => {
     const s = String(d);
     // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
-    if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/m.test(s) &&!/'jobs:start': Error: Invalid (model|effort)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/m.test(s) &&!/'jobs:start': Error: Invalid (model|effort|style)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -413,9 +414,10 @@ const run = {
         return true;
       }
     }, i);
-    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high" };
+    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high", style: "walkthrough" };
     check("jobs:start rejects an unknown model", await start({ ...input, model: "claude-3-opus" }));
     check("jobs:start rejects an unknown effort", await start({ ...input, effort: "ultra" }));
+    check("jobs:start rejects an unknown style", await start({ ...input, style: "../x" }));
     await modelButton().click();
     await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
     await effortButton().click();
@@ -548,6 +550,125 @@ const run = {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await until(async () => !(await db()).demos.some((x) => x.id === newId), { what: "the new demo deleted" });
+    await openDemo();
+  },
+
+  async style() {
+    const d0 = await openDemo();
+    const projectPage = async () => {
+      await page.evaluate((h) => (location.hash = h), `#/p/${d0.projectId}`);
+      await sleep(600);
+    };
+    const open = async (id) => {
+      await page.evaluate((h) => (location.hash = h), `#/p/${d0.projectId}/d/${id}`);
+      await sleep(800);
+    };
+    const newDemo = async () => {
+      await projectPage();
+      const ids = new Set((await db()).demos.map((x) => x.id));
+      await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
+      await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !ids.has(page.url().split("/").pop()), { what: "a new demo" });
+      await sleep(500);
+      return page.url().split("/").pop();
+    };
+    const cards = () => chat().getByRole("radiogroup", { name: "Style" });
+    const card = (name) => cards().getByRole("radio", { name, exact: true });
+    const checked = async () => (await cards().getByRole("radio", { checked: true }).getAttribute("aria-label")) ?? "";
+    const nextRun = (n) => until(async () => runs().length > n && runs().at(-1), { timeout: 10_000, what: "the fake's run" });
+    const ended = () => until(async () => !(await jobsRunning()) && (await chat().getByRole("button", { name: /^Stop / }).count()) === 0, { timeout: 3 * 60_000, every: 700, what: "the run to end" });
+    const idleUntil = (id, what) => until(async () => {
+      const x = (await db()).demos.find((y) => y.id === id);
+      return x && !(await jobsRunning()) && x.chat.at(-1)?.role !== "run" && x;
+    }, { timeout: 3 * 60_000, every: 700, what });
+
+    // 1: a new demo shows the cards, Walkthrough picked; a pick survives leaving the page.
+    const pickedId = await newDemo();
+    await shot("21-style-new");
+    check("new demo: the line asks to pick a style", (await chat().innerText()).includes("What video do you want? Pick a style, then describe what it should show."));
+    check("new demo: two style cards, Walkthrough checked", (await cards().getByRole("radio").count()) === 2 && (await checked()) === "Walkthrough", await checked());
+    check("new demo: only the checked card is a Tab stop", (await card("Walkthrough").getAttribute("tabindex")) === "0" && (await card("Polished walkthrough").getAttribute("tabindex")) === "-1");
+    await card("Walkthrough").focus();
+    await page.keyboard.press("ArrowDown");
+    check("arrow keys move and pick", (await checked()) === "Polished walkthrough" && (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Polished walkthrough");
+    await card("Polished walkthrough").click();
+    await projectPage();
+    await open(pickedId);
+    check("a picked style survives leaving the demo", (await checked()) === "Polished walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "polished", await checked());
+
+    // 2: Send runs the polished skill; no cards while it runs; the message has a Style pill.
+    let n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    await until(async () => /Making v1/.test(await chat().innerText()), { timeout: 10_000, what: "Making v1" });
+    check("while making v1: no style cards", (await cards().count()) === 0);
+    const sentPill = chat().getByRole("group", { name: "Sent with this message" }).locator(":scope > span").first();
+    check("the sent message starts with a Style Polished pill", (await sentPill.locator(".sr-only").textContent()) === "Style: Polished"
+      && (await sentPill.evaluate((el) => getComputedStyle(el).borderTopColor)) !== "rgb(245, 197, 66)");
+    await shot("22-style-making");
+    let r = await nextRun(n);
+    check("the polished skill runs: /create-polished-demo-video <job.json>", r.prompt.startsWith("/create-polished-demo-video ") && r.skill === "create-polished-demo-video", r.prompt);
+    check("its job.json: style polished and a reply path", r.job?.style === "polished" && typeof r.job.reply === "string" && r.job.reply.endsWith(join("v1", "reply.txt")), JSON.stringify({ style: r.job?.style, reply: r.job?.reply }));
+    check("only that skill is installed", readdirSync(join(userData, "projects", d0.projectId, ".claude", "skills")).join() === "create-polished-demo-video");
+
+    // 3: after v1 the style is a tag, never a control.
+    const t = await idleUntil(pickedId, "polished v1");
+    await sleep(500);
+    await shot("23-style-v1");
+    check("polished v1 is made", t.versions.length === 1, t.chat.at(-1)?.text ?? "");
+    check("the version card has the Polished tag", /^v1 · \d+:\d\d · 16:9\s+Polished$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()));
+    check("after v1: no style cards", (await cards().count()) === 0);
+    const line = await chat().innerText();
+    check("after v1: the opening line no longer asks to pick a style", line.includes("What video do you want? Describe what it should show.") && !line.includes("Pick a style"));
+    await projectPage();
+    const demoCard = () => page.locator(`a[href="#/p/${d0.projectId}/d/${pickedId}"]`);
+    check("the project page card shows v1 and Polished", /\bv1\s+Polished\b/.test(await demoCard().innerText()), (await demoCard().innerText()).replace(/\n+/g, " | "));
+    await shot("24-style-project");
+
+    // 4: a failed v1 brings the cards back; Try again uses the style picked now.
+    const polishedId = await newDemo();
+    writeFileSync(failOnce, "");
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });
+    await shot("25-style-failed");
+    check("the failed v1 ran the walkthrough skill", runs().at(-1)?.prompt.startsWith("/create-product-demo-video "), runs().at(-1)?.prompt);
+    const text = await chat().innerText();
+    check("after a failed v1: the cards are back, labelled Style, Walkthrough checked", (await cards().isVisible()) && (await checked()) === "Walkthrough" && /Couldn.t make v1\.[\s\S]*Try again[\s\S]*Style\s+Walkthrough/.test(text));
+    check("after a failed v1: the opening line isn't repeated", text.split("What video do you want?").length === 2);
+    await card("Polished walkthrough").click();
+    n = runs().length;
+    await chat().getByRole("button", { name: "Try again" }).click();
+    r = await nextRun(n);
+    check("Try again runs the style picked now: /create-polished-demo-video", r.prompt.startsWith("/create-polished-demo-video ") && r.job?.style === "polished", r.prompt);
+    const p = await idleUntil(polishedId, "polished v1");
+    check("polished v1 is made", p.versions.length === 1 && p.style === "polished", p.chat.at(-1)?.text ?? "");
+
+    // 5: asking a made demo for another style: the skill's reply is the error card, no new version.
+    await open(pickedId);
+    writeFileSync(replyOnce, "");
+    n = runs().length;
+    await composer().fill("make this a walkthrough instead");
+    await sendButton().click();
+    await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });
+    await ended();
+    await shot("26-style-reply");
+    r = runs().at(-1);
+    const reply = existsSync(r?.job?.reply ?? "") ? readFileSync(r.job.reply, "utf8").trim() : "";
+    check("the reply run is the polished skill", runs().length === n + 1 && r.job.style === "polished" && r.prompt.startsWith("/create-polished-demo-video "));
+    check("the error card: Couldn't make v2. and the reply as its detail", !!reply && /Couldn.t make v2\./.test(await chat().innerText()) && (await chat().getByText(reply, { exact: true }).count()) === 1, reply);
+    const t2 = (await db()).demos.find((x) => x.id === pickedId);
+    check("the reply makes no v2", t2.versions.length === 1 && t2.style === "polished");
+
+    // The project goes back to its one demo (menus counts them).
+    await projectPage();
+    for (const id of [pickedId, polishedId]) {
+      const name = (await db()).demos.find((x) => x.id === id).name;
+      await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+      await until(async () => !(await db()).demos.some((x) => x.id === id), { what: `${name} deleted` });
+    }
     await openDemo();
   },
 

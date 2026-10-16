@@ -47,6 +47,8 @@ export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5"
 /** `claude --effort <level>`. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
+/** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
+export type Style = "walkthrough" | "polished";
 
 /** A line of a progress card. The last one that isn't done is the current step. */
 export type Step = { label: string; done: boolean };
@@ -82,8 +84,9 @@ export type Version = {
 export type JobKind = "make" | "render";
 
 export type ChatMessage =
-  /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send. */
-  | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[] }
+  /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send.
+   *  `style`: only on messages sent while the demo had no version. */
+  | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[]; style?: Style }
   /** A progress card. `message` is the user message it runs. */
   | { id: string; role: "run"; kind: JobKind; version: number; steps: Step[]; message: string }
   | { id: string; role: "version"; version: number }
@@ -96,6 +99,8 @@ export type Demo = {
   name: string;
   model: Model;
   effort: Effort;
+  /** Changeable only while there is no version and no run in progress. */
+  style: Style;
   /** The Tools panel's current values (what the next Send carries). */
   options: Options;
   /** Pills set since the last Send (yellow). */

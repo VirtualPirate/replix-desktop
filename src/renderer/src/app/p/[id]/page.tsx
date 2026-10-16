@@ -1,5 +1,6 @@
 import { navigate } from "@/router/navigation";
 import { Plus } from "@phosphor-icons/react/ssr";
+import { STYLES } from "@shared/options";
 import type { Demo, Project } from "@shared/types";
 import { tildePath } from "@/lib/claude-code";
 import { formatTime, useStore } from "@/lib/store";
@@ -28,6 +29,7 @@ function DemoCard({ demo }: { demo: Demo }) {
             <div className="flex items-center gap-sm">
               <h3 className="min-w-0 truncate text-body font-semibold">{demo.name}</h3>
               {latest ? <Tag tone="accent">v{latest.number}</Tag> : <Tag>Draft</Tag>}
+              <Tag>{(STYLES.find((s) => s.id === demo.style) ?? STYLES[0]).short}</Tag>
             </div>
             <p className="tabular flex justify-between gap-md text-subheadline text-muted">
               <span className="font-mono text-footnote leading-5">{latest ? `${formatTime(latest.duration)} · ${latest.options.format}` : demo.options.format}</span>

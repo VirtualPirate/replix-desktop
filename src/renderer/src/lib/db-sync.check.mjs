@@ -1,6 +1,6 @@
 // Self-check for the db sync diff: node --experimental-strip-types src/renderer/src/lib/db-sync.check.mjs
 import assert from "node:assert/strict";
-import { changesBetween } from "./db-sync.ts";
+import { changesBetween, startDbSync } from "./db-sync.ts";
 
 const p1 = { id: "p1" }, p2 = { id: "p2" }, d1 = { id: "d1" };
 const cli = { version: "1", path: "/c" };
@@ -16,4 +16,13 @@ assert.deepEqual(changesBetween(base, { ...base, projects: [p1b], demos: [d2, d1
 
 assert.deepEqual(changesBetween(base, { ...base, model: "claude-haiku-5-5" }), { settings: { cli, model: "claude-haiku-5-5", effort: null } });
 assert.deepEqual(changesBetween(base, { ...base, effort: "max" }), { settings: { cli, model: null, effort: "max" } });
+
+// Hydration: a demo saved before `style` existed loads as a walkthrough; a saved style stays.
+globalThis.window = { addEventListener() {} };
+let state = {};
+const store = { setState: (x) => (state = { ...state, ...x }), getState: () => state, subscribe() {} };
+const saved = (id, style) => ({ id, effort: "low", options: { fps: 60 }, chat: [], versions: [], ...(style ? { style } : {}) });
+const api = { db: { load: async () => ({ projects: [], demos: [saved("old"), saved("new", "polished")], settings: { cli: null, model: null, effort: null } }), onFlush() {} } };
+await startDbSync(api, store);
+assert.deepEqual(state.demos.map((d) => d.style), ["walkthrough", "polished"]);
 console.log("db-sync: ok");

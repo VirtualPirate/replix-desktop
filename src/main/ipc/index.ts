@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
-import { EFFORTS, MODELS, OPTION_KEYS, checkOptions } from "@shared/options";
+import { EFFORTS, MODELS, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
@@ -40,7 +40,7 @@ function checkChanges(v: unknown): DbChanges {
   return c as DbChanges;
 }
 
-/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model and effort reach argv. */
+/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model and effort reach argv, the style a path. */
 async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInputs[JobKind]]> {
   if (kind !== "make" && kind !== "render") fail("job kind");
   const i = obj(input, "job input");
@@ -49,12 +49,13 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
   const model = MODELS.find((m) => m.id === i.model)?.id ?? fail("model");
   const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
+  const style = STYLES.find((s) => s.id === i.style)?.id ?? fail("style"); // picks the skill folder
   const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed
   const history = Array.isArray(i.history) && i.history.length <= 5 && i.history.every((h) => typeof h === "string") ? (i.history as string[]) : fail("history");
   const changed = Array.isArray(i.changed) && i.changed.every((k) => OPTION_KEYS.includes(k)) ? (i.changed as OptionKey[]) : fail("changed");
   const folder = typeof i.folder === "string" && isAbsolute(i.folder) ? i.folder : fail("folder"); // make() reports a missing one
   const previous = i.previous === null ? null : await own(i.previous, "previous");
-  return [kind, { ...base, folder, model, effort, prompt, history, previous, changed } satisfies MakeInput];
+  return [kind, { ...base, folder, model, effort, style, prompt, history, previous, changed } satisfies MakeInput];
 }
 
 /** Sends to every window (the UI listens; offscreen render windows ignore it). */

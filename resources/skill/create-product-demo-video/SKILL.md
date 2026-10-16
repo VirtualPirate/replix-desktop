@@ -18,10 +18,12 @@ needs: no up-front scan of the whole codebase.
 
 | Field | Meaning |
 |---|---|
+| `style` | `walkthrough`: this skill. A demo's style never changes once it has a v1. |
 | `prompt` | What to show (v1) or what to change (v2+). `""` means only the Length changed: retime (see [Length](#length)). |
 | `history` | This demo's earlier prompts, oldest first (at most 5). Context only: `previous` already does all of them. |
 | `previous` | The latest version's `index.html`. Absent for v1. Read-only. |
 | `out` | The file you write. It already holds the skeleton (v1) or a copy of `previous` (v2+). |
+| `reply` | Where you answer a prompt the page can't do (see below). Write it only then. |
 | `length` | Target length in seconds, or `null` for Auto. |
 | `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
 | `repo` | The user's project. Read-only. |
@@ -30,12 +32,17 @@ needs: no up-front scan of the whole codebase.
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a
-portrait format. The page is always the 1280×800 stage. If the prompt only asks for one of these, change
-nothing and say in your final message which option in the Tools panel does it.
+portrait format. The page is always the 1280×800 stage.
+
+When the prompt asks only for something the page must not do (another style, or one of these render options:
+voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
+for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Walkthrough, and its
+style can't change. To get a polished walkthrough of the same flow, start a new demo and pick Polished walkthrough."
+For a render option, name the option in the Tools panel that does it.
 
 What you can do:
-- Write and Edit only `out`. `tools.frames` writes stills into its own folder. Never touch `previous`, another
-  `v<N>` folder, or anything in `repo` (writes there are denied).
+- Write and Edit only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
+  folder. Never touch `previous`, another `v<N>` folder, or anything in `repo` (writes there are denied).
 - Bash runs only `ls`, `wc` and the three `tools` commands. Everything else is refused (`node -e`, `cat`, `cp`,
   `mkdir`, `grep`, `ffmpeg`, …): read with Read, Glob and Grep; write with Write and Edit.
 - Nobody answers questions: the run is headless. If the prompt is vague ("show off the product"), pick the

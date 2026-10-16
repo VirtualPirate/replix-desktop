@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS } from "@shared/options";
-import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, ToolsTab } from "@shared/types";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE } from "@shared/options";
+import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -46,10 +46,12 @@ type State = {
   setModel: (id: Id, model: Model) => void;
   /** Also becomes the effort of the next new demo. */
   setEffort: (id: Id, effort: Effort) => void;
+  /** Only while the demo has no version and no run in progress. New demos always start at the default. */
+  setStyle: (id: Id, style: Style) => void;
   /** A Tools edit: `key`'s pill turns yellow until the next Send, even if the value is set back. */
   setOptions: (id: Id, patch: Partial<Options>, key: OptionKey) => void;
 
-  /** Send: the message carries every option and the yellow pills, which clear. */
+  /** Send: the message carries every option and the yellow pills, which clear; before v1, the style too. */
   addUserMessage: (id: Id, text: string) => UserMessage | null;
   /** A progress card for a run of the user message `message`. Returns its id, the job's runId. */
   startRun: (id: Id, kind: JobKind, version: number, message: Id) => Id;
@@ -101,6 +103,7 @@ export const useStore = create<State>()((set, get) => {
     name: demoName(projectId),
     model: get().model ?? DEFAULT_MODEL,
     effort: get().effort ?? DEFAULT_EFFORT,
+    style: DEFAULT_STYLE,
     options: DEFAULT_OPTIONS,
     changed: [],
     tab: "audio",
@@ -198,6 +201,8 @@ export const useStore = create<State>()((set, get) => {
       patch(id, () => ({ effort }));
     },
 
+    setStyle: (id, style) => patch(id, (d) => (d.versions.length || pendingRun(d) || d.style === style ? {} : { style })),
+
     // Picking the value that's already set isn't an edit.
     setOptions: (id, change, key) =>
       patch(id, (d) =>
@@ -209,7 +214,7 @@ export const useStore = create<State>()((set, get) => {
     addUserMessage: (id, text) => {
       const d = find(id);
       if (!d) return null;
-      const m: UserMessage = { id: uid(), role: "user", text, options: d.options, changed: d.changed };
+      const m: UserMessage = { id: uid(), role: "user", text, options: d.options, changed: d.changed, ...(d.versions.length ? {} : { style: d.style }) };
       patch(id, (x) => ({ chat: [...x.chat, m], changed: [] }));
       return m;
     },

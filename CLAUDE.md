@@ -65,10 +65,13 @@ ARCHITECTURE.md.
   auto zoom and captions; then audio is mixed in (Kokoro TTS per caption, music, clicks). App renders run the CLI
   as a child process. Caption styles have one resolver, `src/shared/captions.ts`, used by the app's preview and
   the render (each with its own font families).
-- **The skill is product code.** `resources/skill/create-product-demo-video/` (SKILL.md, `assets/skeleton.html`
-  with the playback engine that records `window.__timeline`, `scripts/progress.mjs`) is copied into
-  `<userData>/projects/<id>/.claude/skills/` on every job start. Claude runs with that folder as cwd and the
-  user's repo as a read-only `--add-dir`, and writes only `demos/<demoId>/v<N>/index.html`. The timeline
+- **The skills are product code.** Two, one per demo style (`STYLES` in `src/shared/options.ts`, folder map
+  `skillDir` in `src/main/paths.ts`): `resources/skill/create-product-demo-video/` (walkthrough) and
+  `create-polished-demo-video/` (polished), each with SKILL.md,
+  `assets/skeleton.html` with the playback engine that records `window.__timeline`, and `scripts/progress.mjs`.
+  The job's skill alone is copied into `<userData>/projects/<id>/.claude/skills/` on every job start. Claude runs
+  with that folder as cwd and the user's repo as a read-only `--add-dir`, and writes only
+  `demos/<demoId>/v<N>/index.html` (or `reply.txt`, its answer to a prompt the page can't do). The timeline
   (captions, pointer) is the contract between the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
   (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp

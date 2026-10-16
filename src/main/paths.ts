@@ -1,6 +1,7 @@
 // Where things live on disk. Every module asks here instead of joining paths itself.
 import { app } from "electron";
 import { join } from "node:path";
+import type { Style } from "@shared/types";
 
 /** <userData>, overridable with REPLIX_USER_DATA (set before app ready, see app.ts). */
 export const userData = () => app.getPath("userData");
@@ -11,7 +12,9 @@ export const versionDir = (projectId: string, demoId: string, version: number) =
 
 /** resources/ in dev (repo) and in a packaged app (process.resourcesPath). */
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));
-export const skillDir = () => join(resourcesDir(), "skill", "create-product-demo-video");
+/** One skill per style; the folder name is also its slash command. */
+const SKILLS: Record<Style, string> = { walkthrough: "create-product-demo-video", polished: "create-polished-demo-video" };
+export const skillDir = (style: Style) => join(resourcesDir(), "skill", SKILLS[style]);
 export const musicDir = () => join(resourcesDir(), "music");
 /** The Kokoro TTS model, fetched by scripts/fetch-model.mjs on `npm install`. */
 export const modelsDir = () => join(resourcesDir(), "models");

@@ -23,7 +23,7 @@ desktop/
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
     renderer/          React UI
   resources/
-    skill/create-product-demo-video/   the Claude Code skill shipped with the app
+    skill/<name>/                      the Claude Code skills shipped with the app, one per style
     render/                            the compositor page, the virtual clock, caption fonts
     music/                             licensed music beds
     voice-samples/                     one clip per voice for the Audio tab's preview (see its LICENSES.md)
@@ -33,11 +33,15 @@ desktop/
 
 ## Process model
 
-- **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (options, pills, chat,
+- **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
   versions), the CLI and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
-  before `effort` existed gets `high`; options saved before `fps` existed, in the demo, its messages and its versions,
-  get `30`).
+  before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
+  existed, in the demo, its messages and its versions, get `30`).
+- **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
+  or `polished`, one skill each. It can change only while the demo has no version and no run in progress
+  (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
+  Sends use the demo's current style.
 - **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
@@ -68,8 +72,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
-`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), every option (`checkOptions`), history ≤ 5 prompts,
-`previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes and that every id
+`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), the style (one of `STYLES`: it picks the skill
+folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes and that every id
 is such an id (ids name folders).
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
@@ -99,9 +103,10 @@ original's files). Check: `npm run check:db`.
 <userData>/
   replix.db
   projects/<projectId>/                          Claude's cwd; the user's repo is --add-dir, read-only
-    .claude/skills/create-product-demo-video/    copied from resources/skill on every job start (app updates win)
+    .claude/skills/<skill>/                      the job's style's skill, alone: the folder is emptied and copied from
+                                                 resources/skill on every job start (app updates win)
     demos/<demoId>/v<N>/                         one folder per version; older ones never change
-      job.json  progress.jsonl  claude.log       make job only
+      job.json  progress.jsonl  claude.log       make job only (reply.txt too, when the skill answers instead)
       index.html                                 the demo: Claude's transcription of the UI + play() script
       options.json                               what it is rendered with (written before Claude runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
@@ -127,11 +132,13 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), `error` (its message) or `stopped`
 (the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
 
-A make job copies the starting point into `v<N>/index.html` (the skill's skeleton for v1, the latest version for
+A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
+`create-product-demo-video`, `polished` → `create-polished-demo-video`),
+copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version for
 v2+), writes `job.json` and runs:
 
 ```
-claude -p "/create-product-demo-video <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
+claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
        --setting-sources project,local --strict-mcp-config --permission-prompts none
        --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5> --effort <low|medium|high|xhigh|max>
        --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
@@ -139,16 +146,23 @@ claude -p "/create-product-demo-video <v<N>/job.json>" --output-format stream-js
 
 Every Send that runs Claude is a new process (no `--resume`). Read/Glob/Grep anywhere; Write/Edit only inside the
 cwd (deny rules on the project folder); Bash only `ls`, `wc`, the render CLI and `progress.mjs`. If `index.html`
-is unchanged when Claude exits, the run fails ("Claude Code stopped before it wrote index.html.").
+is unchanged when Claude exits, the run fails: its error is the trimmed `reply.txt` (first 400 characters) when the
+skill wrote one, else "Claude Code stopped before it wrote index.html.". Every skill writes `reply` instead of `out`
+only when the prompt asks only for something the page must not do (another style, or a render option: voice, music,
+captions, format, frame rate, auto zoom): one or two plain sentences for the user. A style request after v1 gets
+"This demo is a <Short name>, and its style can't change. To get a <full name, lower case> of the same flow, start a
+new demo and pick <Full name>."; a render option request names the option in the Tools panel.
 
 ### job.json
 
 ```jsonc
 {
+  "style": "walkthrough",                                     // walkthrough | polished: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point
+  "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged
   "length": 30,                                               // target seconds; null = Auto
   "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 60, "autoZoom": true, … },   // info only
   "changed": ["length"],
@@ -220,7 +234,10 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
   loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes).
 - Render windows load only local files, data/blob URLs and Google Fonts; the network is otherwise blocked.
 
-## The skill (`resources/skill/create-product-demo-video`)
+## The skills (`resources/skill/<name>`)
+
+One per style: `create-product-demo-video` (walkthrough) and `create-polished-demo-video` (polished).
+Each has the same layout and job contract:
 
 ```
 SKILL.md                 what Claude does with a job.json: map the flow, read the source, write/edit index.html, verify stills
@@ -263,6 +280,7 @@ for that version.
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |
-| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, prompt, job) |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, skill, prompt, job); it takes `/<any create-…-video skill> <job.json>` |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |
+| `REPLIX_FAKE_REPLY_ONCE=<file>` | fake-claude: if the file exists, delete it, write `job.reply` and leave `job.out` unchanged (one answered run) |

@@ -3,7 +3,7 @@
 // whose step lines become the run card's steps.
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { JobKind, Options } from "@shared/types";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { projectDir, skillDir, versionDir } from "../paths";
@@ -167,7 +167,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
     throw new JobError("The project folder can't be found. Check that it still exists, then try again.");
   }
   const cwd = projectDir(i.projectId);
-  const skill = installSkill(skillDir(), cwd);
+  const skill = installSkill(skillDir(i.style), cwd);
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
   const start = readFileSync(i.previous ?? join(skill, "assets", "skeleton.html"));
   const dir = freshDir(i);
@@ -180,14 +180,18 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const cli = renderCommand();
   const progressCmd = `node ${q(join(skill, "scripts", "progress.mjs"))}`;
   const jobFile = join(dir, "job.json");
+  // Where the skill answers a prompt the page can't do (another style, a render option) instead of writing out.
+  const reply = join(dir, "reply.txt");
   writeFileSync(
     jobFile,
     JSON.stringify(
       {
+        style: i.style,
         prompt: i.prompt,
         history: i.history,
         ...(i.previous ? { previous: i.previous } : {}),
         out: html,
+        reply,
         length: i.options.length,
         options: i.options,
         changed: i.changed,
@@ -200,8 +204,14 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
     ),
   );
   return withSteps(progress, ctx, async () => {
-    await runClaude({ prompt: `/create-product-demo-video ${jobFile}`, model: i.model, effort: i.effort, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
-    if (readFileSync(html).equals(start)) throw new JobError("Claude Code stopped before it wrote index.html.");
+    await runClaude({ prompt: `/${basename(skill)} ${jobFile}`, model: i.model, effort: i.effort, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
+    if (readFileSync(html).equals(start)) {
+      let said = "";
+      try {
+        said = readFileSync(reply, "utf8").trim().slice(0, 400);
+      } catch { /* no reply: it just stopped */ }
+      throw new JobError(said || "Claude Code stopped before it wrote index.html.");
+    }
     return record(dir, i.options, progress, ctx.signal);
   });
 }

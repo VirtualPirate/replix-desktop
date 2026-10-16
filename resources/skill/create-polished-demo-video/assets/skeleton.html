@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>REPLACE: product — one-line flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so colour, radius and type
+   match exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): every class below and the backdrop read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 255);
+  --brand: oklch(56% 0.17 255);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  /* Categorical accents — charts, status dots, tag pills. REPLACE with the
+     app's own scale, one per category it actually renders. */
+  --chart-1: oklch(56% 0.17 255);
+  --chart-2: oklch(55% 0.18 305);
+  --chart-3: oklch(64% 0.14 75);
+  --chart-4: oklch(58% 0.15 145);
+  --chart-5: oklch(56% 0.13 210);
+  --chart-6: oklch(55% 0.02 255);
+
+  --radius: 0.625rem;              /* 10px */
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Backdrop — the stage around the browser window; the title and outro play
+     on it. Derived from --brand, so it follows the app once the tokens above
+     are the app's. Only change it if the result fights the brand. */
+  --bd-base: color-mix(in oklab, var(--brand) 16%, oklch(14% 0.01 260));
+  --bd-glow-1: color-mix(in oklab, var(--brand) 60%, transparent);
+  --bd-glow-2: color-mix(in oklab, var(--brand) 32%, transparent);
+  --bd-ink: oklch(98% 0.004 260);
+  --bd-muted: oklch(98% 0.004 260 / 0.66);
+  --bd-accent: color-mix(in oklab, var(--brand) 62%, white);
+
+  /* Motion language — the engine's curves (mirrored in EASE below). */
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body {
+  height: 100%;
+  font-family: var(--font-sans);
+  color: var(--foreground);
+  background: oklch(12% 0.01 260);
+  -webkit-font-smoothing: antialiased;
+}
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage: backdrop + floating browser window ----------------
+   The stage is the 1280×800 frame. The browser window floats on the backdrop
+   at a fixed spot: 1152×728 at (64, 36), so the app area (#viewport) is
+   1152×684 at stage (64, 80). Don't move or resize it per scene. */
+#stage {
+  position: relative; width: 1280px; height: 800px; overflow: hidden;
+  border-radius: 14px; background: var(--bd-base); perspective: 1800px;
+  transform-origin: center center;
+}
+#backdrop { position: absolute; inset: 0; overflow: hidden; background: var(--bd-base); }
+#backdrop::before {
+  content: ""; position: absolute; inset: -18%;
+  background:
+    radial-gradient(38% 46% at 20% 16%, var(--bd-glow-1), transparent 72%),
+    radial-gradient(44% 52% at 84% 88%, var(--bd-glow-2), transparent 72%);
+  animation: drift 16s var(--ease-in-out) infinite alternate;
+}
+#backdrop::after {
+  content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(oklch(100% 0 0 / 0.08) 1px, transparent 1.4px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 25%, transparent 78%);
+          mask-image: radial-gradient(ellipse 72% 70% at 50% 46%, #000 25%, transparent 78%);
+}
+@keyframes drift { to { transform: translate(5%, -4%) scale(1.06); } }
+
+#window {
+  position: absolute; left: 64px; top: 36px; width: 1152px; height: 728px;
+  border-radius: 14px; overflow: hidden; background: var(--card);
+  box-shadow: 0 0 0 1px oklch(100% 0 0 / 0.10), 0 44px 90px -30px oklch(0% 0 0 / 0.7), 0 16px 32px -18px oklch(0% 0 0 / 0.5);
+  transform-origin: 50% 75%;
+}
+/* Card scenes (title, outro) show on the backdrop: the window drops its chrome. */
+#window.bare { background: none; box-shadow: none; }
+#window.bare .browserbar,
+#window.bare #viewport > :not(.scene, #ripple, #spot, #callouts, #cursor) { visibility: hidden; }
+
+.browserbar {
+  height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
+  background: oklch(94.5% 0.005 250); border-bottom: 1px solid var(--border);
+}
+.dots { display: flex; gap: 7px; }
+.dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+.dots i:nth-child(1) { background: oklch(72% 0.16 25); }
+.dots i:nth-child(2) { background: oklch(82% 0.14 85); }
+.dots i:nth-child(3) { background: oklch(78% 0.15 145); }
+.urlbar {
+  flex: 1; max-width: 520px; margin: 0 auto; height: 26px; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground);
+}
+#viewport { position: relative; width: 100%; height: calc(100% - 44px); overflow: hidden; }
+.scene { position: absolute; inset: 0; visibility: hidden; background: var(--background); }
+.scene.on, .scene.leaving { visibility: visible; }
+.scene.on { z-index: 2; }
+.scene.leaving { z-index: 1; }
+
+/* ---------------- app shell ----------------
+   Measurements below are a common default (48px topbar, 240px sidebar).
+   Measure the real shell and change them if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+
+/* Topbar — h-12, sticky, border-b, bg-background/80 backdrop-blur */
+.topbar {
+  height: 48px; flex: none; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 16px;
+  border-bottom: 1px solid var(--border); background: oklch(98.5% 0.004 250 / 0.8);
+}
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark svg { height: 16px; width: auto; }
+.tb-div { height: 16px; width: 1px; background: var(--border); }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+
+.orgav { display: grid; place-items: center; border-radius: var(--radius-lg); font-weight: 700; color: #fff; }
+.role {
+  display: inline-flex; align-items: center; border-radius: 999px;
+  padding: 2px 10px; font-size: 12px; font-weight: 600; text-transform: capitalize;
+  background: oklch(56% 0.17 255 / 0.12); color: var(--brand);
+}
+.avatar-7 {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: oklch(56% 0.17 255 / 0.12); color: var(--brand);
+  font-size: 11px; font-weight: 600;
+}
+
+.cmdk svg { width: 14px; height: 14px; flex: none; }
+.cmdk span { white-space: nowrap; }
+.cmdk {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; min-width: 220px;
+  border-radius: 999px; border: 1px solid var(--border); background: oklch(96% 0.004 250 / 0.5);
+  padding: 0 12px; font-size: 12px; color: var(--muted-foreground);
+}
+.cmdk kbd {
+  margin-left: auto; border: 1px solid var(--border); border-radius: var(--radius-md);
+  background: var(--background); padding: 2px 6px;
+  font-family: var(--font-mono); font-size: 10px; color: var(--muted-foreground);
+}
+
+/* Sidebar — w-60, bg-sidebar, border-r, p-3 */
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar {
+  width: 240px; flex: none; border-right: 1px solid var(--border);
+  background: var(--sidebar); padding: 12px; display: flex; flex-direction: column;
+  gap: 4px; font-size: 14px;
+}
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label {
+  padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px;
+  text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground);
+}
+.sb-label svg { width: 12px; height: 12px; flex: none; }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item {
+  position: relative; display: flex; align-items: center; gap: 6px;
+  border-radius: var(--radius-lg);
+}
+.sb-item > a {
+  display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px;
+  font-size: 14px; color: var(--muted-foreground); text-decoration: none;
+}
+.sb-item.active { background: oklch(56% 0.17 255 / 0.12); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item.active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px;
+  border-radius: 999px; background: var(--brand);
+}
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; color: var(--muted-foreground); }
+.sb-item.active .ico { color: var(--brand); }
+.sb-item .count {
+  border-radius: 999px; padding: 0 8px; font-size: 10px;
+  background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+.sb-item.active .count { background: oklch(56% 0.17 255 / 0.15); color: var(--brand); }
+.sb-sub { color: var(--muted-foreground); }
+
+/* Main — mx-auto max-w-6xl px-6 py-6. Its direct children build in on entry. */
+.main { position: relative; flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.main::-webkit-scrollbar { display: none; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1152px; padding: 24px; }
+
+/* ---------------- primitives ---------------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 36px; padding: 0 16px; border-radius: var(--radius-lg);
+  border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground);
+  font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: transform .12s ease, background .12s ease;
+}
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; border-radius: 10px; }
+.btn.sm svg { width: 14px; height: 14px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.btn.destructive { background: oklch(55% 0.20 25 / 0.1); color: var(--destructive); }
+.btn.pressed { transform: translateY(1px) scale(.98); }
+
+.card {
+  border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-e1); overflow: hidden;
+}
+.input {
+  display: flex; align-items: center; height: 36px; width: 100%;
+  border: 1px solid var(--input); border-radius: var(--radius-lg);
+  background: var(--card); padding: 0 12px; font-size: 14px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+.input.focus { border-color: var(--ring); box-shadow: 0 0 0 3px oklch(56% 0.17 255 / 0.18); }
+.input .ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+
+/* PageHeader */
+.pagehead {
+  margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+}
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .eyebrow {
+  margin-bottom: 8px; font-family: var(--font-mono); font-size: 12px;
+  text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground);
+}
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+
+/* EmptyState */
+.empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  border: 1px dashed var(--border); border-radius: var(--radius-2xl);
+  padding: 56px 0; text-align: center;
+}
+.empty .t { font-size: 14px; font-weight: 500; }
+.empty .d { max-width: 384px; font-size: 12px; color: var(--muted-foreground); }
+.empty .a { margin-top: 12px; }
+
+/* segmented control */
+.seg { display: flex; gap: 4px; border: 1px solid var(--border); background: var(--card); border-radius: 999px; padding: 4px; }
+.seg button {
+  flex: 1; border: 0; background: none; border-radius: 999px; padding: 6px 12px;
+  font-family: inherit; font-size: 12px; font-weight: 500; color: var(--muted-foreground);
+  cursor: pointer; transition: background .18s ease, color .18s ease;
+}
+.seg button.on { background: oklch(56% 0.17 255 / 0.12); color: var(--brand); }
+
+/* chips / status badge / stat tile */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border);
+  background: oklch(96% 0.004 250 / 0.4); border-radius: 999px;
+  padding: 4px 12px; font-size: 12px; font-weight: 500;
+}
+.statusbadge {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border);
+  border-radius: 999px; padding: 2px 10px; font-family: var(--font-mono);
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-foreground);
+}
+.statusbadge i { width: 6px; height: 6px; border-radius: 50%; display: block; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* spinner */
+.spin { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* toast (sonner, bottom-right) — where the app puts it; see SKILL.md on captions over toasts */
+.toast {
+  position: absolute; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-lg);
+  padding: 14px 16px; font-size: 13px; font-weight: 500; box-shadow: var(--shadow-e2);
+  opacity: 0; transform: translateY(10px); transition: all .35s var(--ease-out); z-index: 40;
+}
+.toast.on { opacity: 1; transform: none; }
+
+/* ---------------- title / outro (on the backdrop) ---------------- */
+.card-scene {
+  background: none; color: var(--bd-ink);
+  display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center;
+  padding: 0 72px 44px;   /* 44px: optical centre on the stage, not in the window */
+}
+.card-scene h1 {
+  font-size: 58px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.06;
+  max-width: 920px; text-wrap: balance; color: var(--bd-ink);
+}
+.card-scene h1 em { font-style: normal; color: var(--bd-accent); }
+.card-scene p { font-size: 20px; line-height: 1.5; color: var(--bd-muted); max-width: 640px; text-wrap: pretty; }
+.card-scene .eyebrow {
+  font-family: var(--font-mono); font-size: 13px; font-weight: 500; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--bd-accent);
+}
+.card-scene .btn { height: 44px; padding: 0 22px; border-radius: 999px; font-size: 16px; background: var(--brand); color: var(--brand-foreground); }
+.lockup { display: inline-flex; align-items: center; gap: 14px; }
+.card-scene .brandmark svg { height: 54px; width: auto; }
+.wordmark { font-size: 32px; font-weight: 700; letter-spacing: -0.025em; color: var(--bd-ink); }
+.hostpill {
+  font-family: var(--font-mono); font-size: 14px; color: var(--bd-ink);
+  border: 1px solid oklch(100% 0 0 / 0.18); background: oklch(100% 0 0 / 0.07);
+  border-radius: 999px; padding: 8px 18px;
+}
+/* Kinetic headline: the engine wraps each word of a .card-scene h1 in .kw */
+.kw { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0.06em 0.03em 0.14em; margin: -0.06em -0.03em -0.14em; }
+.kw > span { display: inline-block; }
+
+/* ---------------- optional: third-party screen ----------------
+   Example only — github.com's install page, in github.com's styling, not the
+   product's. Swap it for whichever third party your flow passes through
+   (an OAuth consent screen, a payment page), or delete the block. */
+.gh { height: 100%; background: #f6f8fa; color: #1f2328; font-family: -apple-system, 'Segoe UI', system-ui, sans-serif; }
+.gh-header { height: 48px; background: #24292f; display: flex; align-items: center; padding: 0 24px; gap: 12px; color: #fff; font-size: 14px; }
+.gh-wrap { display: grid; place-content: center; padding-top: 40px; }
+.gh-card { width: 544px; background: #fff; border: 1px solid #d0d7de; border-radius: 6px; }
+.gh-card h2 { font-size: 20px; font-weight: 600; padding: 16px; border-bottom: 1px solid #d0d7de; }
+.gh-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #d8dee4; font-size: 14px; }
+.gh-foot { padding: 16px; }
+.gh-btn { width: 100%; height: 32px; border-radius: 6px; border: 1px solid rgba(31,35,40,.15); background: #1f883d; color: #fff; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.gh-btn.pressed { background: #1a7f37; }
+
+/* ---------------- emphasis layers (engine) ---------------- */
+#spot {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 50; pointer-events: none;
+  opacity: 0; border-radius: 12px;
+  box-shadow: 0 0 0 2400px oklch(13% 0.02 260 / var(--dim, 0.5));
+  outline: 2px solid color-mix(in oklab, var(--brand) 70%, white); outline-offset: 0;
+  transition: opacity .45s var(--ease-out), left .6s var(--ease-in-out), top .6s var(--ease-in-out),
+              width .6s var(--ease-in-out), height .6s var(--ease-in-out), border-radius .6s var(--ease-in-out);
+}
+#spot.on { opacity: 1; }
+#callouts { position: absolute; inset: 0; z-index: 55; pointer-events: none; }
+.callout {
+  position: absolute; white-space: nowrap; padding: 7px 14px; border-radius: 999px;
+  background: var(--brand); color: var(--brand-foreground);
+  font-family: var(--font-sans); font-size: 13px; font-weight: 600; letter-spacing: -0.005em; line-height: 1.3;
+  box-shadow: 0 12px 28px -10px oklch(0% 0 0 / 0.45);
+}
+.callout::after { content: ""; position: absolute; width: 10px; height: 10px; background: inherit; border-radius: 2px; rotate: 45deg; }
+.callout[data-side=top]::after    { left: calc(var(--ax) - 5px); bottom: -4px; }
+.callout[data-side=bottom]::after { left: calc(var(--ax) - 5px); top: -4px; }
+.callout[data-side=left]::after   { top: calc(var(--ay) - 5px); right: -4px; }
+.callout[data-side=right]::after  { top: calc(var(--ay) - 5px); left: -4px; }
+.typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.18em; background: var(--ring); }
+
+/* ---------------- cursor ---------------- */
+#cursor {
+  position: absolute; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: 0;
+  transition: transform 1s cubic-bezier(.55,0,.25,1), opacity .3s ease;
+}
+#cursor .cy { transition: transform 1s cubic-bezier(.3,0,.2,1); }
+#cursor svg { width: 24px; height: 24px; transform-origin: 5px 2px; filter: drop-shadow(0 3px 5px oklch(0% 0 0 / 0.35)); }
+#ripple {
+  position: absolute; z-index: 59; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+  border-radius: 50%; border: 2px solid var(--brand); opacity: 0; pointer-events: none;
+  background: color-mix(in oklab, var(--brand) 22%, transparent);
+}
+#ripple.go { animation: rip .55s var(--ease-out); }
+@keyframes rip { from { opacity: .95; transform: scale(.2); } to { opacity: 0; transform: scale(1.25); } }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="backdrop"></div>
+  <div id="window" class="bare">
+  <div class="browserbar">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="urlbar">
+      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+      <span id="url"></span>
+    </div>
+  </div>
+
+  <div id="viewport">
+
+    <!-- =============== 0 · TITLE (on the backdrop) =============== -->
+    <section class="scene card-scene" data-scene="0">
+      <div class="lockup"><span class="brandmark" data-mark></span><span class="wordmark" data-name></span></div>
+      <h1>REPLACE: what this flow gets you, with one <em>key phrase</em></h1>
+      <p>REPLACE: one sentence of context.</p>
+    </section>
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         Copy this block per screen. On the sidebar:
+           data-active="<id>"        the NAV id to highlight
+           data-counts="items:3"     count pills, comma-separated id:n pairs
+         Direct children of .page build in on entry; add data-stagger to a
+         list or grid so its rows/cards build one by one; data-count on a
+         plain-text number counts it up from 0.                            -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+
+            <!-- page header — transcribe from the app's own header component -->
+            <div class="pagehead">
+              <div>
+                <h1>REPLACE: page title</h1>
+                <div class="desc">REPLACE: page description, verbatim from the route</div>
+              </div>
+              <div class="actions">
+                <button class="btn sm" id="btn-example">Primary action</button>
+              </div>
+            </div>
+
+            <!-- empty state — transcribe from the app's own empty-state component -->
+            <div class="empty">
+              <div class="t">REPLACE: empty title</div>
+              <div class="d">REPLACE: empty description</div>
+            </div>
+
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============== N · OUTRO (on the backdrop) =============== -->
+    <section class="scene card-scene" data-scene="9">
+      <div class="lockup"><span class="brandmark" data-mark></span><span class="wordmark" data-name></span></div>
+      <h1>REPLACE: closing line</h1>
+      <div class="hostpill" data-host></div>
+    </section>
+
+    <div id="ripple"></div>
+    <div id="spot"></div>
+    <div id="callouts"></div>
+    <div id="cursor"><div class="cy"><svg viewBox="0 0 24 24"><path d="M5 2l7.5 18.5 2.6-7.4 7.4-2.6z" fill="#fff" stroke="oklch(22% 0.02 255)" stroke-width="1.4" stroke-linejoin="round"/></svg></div></div>
+  </div>
+  </div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell
+   components before writing any scene; chrome that doesn't match is the first
+   thing a viewer who uses the product will notice.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app
+// actually uses (lucide, heroicons, a custom set) — same library, same shape.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.6l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.6 1.5l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10a2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.6 1z"/>',
+  chevD: '<path d="M6 9l6 6 6-6"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name, host and mark are written down.
+   Fill all three in from the real app: the mark is its actual logo svg (drop
+   the width/height attributes, the .brandmark rule sizes it), the host is the
+   domain the address bar shows. The title and outro lockups use them too. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  host: 'app.example.com',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have; a demo that
+   shows a command palette or an org switcher the product lacks is a lie. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="cmdk">
+    ${svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>')}
+    <span>REPLACE: the app's search placeholder</span>
+    <kbd>⌘K</kbd>
+  </div>
+  <div class="tb-right">
+    <span class="avatar-7">A</span>
+  </div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim.
+   `id` is what a scene's data-active matches. REPLACE every entry. */
+const NAV = [
+  { items: [
+    { id: 'home',  icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a>
+        <span class="ico">${svg(icon)}</span>
+        <span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}
+      </a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({
+    active: el.dataset.active,
+    counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))),
+  });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+$$('[data-host]').forEach((el) => { el.textContent = PRODUCT.host; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except URLS and play().
+   ------------------------------------------------------------------------- */
+const scenes = $$('.scene');
+const stage = $('#stage'), win = $('#window'), viewport = $('#viewport');
+
+// The address bar per scene. Real routes only — paths the router actually has.
+const URLS = {
+  1: `${PRODUCT.host}/REPLACE-route`,
+};
+$('#url').textContent = PRODUCT.host;
+
+/* The timeline the app reads: captions and pointer events in seconds from the
+   start of play(), boxes in stage px (1280×800). The app draws the captions,
+   speaks them and zooms on the clicks; say() draws nothing. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+function boxOf(el) {
+  const s = stage.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+// An element's box in #viewport px (where the cursor, spotlight and callouts live).
+function local(el) {
+  const v = viewport.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const k = v.width / viewport.offsetWidth;
+  return { x: (r.left - v.left) / k, y: (r.top - v.top) / k, w: r.width / k, h: r.height / k };
+}
+// A selector is looked up in the scene on screen first, then in the whole page.
+function pick(sel, who) {
+  const el = typeof sel === 'string' ? (current && $(sel, current)) || $(sel) : sel;
+  if (!el) throw new Error(`${who}('${sel}'): nothing matches it`);
+  return el;
+}
+function pickAll(sel, who) {
+  if (typeof sel !== 'string') return [pick(sel, who)];
+  const here = current ? $$(sel, current) : [];
+  return here.length ? here : [pick(sel, who), ...$$(sel).slice(1)];
+}
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+// The element that draws el's shape: el, or a same-size descendant with rounded corners (a card in its <li>).
+const radius = (n) => parseFloat(getComputedStyle(n).borderTopLeftRadius) || 0;
+function shapeOf(el) {
+  if (radius(el)) return el;
+  return $$('*', el).find((n) => radius(n) && Math.abs(n.offsetWidth - el.offsetWidth) < 2 && Math.abs(n.offsetHeight - el.offsetHeight) < 2) || el;
+}
+
+/* Motion language: every engine move uses these curves. */
+const EASE = {
+  out: 'cubic-bezier(.16,1,.3,1)',      // arrivals: fast, then a long settle
+  inOut: 'cubic-bezier(.65,0,.35,1)',   // moves from A to B
+  in: 'cubic-bezier(.7,0,.84,0)',       // exits
+  back: 'cubic-bezier(.34,1.56,.64,1)', // pops (logo, callouts)
+};
+const anim = (el, frames, ms, o = {}) => el.animate(frames, { duration: ms, easing: EASE.out, fill: 'backwards', ...o });
+
+/* The engine's checks. `tools.timeline` prints each as "page error: motion: …". */
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const LEAD = 0.6, HOLD = 2.0; // auto zoom eases in from ≥ 0.6 s before a click and is out again 2 s after it
+let winStill = 0;             // s: when the window's last move ends
+let lastClick = -Infinity, moveStart = null;
+function windowMoves(n, ms) { // the only camera move: the window entering or leaving
+  const t = sinceStart();
+  if (t < lastClick + HOLD - 1e-3) warn(`scene(${n}) at ${t.toFixed(2)} s moves the window ${(t - lastClick).toFixed(2)} s after the click at ${lastClick.toFixed(2)} s; auto zoom needs ${HOLD} s after a click: wait ${Math.ceil((lastClick + HOLD - t) * 1000)} ms more before scene(${n})`);
+  winStill = t + ms / 1000;
+}
+
+/* ---------------- scenes and transitions ---------------- */
+let current = null, pending = null, winAnim = null;
+const exits = new Set();
+const isCard = (s) => !s || s.classList.contains('card-scene');
+function later(ms, fn) { // the second half of a transition; a new scene() runs it at once
+  pending = fn;
+  setTimeout(() => { if (pending === fn) { pending = null; fn(); } }, ms);
+}
+function leave(s, frames, ms, easing = EASE.in) { // s stays visible under the next scene until ms
+  s.classList.remove('on');
+  s.classList.add('leaving');
+  const x = { s, a: frames && anim(s, frames, ms, { easing, fill: 'forwards' }) };
+  exits.add(x);
+  setTimeout(() => done(x), ms);
+}
+function done(x) { if (!exits.delete(x)) return; x.s.classList.remove('leaving'); if (x.a) x.a.cancel(); }
+function show(s) {
+  s.classList.add('on');
+  $$('[data-count]', s).forEach((el) => countFrom(el, 0, +el.dataset.count || 1200, 250));
+}
+
+// Word by word: the kinetic headline of every card scene.
+function splitWords(el) {
+  for (const n of [...el.childNodes]) {
+    if (n.nodeType === 1 && !n.matches('svg, .kw')) splitWords(n);
+    if (n.nodeType !== 3) continue;
+    const frag = document.createDocumentFragment();
+    for (const part of n.textContent.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) { frag.append(' '); continue; }
+      const o = document.createElement('span'), i = document.createElement('span');
+      o.className = 'kw'; i.textContent = part; o.append(i); frag.append(o);
+    }
+    n.replaceWith(frag);
+  }
+}
+$$('.card-scene h1').forEach(splitWords);
+
+// Card scenes build child by child: logo pops, name wipes in, headline words rise, the rest fades up.
+function buildCard(sec, t) {
+  for (const el of sec.children) {
+    if (el.matches('.lockup, [data-mark]')) {
+      const [mark, ...rest] = el.matches('.lockup') ? el.children : [el];
+      anim(mark, { opacity: [0, 1], scale: [0.5, 1], rotate: ['-10deg', '0deg'] }, 800, { delay: t, easing: EASE.back });
+      rest.forEach((r) => anim(r, { opacity: [0, 1], clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'], translate: ['-10px 0', '0 0'] }, 700, { delay: t + 200 }));
+      t += 360;
+    } else if ($('.kw', el)) {
+      const words = $$('.kw > span', el);
+      words.forEach((w, i) => anim(w, { translate: ['0 110%', '0 0'] }, 760, { delay: t + i * 70 }));
+      t += words.length * 70 + 220;
+    } else {
+      anim(el, { opacity: [0, 1], translate: ['0 14px', '0 0'] }, 600, { delay: t });
+      t += 140;
+    }
+  }
+}
+// App screens: the page's blocks rise in, 50 ms apart; a [data-stagger] list builds row by row
+// (a block that holds one builds child by child, so its heading still comes first).
+function parts(el) {
+  if (el.matches('[data-stagger]')) return [...el.children];
+  return $('[data-stagger]', el) ? [...el.children].flatMap(parts) : [el];
+}
+function buildPage(page) {
+  [...page.children].flatMap(parts).forEach((el, i) =>
+    anim(el, { opacity: [0, 1], translate: ['0 12px', '0 0'] }, 520, { delay: Math.min(i, 9) * 50 }));
+}
+function pointerAt() {
+  return cursor.style.opacity === '1' ? { x: cx + 5, y: cy + 2 } : { x: viewport.offsetWidth / 2, y: viewport.offsetHeight / 2 };
+}
+
+/** Show scene n. Card → card: cross-build on the backdrop. Card → app: the
+ *  window rises in (1.24 s). App → card: the window steps back (0.64 s), then
+ *  the card builds. App → app: `how` = 'page' (default: chrome stays, the
+ *  page builds in), 'iris' (opens from the pointer), 'slide' (pushes in from
+ *  the right), 'rise' (whole screen fades up; the default without a .page). */
+function scene(n, how) {
+  const next = scenes.find((s) => +s.dataset.scene === n);
+  if (!next) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  if (next === current) return;
+  if (pending) { const f = pending; pending = null; f(); }
+  exits.forEach(done);
+  if (winAnim) { winAnim.cancel(); winAnim = null; }
+  spotlight(null); callout(null); lift(null);
+  if (isCard(next)) hideCursor();
+  const prev = current;
+  current = next;
+  const url = () => { if (URLS[n]) $('#url').textContent = URLS[n]; };
+
+  if (isCard(next) && isCard(prev)) {
+    if (prev) leave(prev, { opacity: [1, 0], translate: ['0 0', '0 -16px'] }, 320);
+    show(next);
+    buildCard(next, prev ? 220 : 0);
+  } else if (isCard(next)) {
+    windowMoves(n, 640);
+    winAnim = win.animate({ opacity: [1, 0], transform: ['none', 'translateY(30px) scale(.94)'] }, { duration: 640, easing: EASE.in, fill: 'forwards' });
+    later(640, () => {
+      if (winAnim) { winAnim.cancel(); winAnim = null; }
+      win.classList.add('bare');
+      prev.classList.remove('on');
+      show(next);
+      buildCard(next, 60);
+    });
+  } else if (isCard(prev)) {
+    const d = prev ? 240 : 0;
+    if (prev) leave(prev, { opacity: [1, 0], translate: ['0 0', '0 -16px'] }, 260);
+    windowMoves(n, d + 1000);
+    const enter = () => {
+      win.classList.remove('bare');
+      show(next);
+      url();
+      winAnim = win.animate({ opacity: [0, 1], transform: ['translateY(60px) scale(.92) rotateX(14deg)', 'none'] }, { duration: 1000, easing: EASE.out });
+    };
+    if (d) later(d, enter); else enter();
+  } else {
+    const page = $('.page', next);
+    how = how || 'page';
+    if (how === 'page' && !page) how = 'rise';
+    url();
+    show(next);
+    if (how === 'iris') {
+      const { x, y } = pointerAt();
+      const r = Math.ceil(Math.hypot(Math.max(x, viewport.offsetWidth - x), Math.max(y, viewport.offsetHeight - y)));
+      anim(next, { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, 760, { easing: EASE.inOut });
+      leave(prev, null, 760);
+    } else if (how === 'slide') {
+      anim(next, { translate: ['100% 0', '0 0'], boxShadow: ['-30px 0 60px -20px rgb(0 0 0 / .35)', '0 0 0 0 rgb(0 0 0 / 0)'] }, 760);
+      leave(prev, { translate: ['0 0', '-30% 0'] }, 760, EASE.out);
+    } else if (how === 'rise') {
+      anim(next, { opacity: [0, 1], translate: ['0 14px', '0 0'] }, 520);
+      leave(prev, null, 520);
+    } else {
+      prev.classList.remove('on');
+      buildPage(page);
+    }
+  }
+}
+
+/* ---------------- emphasis ---------------- */
+const spot = $('#spot'), notes = $('#callouts');
+let spotOn = null; // the hole while the spotlight is on, viewport px
+const inside = (b, h) => b.x >= h.x - 1 && b.y >= h.y - 1 && b.x + b.w <= h.x + h.w + 1 && b.y + b.h <= h.y + h.h + 1;
+
+/** Dim everything but `sel` (glides when it is already on). spotlight(null): off. */
+function spotlight(sel, { pad = 8, dim = 0.5 } = {}) {
+  if (sel == null) { spot.classList.remove('on'); spotOn = null; return; }
+  const el = pick(sel, 'spotlight');
+  const b = local(el);
+  const r = radius(shapeOf(el)) || 6;
+  const hole = { x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad };
+  if (!spotOn) spot.style.transition = 'none';
+  Object.assign(spot.style, { left: `${hole.x}px`, top: `${hole.y}px`, width: `${hole.w}px`, height: `${hole.h}px`, borderRadius: `${Math.min(r + pad, hole.h / 2)}px` });
+  spot.style.setProperty('--dim', dim);
+  if (!spotOn) { void spot.offsetWidth; spot.style.transition = ''; }
+  spot.classList.add('on');
+  spotOn = hole;
+}
+
+/** A label pointing at `sel`; side 'top' | 'right' | 'left' | 'bottom' (default: the first that fits). callout(null): all off. */
+function callout(sel, text, { side } = {}) {
+  if (sel == null) {
+    for (const c of [...notes.children]) { anim(c, { opacity: [1, 0] }, 200, { fill: 'forwards', easing: EASE.in }); setTimeout(() => c.remove(), 200); }
+    return;
+  }
+  const el = pick(sel, 'callout'), b = local(el);
+  const c = document.createElement('div');
+  c.className = 'callout';
+  c.textContent = text;
+  notes.append(c);
+  const w = c.offsetWidth, h = c.offsetHeight, W = viewport.offsetWidth, G = 12, M = 10;
+  const low = 680 - boxOf(viewport).y; // the caption zone: the stage's bottom 120 px
+  const room = { top: b.y - G - h >= M, right: b.x + b.w + G + w <= W - M, left: b.x - G - w >= M, bottom: b.y + b.h + G + h <= low };
+  side = side || ['top', 'right', 'left', 'bottom'].find((s) => room[s]) || 'top';
+  const mx = b.x + b.w / 2, my = b.y + b.h / 2;
+  const x = side === 'left' ? b.x - G - w : side === 'right' ? b.x + b.w + G : clamp(mx - w / 2, M, W - w - M);
+  const y = side === 'top' ? b.y - G - h : side === 'bottom' ? b.y + b.h + G : clamp(my - h / 2, M, low - h);
+  const ax = clamp(mx - x, 14, w - 14), ay = clamp(my - y, 10, h - 10);
+  Object.assign(c.style, { left: `${x}px`, top: `${y}px`, transformOrigin: { top: `${ax}px 100%`, bottom: `${ax}px 0`, left: `100% ${ay}px`, right: `0 ${ay}px` }[side] });
+  c.dataset.side = side;
+  c.style.setProperty('--ax', `${ax}px`);
+  c.style.setProperty('--ay', `${ay}px`);
+  anim(c, { opacity: [0, 1], scale: [0.8, 1], translate: [{ top: '0 8px', bottom: '0 -8px', left: '8px 0', right: '-8px 0' }[side], '0 0'] }, 560, { easing: EASE.back });
+}
+
+/** Raise `sel` (every match in the scene): a small lift, a shadow and a brand ring on its shape. lift(null): all down. */
+const lifted = new Map();
+const LIFT = { translate: '0 -4px', scale: '1.03', shadow: '0 18px 36px -14px rgb(0 0 0 / .35), 0 0 0 2px color-mix(in oklab, var(--brand) 60%, transparent)' };
+function lift(sel) {
+  if (sel == null) {
+    for (const [el, l] of lifted) {
+      anim(el, { translate: [LIFT.translate, '0 0'], scale: [LIFT.scale, '1'] }, 320, { easing: EASE.inOut });
+      anim(l.shape, { boxShadow: [LIFT.shadow, l.rest] }, 320, { easing: EASE.inOut });
+      l.a.forEach((a) => a.cancel());
+    }
+    lifted.clear();
+    return;
+  }
+  for (const el of pickAll(sel, 'lift')) {
+    if (lifted.has(el)) continue;
+    const shape = shapeOf(el), rest = getComputedStyle(shape).boxShadow;
+    lifted.set(el, { shape, rest, a: [
+      anim(el, { translate: ['0 0', LIFT.translate], scale: ['1', LIFT.scale] }, 450, { fill: 'forwards' }),
+      anim(shape, { boxShadow: [rest, LIFT.shadow] }, 450, { fill: 'forwards' }),
+    ] });
+  }
+}
+
+/* ---------------- animated values ---------------- */
+const NUM = /-?\d[\d,]*(?:\.\d+)?/;
+const numberIn = (s) => { const m = String(s).match(NUM); return m ? +m[0].replace(/,/g, '') : 0; };
+function countFrom(el, from, ms, delay = 0) {
+  const end = el.dataset.final ?? el.textContent;
+  el.dataset.final = end;
+  const m = end.match(NUM);
+  if (!m) return;
+  const to = +m[0].replace(/,/g, ''), dec = (m[0].split('.')[1] || '').length, comma = m[0].includes(',');
+  const fmt = (v) => {
+    let s = v.toFixed(dec);
+    if (comma) s = s.replace(/^-?\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ','));
+    return end.slice(0, m.index) + s + end.slice(m.index + m[0].length);
+  };
+  const id = (el._count = (el._count || 0) + 1);
+  const t0 = performance.now() + delay;
+  const tick = () => {
+    if (el._count !== id) return;
+    const p = clamp((performance.now() - t0) / ms, 0, 1);
+    el.textContent = p < 1 ? fmt(from + (to - from) * (1 - (1 - p) ** 3)) : end;
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  el.textContent = fmt(from);
+  requestAnimationFrame(tick);
+}
+/** Count the number shown in `sel` to the one in `text` ("$1,284.50", "38 open"); the text ends exactly as given. */
+function countTo(sel, text, ms = 900) {
+  for (const el of pickAll(sel, 'countTo')) {
+    const from = numberIn(el.textContent);
+    el.dataset.final = text;
+    countFrom(el, from, ms);
+  }
+}
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), cursorY = $('#cursor .cy'), cursorArrow = $('#cursor svg');
+const ripple = $('#ripple');
+let cx = 640, cy = 600;
+function place(x, y, ms = 900) {
+  cx = x; cy = y;
+  cursor.style.transitionDuration = `${ms}ms, 300ms`;
+  cursorY.style.transitionDuration = `${ms}ms`;
+  cursor.style.transform = `translateX(${x}px)`;
+  cursorY.style.transform = `translateY(${y}px)`;
+}
+
+// Long forms run past the fold, exactly as they do in the app — scroll the
+// target into view before the pointer goes for it (and drop the emphasis, which
+// would no longer line up).
+async function reveal(sel) {
+  const el = pick(sel, 'reveal');
+  const main = el.closest('.main');
+  if (!main) return;
+  const r = el.getBoundingClientRect();
+  const m = main.getBoundingClientRect();
+  if (r.top > m.top + 80 && r.bottom < m.bottom - 80) return;
+  const top = clamp(main.scrollTop + (r.top - m.top) - m.height / 2 + r.height / 2, 0, main.scrollHeight - main.clientHeight);
+  if (Math.abs(top - main.scrollTop) < 1) return; // already as far as it goes
+  spotlight(null); callout(null);
+  main.scrollTo({ top, behavior: 'smooth' });
+  await wait(750);
+}
+
+async function moveTo(sel, ms = 900) {
+  const el = pick(sel, 'moveTo');
+  await reveal(el);
+  if (spotOn && !inside(local(el), spotOn)) spotlight(null); // never click into the dark
+  const vp = viewport.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const k = vp.width / viewport.offsetWidth;
+  cursor.style.opacity = 1;
+  const time = sinceStart(), end = sinceStart(ms);
+  moveStart = time;
+  place((r.left + r.width / 2 - vp.left) / k - 5, (r.top + r.height / 2 - vp.top) / k - 2, ms);
+  await wait(ms + 80);
+  // Measured on arrival: a scene that just came on may still be building in.
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(el) });
+}
+async function click(sel) {
+  const el = sel == null ? null : pick(sel, 'click');
+  const t = sinceStart();
+  const zoomFrom = Math.min(moveStart ?? t, t - LEAD);
+  if (zoomFrom < winStill - 1e-3) warn(`the click at ${t.toFixed(2)} s: auto zoom eases in from ${Math.max(0, zoomFrom).toFixed(2)} s, but the window moves until ${winStill.toFixed(2)} s: start that pointer move ${Math.ceil((winStill - zoomFrom) * 1000)} ms later`);
+  lastClick = t;
+  moveStart = null;
+  const vp = boxOf(viewport);
+  __timeline.pointer.push({ type: 'click', time: t, box: el ? boxOf(el) : { x: vp.x + cx - 3, y: vp.y + cy - 6, w: 16, h: 16 } });
+  ripple.style.left = `${cx + 5}px`;
+  ripple.style.top = `${cy + 2}px`;
+  ripple.classList.remove('go');
+  void ripple.offsetWidth;
+  ripple.classList.add('go');
+  cursorArrow.animate({ scale: [1, 0.82, 1] }, { duration: 260, easing: EASE.inOut });
+  spotlight(null); callout(null); // the click ends the emphasis: the viewer watches what it changes
+  if (el) { el.classList.add('pressed'); await wait(130); el.classList.remove('pressed'); }
+  await wait(220);
+}
+async function tap(sel, ms = 900) { await moveTo(sel, ms); await click(sel); }
+function hideCursor() { cursor.style.opacity = 0; }
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) {
+  hush();
+  __timeline.captions.push({ text: String(text), start: sinceStart(), end: null });
+}
+function hush() {
+  const c = __timeline.captions[__timeline.captions.length - 1];
+  if (c && c.end === null) c.end = sinceStart();
+}
+
+async function type(sel, text, ms = 45) {
+  const el = pick(sel, 'type');
+  el.classList.remove('ph');
+  el.classList.add('typing');
+  el.textContent = '';
+  for (const ch of text) { el.textContent += ch; await wait(ms); }
+  el.classList.remove('typing');
+}
+
+/* ---------------------------------------------------------------------------
+   The demo script. One block per scene, in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor(); place(560, 520, 0);
+  scene(0);
+  await wait(3400);
+
+  scene(1);
+  say('REPLACE: what this step is');
+  await wait(1500);
+  spotlight('#btn-example');
+  await wait(700);
+  await tap('#btn-example', 900);
+  hush();
+  await wait(2000);
+
+  scene(9);
+  await wait(3000);
+}
+
+async function run() {
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

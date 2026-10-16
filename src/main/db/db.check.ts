@@ -22,11 +22,12 @@ const demo: Demo = {
   name: "Launch tour",
   model: "claude-sonnet-5-5",
   effort: "xhigh",
+  style: "polished",
   options,
   changed: ["length", "format"],
   tab: "captions",
   chat: [
-    { id: "m2", role: "user", text: "Sign up and invite a teammate", options, changed: ["length"] },
+    { id: "m2", role: "user", text: "Sign up and invite a teammate", options, changed: ["length"], style: "polished" },
     { id: "m3", role: "run", kind: "make", version: 1, steps: [{ label: "Reading the sign-up page", done: true }, { label: "Recording", done: false }], message: "m2" },
     { id: "m4", role: "version", version: 1 },
     { id: "m5", role: "user", text: "", options: DEFAULT_OPTIONS, changed: [] },

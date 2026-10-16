@@ -30,10 +30,10 @@ export type RunOptions = {
 
 /* ---------------- the skill ---------------- */
 
-/** Fresh copy of the bundled skill into <projectDir>/.claude/skills (app updates win). */
+/** Fresh copy of the bundled skill into <projectDir>/.claude/skills (app updates win), the only one there. */
 export function installSkill(skillSrc: string, projectDir: string) {
   const dest = join(projectDir, ".claude", "skills", basename(skillSrc));
-  rmSync(dest, { recursive: true, force: true });
+  rmSync(dirname(dest), { recursive: true, force: true });
   // Claude can write in this folder; settings it left behind must not loosen the next job's permissions.
   for (const f of ["settings.json", "settings.local.json"]) rmSync(join(projectDir, ".claude", f), { force: true });
   mkdirSync(dirname(dest), { recursive: true });

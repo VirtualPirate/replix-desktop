@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, VideoFormat, Voice } from "./types";
+import type { CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
 
 export const MODELS: { id: Model; label: string; description: string }[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
@@ -16,6 +16,13 @@ export const EFFORTS: { id: Effort; label: string; description: string }[] = [
   { id: "max", label: "Max", description: "Deepest. Uses the most plan." },
 ];
 export const DEFAULT_EFFORT: Effort = "high";
+
+/** `label` on the cards, `short` on tags and pills. Each style's skill folder: skillDir in src/main/paths.ts. */
+export const STYLES: { id: Style; label: string; short: string; description: string }[] = [
+  { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step." },
+  { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts." },
+];
+export const DEFAULT_STYLE: Style = "walkthrough";
 
 /** The Kokoro voices in src/main/render/audio.ts (VOICES), then Off. */
 export const VOICES: { id: Voice; name: string; label: string }[] = [

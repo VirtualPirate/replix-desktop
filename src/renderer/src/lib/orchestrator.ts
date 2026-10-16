@@ -24,7 +24,7 @@ export function send(demoId: string, text: string): void {
   if (m) void run(demoId, m.id);
 }
 
-/** Try again: the failed message again (same text and options) in a new run card. Only the latest error, never mid-run. */
+/** Try again: the failed message again (same text and options, the demo's current style) in a new run card. Only the latest error, never mid-run. */
 export function retry(demoId: string, errorId: string): void {
   const d = demoOf(demoId);
   const error = d && lastCard(d);
@@ -61,7 +61,7 @@ async function run(demoId: string, messageId: string) {
     if (kind === "render" && latest) await api.jobs.start("render", { ...base, previous: latest.html });
     else {
       const history = d.chat.slice(0, at).flatMap((x) => (x.role === "user" && x.text ? [x.text] : [])).slice(-HISTORY);
-      await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, effort: d.effort, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
+      await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, effort: d.effort, style: d.style, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
     }
     // A Stop clicked while the job was starting found no job to cancel; it's registered now.
     if (st().stopping.includes(runId)) void api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));

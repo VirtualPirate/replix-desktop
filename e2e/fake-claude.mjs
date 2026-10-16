@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // A stand-in for the `claude` CLI so UI tests run in seconds (REPLIX_CLAUDE_BIN=e2e/fake-claude.mjs).
-// Speaks `claude -p --output-format stream-json --verbose`. On `/create-product-demo-video <job.json>` it reports a
+// Speaks `claude -p --output-format stream-json --verbose`. On `/<any create-…-video skill> <job.json>` it reports a
 // few steps through job.tools.progress and turns job.out (the skeleton, or a copy of the previous version) into a
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {argv, model, effort, prompt, job} per run (--version calls are not logged)
+//   REPLIX_FAKE_LOG=<file>                append {argv, model, effort, skill, prompt, job} per run (--version calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 //   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
+//   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
@@ -39,16 +40,16 @@ const fail = (text) => {
 let prompt = argv.find((a, i) => i > 0 && !a.startsWith("-") && !argv[i - 1].startsWith("--")) ?? "";
 if (!prompt && !process.stdin.isTTY) for await (const chunk of process.stdin) prompt += chunk;
 prompt = prompt.trim();
-const jobFile = prompt.match(/^\/create-product-demo-video\s+(.+)$/)?.[1];
+const [, skill = null, jobFile] = prompt.match(/^\/(create-[a-z-]+-video)\s+(.+)$/) ?? [];
 let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
 } catch { /* reported below */ }
-if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, effort: flag("--effort") ?? null, prompt, job }) + "\n");
+if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, effort: flag("--effort") ?? null, skill, prompt, job }) + "\n");
 
 out({ type: "system", subtype: "init", cwd: process.cwd(), model: flag("--model") ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 
-if (!job) fail(jobFile ? `Can't read ${jobFile}` : "fake-claude only handles /create-product-demo-video <job.json>");
+if (!job) fail(jobFile ? `Can't read ${jobFile}` : "fake-claude only handles /create-<style>-video <job.json>");
 
 const once = process.env.REPLIX_FAKE_FAIL_ONCE;
 const nowrite = !!once && existsSync(once);
@@ -56,6 +57,14 @@ if (nowrite) unlinkSync(once);
 const hangOnce = process.env.REPLIX_FAKE_HANG_ONCE;
 const hang = !!hangOnce && existsSync(hangOnce);
 if (hang) unlinkSync(hangOnce);
+const replyOnce = process.env.REPLIX_FAKE_REPLY_ONCE;
+if (replyOnce && existsSync(replyOnce)) {
+  unlinkSync(replyOnce);
+  tool("Write", { file_path: job.reply, content: "…" });
+  writeFileSync(job.reply, "This demo is a Walkthrough, and its style can't change. …\n");
+  result(false, "Done.");
+  process.exit(0);
+}
 
 const v = Number(job.out.match(/v(\d+)[\\/]index\.html$/)?.[1] ?? 1);
 tool("Read", { file_path: jobFile });
