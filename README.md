@@ -1,33 +1,35 @@
 # Replix Desktop
 
-Electron app that turns a local project folder into a product demo video with the Claude Code CLI installed on
-your computer: pick a folder, type a prompt, get a video, refine it with more prompts.
+Electron app that turns a local project folder into a product demo video with Claude Code or Codex (OpenAI's CLI)
+installed on your computer: pick a folder, type a prompt, get a video, refine it with more prompts.
 
 ![Replix: product demos, without recording a thing](docs/replix.png)
 
 ## What it does
 
 You never record your screen. Pick the folder of your app's code and describe the video, for example "Show how
-to add a task: click New task, type a title, then save it." Replix runs your own signed-in Claude Code on it:
-Claude reads the repo (read-only), finds the screens for that flow, rebuilds them as a web page and scripts the
-steps, the pointer and the captions. Replix then renders that page frame by frame into an mp4, zooms in on every
-click, and mixes in a voice-over that reads the captions, background music and click sounds.
+to add a task: click New task, type a title, then save it." Replix runs your own signed-in Claude Code or
+Codex on it (the model you pick decides which): the agent reads the repo (read-only), finds the screens for that
+flow, rebuilds them as a web page and scripts the steps, the pointer and the captions. Replix then renders that
+page frame by frame into an mp4, zooms in on every click, and mixes in a voice-over that reads the captions,
+background music and click sounds.
 
-Every run makes a new version. Ask for a change in the chat and Claude makes the next version; change a setting
-(voice, music, caption style, format, frame rate, auto zoom) and Replix re-renders without calling Claude. When
-a version is right, download it.
+Every run makes a new version. Ask for a change in the chat and the agent makes the next version; change a
+setting (voice, music, caption style, format, frame rate, auto zoom) and Replix re-renders without calling the
+agent. When a version is right, download it.
 
 - Captions in 10 styles, or your own font, weight, fill, color, size and position
 - 4 voices (Kokoro TTS, runs on your computer) and 4 music tracks
 - 16:9, 9:16 or 1:1, at 30 or 60 fps
-- Runs on your own Claude Code, with your choice of model and effort; no Replix account
+- Runs on your own Claude Code or Codex, with your choice of model and effort; no Replix account
 
 ## Docs
 
 - How it fits together (IPC, DB, files on disk, jobs, render engine, test hooks): [ARCHITECTURE.md](ARCHITECTURE.md)
 - Commands, checks and how to verify a change: [CLAUDE.md](CLAUDE.md)
 
-Requires Node 22+ to build and [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in to run. The
+Requires Node 22+ to build and [Claude Code](https://docs.claude.com/en/docs/claude-code) or
+[Codex](https://github.com/openai/codex) signed in to run (either one, or both). The
 Kokoro voice model (~90 MB) ships with the app; `npm install` fetches it into `resources/models/`
 (`scripts/fetch-model.mjs`, pinned and hash-checked).
 

@@ -3,7 +3,7 @@
   "productName": "Replix",
   "version": "0.0.2",
   "private": true,
-  "description": "Replix desktop: turn your product's code into a demo video with Claude Code.",
+  "description": "Replix desktop: turn your product's code into a demo video with Claude Code or Codex.",
   "author": "Replix",
   "license": "MIT",
   "homepage": "https://github.com/VirtualPirate/replix-desktop",
@@ -96,7 +96,7 @@
       ],
       "category": "AudioVideo",
       "maintainer": "VirtualPirate <artaza13020artaza@gmail.com>",
-      "synopsis": "Turn your product code into a demo video with Claude Code"
+      "synopsis": "Turn your product code into a demo video with Claude Code or Codex"
     },
     "mac": {
       "target": [

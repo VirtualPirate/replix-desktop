@@ -112,7 +112,7 @@ original's files). Check: `npm run check:db`.
 ```
 <userData>/
   replix.db
-  projects/<projectId>/                          the agent's cwd; the user's repo is read-only (Claude: --add-dir)
+  projects/<projectId>/                          the agent's cwd; the user's repo is read-only (Claude: --add-dir; Codex: its sandbox)
     .claude/skills/<skill>/                      Claude Code's copy of the job's style's skill, alone: the folder is emptied
                                                  and copied from resources/skill on every job start (app updates win)
     .agents/skills/<skill>/                      Codex's copy, the same way (where Codex finds project skills); a job start
@@ -251,7 +251,7 @@ start of `play()`, boxes in stage px of the 1280×800 stage):
   pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }] }
 ```
 
-The app reads it without Claude (`timeline` command, and pass 1 of every render) and uses it for the voice, the
+The app reads it without the agent (`timeline` command, and pass 1 of every render) and uses it for the voice, the
 caption overlay, the caption preview and auto zoom.
 
 ## The render engine (`main/render`) and its CLI
@@ -296,7 +296,7 @@ One per style: `create-product-demo-video` (walkthrough) and `create-polished-de
 Each has the same layout and job contract:
 
 ```
-SKILL.md                 what Claude does with a job.json: map the flow, read the source, write/edit index.html, verify stills
+SKILL.md                 what the agent does with a job.json: map the flow, read the source, write/edit index.html, verify stills
 assets/skeleton.html     placeholder shell + token scale + the playback engine that records window.__timeline
 scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 ```

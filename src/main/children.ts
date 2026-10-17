@@ -1,4 +1,4 @@
-// Process groups of running children (Claude Code, the render CLI). Quitting kills them at once: a child
+// Process groups of running children (Claude Code, Codex, the render CLI). Quitting kills them at once: a child
 // that is still starting up can miss a SIGTERM, and the app is gone before any SIGKILL timer fires.
 const groups = new Set<number>();
 

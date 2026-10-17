@@ -188,7 +188,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const html = join(dir, "index.html");
   writeFileSync(html, start);
   const progress = join(dir, "progress.jsonl");
-  // The stills Claude checks are composed with the user's options (format, captions, zoom).
+  // The stills the agent checks are composed with the user's options (format, captions, zoom).
   const optionsFile = join(dir, "options.json");
   writeFileSync(optionsFile, JSON.stringify(i.options, null, 2));
   const cli = renderCommand();

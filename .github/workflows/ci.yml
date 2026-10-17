@@ -97,11 +97,11 @@ jobs:
       - name: Package
         run: npx electron-builder ${{ matrix.args }} --publish never
 
-      # The whole flow, with the fake Claude, against the packaged app: the asar, the unpacked ffmpeg and
-      # onnxruntime, extraResources (skill, render, music). Linux only: fake-claude.mjs is a shebang script.
+      # The whole flow, with the fake Claude Code and Codex, against the packaged app: the asar, the unpacked
+      # ffmpeg and onnxruntime, extraResources (skill, render, music). Linux only: the fakes are shebang scripts.
       # The app gets --no-sandbox from the script, so Ubuntu's AppArmor userns rule doesn't matter.
       # The e2e reads the videos with ffprobe, which the runner image lacks (the app's ffmpeg-static has none).
-      - name: E2E (packaged app, fake Claude)
+      - name: E2E (packaged app, fake agents)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg

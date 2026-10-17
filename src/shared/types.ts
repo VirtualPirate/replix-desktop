@@ -29,7 +29,7 @@ export type CaptionStyle = {
   captionColor: string;
 };
 
-/** The Tools panel. Only `length` changes Claude's HTML; the rest apply at render time. */
+/** The Tools panel. Only `length` changes the agent's HTML; the rest apply at render time. */
 export type Options = CaptionStyle & {
   voice: Voice;
   music: Music;
@@ -60,7 +60,7 @@ export type Step = { label: string; done: boolean };
 export type Project = {
   id: string;
   name: string;
-  /** Absolute path of the code folder (read-only for Claude). */
+  /** Absolute path of the code folder (read-only for the agent). */
   folder: string;
   archived: boolean;
   createdAt: number;

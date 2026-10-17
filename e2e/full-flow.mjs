@@ -26,7 +26,7 @@ const arg = (name, d) => {
   return i >= 0 ? process.argv[i + 1] : d;
 };
 const fake = process.argv.includes("--fake");
-// Real Claude costs money: it needs an explicit --real, so a stray call (e.g. --help) only prints this.
+// Real agents cost money: it needs an explicit --real, so a stray call (e.g. --help) only prints this.
 if (!fake && !process.argv.includes("--real")) {
   console.log("usage: node e2e/full-flow.mjs --fake | --real [--user-data <dir>] [--target <dir>] [--out <dir>] [--app <binary>] [--phases a,b,…]");
   process.exit(2);
@@ -58,7 +58,7 @@ const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
 for (const d of [userData, shots, saves]) mkdirSync(d, { recursive: true });
-// The run log counts Claude runs from setup on: a new run from setup starts it again (phases re-run keep it).
+// The run log counts agent runs from setup on: a new run from setup starts it again (phases re-run keep it).
 if (phases.includes("setup")) rmSync(runsLog, { force: true });
 
 /* ---------------- reporting ---------------- */
@@ -356,7 +356,7 @@ const run = {
       return x.versions.length > before.versions.length && !(await jobsRunning()) && x;
     }, { timeout: 3 * 60_000, every: 700, what: "settings-only version" });
     await shot("09-settings-only");
-    check("pills-only Send started no Claude process", runs().length === n, `${runs().length} runs`);
+    check("pills-only Send started no agent process", runs().length === n, `${runs().length} runs`);
     const v = latest(d);
     const vs = ffprobe(v.video).streams.find((s) => s.codec_type === "video");
     check("the 9:16 version is 1080×1920", vs.width === 1080 && vs.height === 1920, `${vs.width}×${vs.height}`);

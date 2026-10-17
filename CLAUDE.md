@@ -5,8 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Scope
 
 `desktop/` is the Replix Electron app: it turns a local project folder into a product demo video by driving the
-user's installed **Claude Code CLI**. One flow only: pick a folder, type a prompt, get a demo video, then refine it
-with more prompts or option edits (every run is a new version). The parent repo (`../src`) is the Next.js UI
+user's installed **Claude Code CLI** or **Codex CLI** (the demo's model picks which). One flow only: pick a
+folder, type a prompt, get a demo video, then refine it with more prompts or option edits (every run is a new
+version). The parent repo (`../src`) is the Next.js UI
 prototype it was ported from.
 The parent `AGENTS.md` warning about Next.js does **not** apply here: the renderer is React 19 + Vite 7 under
 electron-vite, with a hash router in `src/renderer/src/router/` standing in for `next/navigation`.
@@ -37,11 +38,11 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 ```
 
 `e2e/full-flow.mjs` drives the built app through Playwright `_electron` and prints PASS/FAIL per feature. Use
-`--fake` (`e2e/fake-claude.mjs`, seconds, free) for UI regressions. `--real` calls real Claude (minutes and real
-money per version: ask first) against `--target` (default `/home/artaza-sameen/replix-demo-target`); one of the
-two is required. Phases can be re-run on the same `--user-data`. Add `--app dist/linux-unpacked/replix` to test a
-packaged build. Testing env hooks (`REPLIX_E2E`, `REPLIX_USER_DATA`, `REPLIX_CLAUDE_BIN`, …) are listed in
-ARCHITECTURE.md.
+`--fake` (`e2e/fake-claude.mjs` and `fake-codex.mjs`, seconds, free) for UI regressions. `--real` calls the real
+`claude` and `codex` (minutes and real money per version: ask first) against `--target` (default
+`/home/artaza-sameen/replix-demo-target`); one of the two is required. Phases can be re-run on the same
+`--user-data`. Add `--app dist/linux-unpacked/replix` to test a packaged build. Testing env hooks (`REPLIX_E2E`,
+`REPLIX_USER_DATA`, `REPLIX_CLAUDE_BIN`, `REPLIX_CODEX_BIN`, …) are listed in ARCHITECTURE.md.
 
 ## Architecture in brief
 
@@ -53,14 +54,14 @@ ARCHITECTURE.md.
   state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own,
   but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
   `lib/orchestrator.ts` routes a Send: text, a yellow Length pill or no version yet → `make` job (fresh Claude
-  Code process); other yellow pills only → `render` job (no Claude).
-- **Main owns the machine.** It runs SQLite (`node:sqlite`, no native modules), Claude Code processes, the
-  render engine and files. Long work is a job: `jobs.start(kind, input)`
+  Code or Codex process, the model's agent); other yellow pills only → `render` job (no agent).
+- **Main owns the machine.** It runs SQLite (`node:sqlite`, no native modules), Claude Code and Codex
+  processes, the render engine and files. Long work is a job: `jobs.start(kind, input)`
   streams `JobEvent`s on `jobs:event`. The renderer applies them at app level (`lib/jobs.ts`), so leaving a page
   never drops a result.
 - **Schema changes** append a migration to `src/main/db/migrations.ts`. Never edit a shipped migration.
 - **One binary, two modes.** `src/main/index.ts` checks `--replix-render` first. If set, the same Electron binary
-  is a headless render CLI (`video` / `frames` / `timeline`): Claude's `index.html` plays in an offscreen
+  is a headless render CLI (`video` / `frames` / `timeline`): the agent's `index.html` plays in an offscreen
   compositor (`resources/render/`) on a virtual clock and is stepped frame by frame into ffmpeg, with letterbox,
   auto zoom and captions; then audio is mixed in (Kokoro TTS per caption, music, clicks). App renders run the CLI
   as a child process. Caption styles have one resolver, `src/shared/captions.ts`, used by the app's preview and

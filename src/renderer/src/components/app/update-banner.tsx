@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 // and on errors: an update nobody asked for isn't worth interrupting for.
 export function UpdateBanner() {
   const { state, canInstall, dismissed } = useUpdates();
-  // Restarting kills a running Claude Code or render: the run would be lost (and paid for).
+  // Restarting kills a running agent (Claude Code, Codex) or render: the run would be lost (and paid for).
   const busy = useStore((s) => s.demos.some((d) => pendingRun(d)));
   const ready = state.status === "ready";
   if (!(ready || (state.status === "available" && !canInstall)) || dismissed === state.version) return null;
