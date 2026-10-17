@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
-import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
+import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
 import type { ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -325,6 +325,14 @@ function Thread({ demo }: { demo: Demo }) {
 const barMenuTrigger =
   "inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45";
 
+/** On the default model and effort in their menus, a size down from Tag's own. */
+const recommended = (
+  <Tag tone="accent" className="h-5! px-xs! text-caption!">
+    <Sparkle aria-hidden="true" weight="fill" className="size-2.75" />
+    Recommended
+  </Tag>
+);
+
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
   const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
@@ -348,6 +356,7 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
         label: m.label,
         description: m.description,
         checked: m.id === current.id,
+        tag: m.id === DEFAULT_MODEL ? recommended : undefined,
         onSelect: () => setModel(demo.id, m.id),
       }))}
     />
@@ -377,6 +386,7 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
         label: e.label,
         description: e.description,
         checked: e.id === current.id,
+        tag: e.id === DEFAULT_EFFORT ? recommended : undefined,
         onSelect: () => setEffort(demo.id, e.id),
       }))}
     />

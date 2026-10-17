@@ -393,13 +393,17 @@ const run = {
     const menu = await page.getByRole("menu").innerText();
     check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
       /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
+    // One tagged item in the open menu, and it's the named one.
+    const tagged = async (name) => (await page.getByRole("menuitemradio", { name: /Recommended/ }).count()) === 1 && (await page.getByRole("menuitemradio", { name }).count()) === 1;
+    const modelTag = await tagged(/^Opus 5\.5\s*Recommended/);
     await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     await effortButton().click();
     await shot("11b-effort-menu");
     const efforts = await page.getByRole("menu", { name: / effort$/ }).innerText();
     check("effort menu lists Low…Max with descriptions, High checked",
-      /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
+      /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Recommended\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
         && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
+    check("only Opus 5.5 and High carry the Recommended tag", modelTag && (await tagged(/^High\s*Recommended/)));
     await page.getByRole("menuitemradio", { name: /^Extra high/ }).click();
     check("effort pill reads Extra high effort", (await effortButton().innerText()).trim() === "Extra high effort");
     const n = runs().length;
