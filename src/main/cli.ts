@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AGENTS, agentOf } from "@shared/options";
-import type { Agent, Cli } from "@shared/types";
+import type { Agent, Cli, ModelInfo } from "@shared/types";
 
 const run = promisify(execFile);
 
@@ -76,18 +76,38 @@ async function version(path: string): Promise<string | null> {
   }
 }
 
+type CatalogModel = { slug?: unknown; display_name?: unknown; description?: unknown; visibility?: unknown; priority?: unknown };
+
+/** The models Codex's own picker lists (`codex debug models`: the catalog, refreshed for the account), by its
+ *  priority. Undefined if it can't say (an older Codex, a changed format): agentModels has a list for that. */
+async function codexModels(path: string): Promise<ModelInfo[] | undefined> {
+  try {
+    const [file, args, shell] = spawnable(path, ["debug", "models"]);
+    // The catalog carries each model's instructions: ~25 KB a model.
+    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell, maxBuffer: 16 * 1024 * 1024 });
+    const models = (JSON.parse(stdout) as { models: CatalogModel[] }).models
+      .filter((m) => m.visibility === "list" && typeof m.slug === "string" && m.slug)
+      .sort((a, b) => Number(a.priority ?? 0) - Number(b.priority ?? 0))
+      .map((m) => ({ id: m.slug as string, agent: "codex" as const, label: String(m.display_name || m.slug), description: String(m.description ?? "") }));
+    return models.length ? models : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const resolved: Partial<Record<Agent, string>> = {};
 
 async function find(a: (typeof AGENTS)[number]): Promise<Cli | null> {
   // An explicit override (REPLIX_CLAUDE_BIN, REPLIX_CODEX_BIN) is the answer, working or not.
   const override = process.env[`REPLIX_${a.bin.toUpperCase()}_BIN`];
   const path = override ? resolve(override) : which((await shellEnv()).PATH, a.bin);
-  const v = path ? await version(path) : null;
+  const [v, models] = path ? await Promise.all([version(path), a.id === "codex" ? codexModels(path) : undefined]) : [null];
   resolved[a.id] = (v && path) || undefined;
-  return v && path ? { version: v, path } : null;
+  return v && path ? { version: v, path, ...(models && { models }) } : null;
 }
 
-/** Looks for each agent's CLI (its override, else the PATH of shellEnv), in parallel, and runs `--version`. */
+/** Looks for each agent's CLI (its override, else the PATH of shellEnv), in parallel, and runs `--version` (and
+ *  Codex's `debug models`). */
 export async function detect(): Promise<Record<Agent, Cli | null>> {
   const found = await Promise.all(AGENTS.map(find));
   return Object.fromEntries(AGENTS.map((a, i) => [a.id, found[i]])) as Record<Agent, Cli | null>;

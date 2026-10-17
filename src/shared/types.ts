@@ -45,7 +45,9 @@ export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "
 
 /** The coding agent that writes a version: Claude Code or Codex. A demo's model decides which one runs. */
 export type Agent = "claude" | "codex";
-export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5" | "gpt-6-astra" | "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna";
+/** One of Claude Code's (CLAUDE_MODELS in options.ts) or one its Codex lists (Cli.models). */
+export type Model = string;
+export type ModelInfo = { id: Model; agent: Agent; label: string; description: string };
 /** `claude --effort <level>`, `codex -c model_reasoning_effort=<level>`. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
@@ -124,5 +126,5 @@ export type Timeline = {
   pointer: ({ type: "move"; time: number; end: number; box: Box } | { type: "click"; time: number; box: Box })[];
 };
 
-/** An agent's CLI found on this computer. */
-export type Cli = { version: string; path: string };
+/** An agent's CLI found on this computer. `models`: the ones Codex lists (`codex debug models`), none if it can't say. */
+export type Cli = { version: string; path: string; models?: ModelInfo[] };

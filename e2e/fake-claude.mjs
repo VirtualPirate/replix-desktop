@@ -5,9 +5,9 @@
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
-// `-c model_reasoning_effort="<level>"`.
+// `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds} per run (--version calls are not logged)
+//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds} per run (--version and debug models calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 //   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
 //   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
@@ -18,6 +18,14 @@ const argv = process.argv.slice(2);
 const codex = /fake-codex\.mjs$/.test(process.argv[1] ?? "");
 if (argv.includes("--version")) {
   console.log(codex ? "codex-cli 0.162.1 [fake]" : "2.1.296 (Claude Code) [fake]");
+  process.exit(0);
+}
+if (codex && argv[0] === "debug" && argv[1] === "models") {
+  console.log(JSON.stringify({ models: [
+    { slug: "gpt-6.1-sol", display_name: "GPT-6.1-Sol", description: "Latest workhorse model for coding and everyday work.", visibility: "list", priority: 2, base_instructions: "…" },
+    { slug: "gpt-reserve", display_name: "GPT-Reserve", description: "Fast and affordable agentic coding model.", visibility: "hide", priority: 0 },
+    { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Frontier intelligence for the most demanding work.", visibility: "list", priority: 1 },
+  ] }));
   process.exit(0);
 }
 const flag = (name) => {

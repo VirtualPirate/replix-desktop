@@ -43,11 +43,14 @@ desktop/
   or `polished`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
-- **Agent and model** (`MODELS` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
-  (Opus, Sonnet, Haiku 5.5) or Codex (GPT-6-Astra, GPT-5.6-Sol/Terra/Luna). The model menu next to Send has a Claude
-  Code | Codex switch that only picks which list shows (it opens on the current model's agent); a row sets the demo's
-  model, so a demo can switch agents between versions. New demos start on the remembered model if its agent is
-  installed, else on Opus 5.5 when Claude Code is, else on GPT-6-Astra. App pages need at least one agent (setup).
+- **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
+  (`CLAUDE_MODELS`: Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
+  (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
+  GPT-5.6-Sol/Terra/Luna for a Codex that can't say. A model not in `CLAUDE_MODELS` is Codex's (`modelAgent`). The
+  model menu next to Send has a Claude Code | Codex switch that only picks which list shows (it opens on the current
+  model's agent); a row sets the demo's model, so a demo can switch agents between versions. New demos start on the
+  remembered model if its agent is installed, else on Opus 5.5 when Claude Code is, else on Codex's first model. App
+  pages need at least one agent (setup).
 - **Main** owns everything that touches the machine: the SQLite file, the agents' processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
@@ -68,7 +71,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 
 | Method | |
 |---|---|
-| `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
+| `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
@@ -77,8 +80,9 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
-`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
-`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv; the model's `agent` picks the runner), the style (one of `STYLES`: it picks the skill
+`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (a plain id,
+`/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: Codex's list comes from its CLI) and effort (one of `EFFORTS` in
+`src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
 folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
 is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model` or `effort`.
 
@@ -168,7 +172,7 @@ codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --ignor
            -c project_doc_max_bytes=0 -c developer_instructions="<ignore AGENTS.md: a Replix job>"
            -s workspace-write -c sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.exclude_tmpdir_env_var=true
            -c approval_policy="never" -C <project dir>
-           -m <gpt-6-astra|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna> -c model_reasoning_effort="<low|medium|high|xhigh|max>" -
+           -m <a model its debug models lists> -c model_reasoning_effort="<low|medium|high|xhigh|max>" -
 stdin: [$<skill folder>](<project dir>/.agents/skills/<skill folder>/SKILL.md) <v<N>/job.json>
 ```
 
@@ -329,7 +333,7 @@ for that version.
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
-| `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json`) |
+| `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json` and `codex debug models`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |

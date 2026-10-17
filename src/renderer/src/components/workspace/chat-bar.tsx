@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -330,7 +330,9 @@ const barMenuTrigger =
 /** The agent switch picks the list (Claude Code's models or Codex's); a row picks the demo's model, and so its agent. */
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
-  const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
+  const codex = useStore((s) => s.codex);
+  // A model the found Codex no longer lists shows its id (its next run says what Codex makes of it).
+  const current = agentModels(modelAgent(demo.model), codex).find((m) => m.id === demo.model) ?? { id: demo.model, agent: modelAgent(demo.model), label: demo.model };
   // The list's agent: the current model's whenever the menu opens; flipping the switch changes only the list.
   const [shown, setShown] = useState<Agent | null>(null);
   const agent = agentOf(shown ?? current.agent);
@@ -361,9 +363,10 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
         </>
       }
       footer={installed ? `Runs in your ${agent.name}. Settings-only changes don't use it.` : undefined}
-      // Above the model button, flush with the composer's right edge (v6 screen 8).
+      // Above the model button, flush with the composer's right edge (v6 screen 8). Codex can list many models: on
+      // the side with more room, as tall as that room, scrolling past it (a short window).
       align="--composer"
-      className="mt-md w-70"
+      className="mt-md mb-sm w-70 max-h-[stretch] overflow-y-auto [position-try-order:most-height]"
       triggerClassName={barMenuTrigger}
       trigger={
         <>
@@ -373,7 +376,7 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       }
       items={
         installed
-          ? MODELS.filter((m) => m.agent === agent.id).map((m) => ({
+          ? agentModels(agent.id, codex).map((m) => ({
               label: m.label,
               description: m.description,
               checked: m.id === current.id,

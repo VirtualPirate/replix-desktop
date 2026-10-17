@@ -68,8 +68,8 @@ const IGNORE_AGENTS_MD = "This is a Replix job, not one of the user's coding ses
 function buildArgs(o: RunOptions): string[] {
   // Prompt on stdin (`-`). The user's config, rules and hooks are left out so they can't change how Replix's
   // jobs behave, except what sign-in and the model provider need (userAuthConfig). No AGENTS.md from the project
-  // dir (project_doc_max_bytes=0): a run must not leave instructions for the next. `o.model` and `o.effort` were
-  // checked against MODELS and EFFORTS in jobs:start.
+  // dir (project_doc_max_bytes=0): a run must not leave instructions for the next. `o.model` (a plain id) and
+  // `o.effort` (one of EFFORTS) were checked in jobs:start.
   // Nothing from the user's account or setup either: no apps/connectors (codex_apps, the only MCP server left once
   // config is ignored), plugins, browser or computer use, install suggestions; no bundled or user skills, only
   // the project's .agents/skills.

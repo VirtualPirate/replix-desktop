@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
-import { EFFORTS, MODELS, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
+import { EFFORTS, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
@@ -47,7 +47,8 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   const version = Number.isInteger(i.version) && (i.version as number) >= 1 ? (i.version as number) : fail("version");
   const base = { projectId: id(i.projectId, "projectId"), demoId: id(i.demoId, "demoId"), runId: id(i.runId, "runId"), version, options: checkOptions(i.options) };
   if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
-  const model = MODELS.find((m) => m.id === i.model)?.id ?? fail("model");
+  // Any plain id: Codex's models come from its CLI (one it doesn't know fails the run); not Claude Code's is Codex's.
+  const model = typeof i.model === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(i.model) ? i.model : fail("model");
   const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
   const style = STYLES.find((s) => s.id === i.style)?.id ?? fail("style"); // picks the skill folder
   const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed

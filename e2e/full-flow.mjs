@@ -430,7 +430,7 @@ const run = {
       }
     }, i);
     const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high", style: "walkthrough" };
-    check("jobs:start rejects an unknown model", await start({ ...input, model: "claude-3-opus" }));
+    check("jobs:start rejects a model that isn't a plain id", (await start({ ...input, model: "-c x=1" })) && (await start({ ...input, model: "" })) && (await start({ ...input, model: 7 })));
     check("jobs:start rejects an unknown effort", await start({ ...input, effort: "ultra" }));
     check("jobs:start rejects an unknown style", await start({ ...input, style: "../x" }));
     await modelButton().click();
@@ -811,8 +811,8 @@ const run = {
     await shot("28-model-menu-claude");
     await agentRadio("Codex").click();
     const names = await rows().allInnerTexts();
-    check("flipping to Codex keeps the menu open and lists its 4 models with its footer",
-      (await menu().isVisible()) && names.length === 4 && /^GPT-6-Astra\s+Most capable[\s\S]*GPT-5\.6-Sol[\s\S]*GPT-5\.6-Terra[\s\S]*GPT-5\.6-Luna/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
+    check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out) with its footer",
+      (await menu().isVisible()) && names.length === 2 && /^GPT-6-Astra\s+Frontier intelligence[\s\S]*GPT-6\.1-Sol\s+Latest workhorse/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
     check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     await shot("29-model-menu-codex");
     await agentRadio("Codex").focus();
@@ -821,9 +821,9 @@ const run = {
     await page.keyboard.press("ArrowDown");
     check("keyboard: Left flips the switch, Down moves on to a model row", flipped && (await menu().isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute("role"))) === "menuitemradio");
     await agentRadio("Codex").click();
-    await rows().filter({ hasText: "GPT-6-Astra" }).click();
-    check("picking GPT-6-Astra closes the menu; the trigger reads GPT-6-Astra",
-      !(await menu().isVisible()) && (await modelButton().innerText()).trim() === "GPT-6-Astra" && (await modelButton().getAttribute("aria-label")) === "Model: GPT-6-Astra");
+    await rows().filter({ hasText: "GPT-6.1-Sol" }).click();
+    check("picking GPT-6.1-Sol closes the menu; the trigger reads GPT-6.1-Sol",
+      !(await menu().isVisible()) && (await modelButton().innerText()).trim() === "GPT-6.1-Sol" && (await modelButton().getAttribute("aria-label")) === "Model: GPT-6.1-Sol");
 
     // 3: Send runs Codex, sandboxed, with the skill as a linked mention.
     let n = runs().length;
@@ -831,8 +831,8 @@ const run = {
     let r = runs().at(-1);
     const a = r?.argv ?? [];
     const after = (f) => a[a.indexOf(f) + 1];
-    check("Send with GPT-6-Astra runs Codex with -m gpt-6-astra and the demo's effort",
-      runs().length === n + 1 && r.agent === "codex" && after("-m") === "gpt-6-astra" && r.effort === d.effort && a.includes(`model_reasoning_effort="${d.effort}"`), JSON.stringify(a));
+    check("Send with GPT-6.1-Sol runs Codex with -m gpt-6.1-sol and the demo's effort",
+      runs().length === n + 1 && r.agent === "codex" && after("-m") === "gpt-6.1-sol" && r.effort === d.effort && a.includes(`model_reasoning_effort="${d.effort}"`), JSON.stringify(a));
     check("Codex: exec --json, workspace-write in the project dir, user config/rules/hooks, apps, plugins, browser/computer use and bundled/user skills off; the repo never in argv",
       a[0] === "exec" && a.includes("--json") && after("-s") === "workspace-write" && after("-C") === join(userData, "projects", d.projectId)
         && ["--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "skills.bundled.enabled=false"].every((f) => a.includes(f))
@@ -848,11 +848,11 @@ const run = {
     check("a Codex job.json's tools: only progress (its sandbox can't run the render engine)", Object.keys(r.job?.tools ?? {}).join() === "progress", JSON.stringify(Object.keys(r.job?.tools ?? {})));
     const v = latest(d);
     check("the Codex version is made, logged to codex.log", v.number === latest(d0).number + 1 && existsSync(v.video) && existsSync(join(versionDir(d, v.number), "codex.log")) && !existsSync(join(versionDir(d, v.number), "claude.log")));
-    check("the model is stored per demo and remembered", d.model === "gpt-6-astra" && (await db()).settings.model === "gpt-6-astra");
+    check("the model is stored per demo and remembered", d.model === "gpt-6.1-sol" && (await db()).settings.model === "gpt-6.1-sol");
 
     // 4: back to a Claude model: the next version runs Claude Code.
     await modelButton().click();
-    check("the menu now opens on Codex, GPT-6-Astra checked", (await agentRadio("Codex").getAttribute("aria-checked")) === "true" && (await rows().filter({ hasText: "GPT-6-Astra" }).getAttribute("aria-checked")) === "true");
+    check("the menu now opens on Codex, GPT-6.1-Sol checked", (await agentRadio("Codex").getAttribute("aria-checked")) === "true" && (await rows().filter({ hasText: "GPT-6.1-Sol" }).getAttribute("aria-checked")) === "true");
     await agentRadio("Claude Code").click();
     await rows().filter({ hasText: "Opus 5.5" }).click();
     // What a run could leave for the next one: a subagent and settings in .claude.
@@ -885,7 +885,7 @@ const run = {
     await menu().getByRole("button", { name: "Open Settings" }).click();
     check("Open Settings goes to Settings", await until(async () => page.url().endsWith("#/settings"), { timeout: 5000 }).catch(() => false), page.url());
 
-    // 6: setup with only Codex: Continue, and new demos start on GPT-6-Astra; Settings shows both rows.
+    // 6: setup with only Codex: Continue, and new demos start on its first model, GPT-6-Astra; Settings shows both rows.
     const solo = await freshSetup({ REPLIX_CLAUDE_BIN: missing }, "userdata-codex-only");
     check("setup with only Codex: Claude Code is optional, Codex found, Continue is on",
       /Connect an agent .* Claude Code isn.t installed Optional You can add it later in Settings\. Codex 0\.162\.1/.test(solo) && (await page.getByRole("button", { name: "Continue" }).isEnabled()), solo);

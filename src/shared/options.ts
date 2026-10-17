@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { Agent, CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
+import type { Agent, CaptionPreset, Cli, Effort, Fps, Model, ModelInfo, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
 
 /** The agents Replix can run: `bin` is the CLI it looks for, `install` the command that installs it. */
 export const AGENTS: { id: Agent; name: string; bin: string; install: string }[] = [
@@ -8,20 +8,25 @@ export const AGENTS: { id: Agent; name: string; bin: string; install: string }[]
 ];
 export const agentOf = (id: Agent) => AGENTS.find((a) => a.id === id) ?? AGENTS[0];
 
-/** A model's `agent` runs it. Codex ids are Codex's own (`~/.codex/models_cache.json`, listed models). */
-export const MODELS: { id: Model; agent: Agent; label: string; description: string }[] = [
+/** Claude Code's models: it can't list them. Codex's come from the CLI (Cli.models). */
+export const CLAUDE_MODELS: ModelInfo[] = [
   { id: "claude-opus-5-5", agent: "claude", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
   { id: "claude-sonnet-5-5", agent: "claude", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
   { id: "claude-haiku-5-5", agent: "claude", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
+];
+/** For a Codex that can't list its models (`codex debug models` failed). */
+const CODEX_MODELS: ModelInfo[] = [
   { id: "gpt-6-astra", agent: "codex", label: "GPT-6-Astra", description: "Most capable. Best plans and edits." },
   { id: "gpt-5.6-sol", agent: "codex", label: "GPT-5.6-Sol", description: "Older workhorse. Good for most demos." },
   { id: "gpt-5.6-terra", agent: "codex", label: "GPT-5.6-Terra", description: "Older, balanced. Fine for simple flows." },
   { id: "gpt-5.6-luna", agent: "codex", label: "GPT-5.6-Luna", description: "Older, fastest. Fine for small edits." },
 ];
-/** New demos start here when Claude Code is installed, else on DEFAULT_CODEX_MODEL. */
+/** The agent's models, in its order: Claude Code's, or the ones the found Codex lists. */
+export const agentModels = (agent: Agent, codex: Cli | null): ModelInfo[] => (agent === "codex" ? (codex?.models ?? CODEX_MODELS) : CLAUDE_MODELS);
+/** New demos start here when Claude Code is installed, else on Codex's first model. */
 export const DEFAULT_MODEL: Model = "claude-opus-5-5";
-export const DEFAULT_CODEX_MODEL: Model = "gpt-6-astra";
-export const modelAgent = (id: Model): Agent => MODELS.find((m) => m.id === id)?.agent ?? "claude";
+/** Not one of Claude Code's: a Codex model. */
+export const modelAgent = (id: Model): Agent => (CLAUDE_MODELS.some((m) => m.id === id) ? "claude" : "codex");
 
 export const EFFORTS: { id: Effort; label: string; description: string }[] = [
   { id: "low", label: "Low", description: "Quick pass, fewest tokens." },
