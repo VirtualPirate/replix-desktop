@@ -76,6 +76,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
+| `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (deleting a demo or project stops its jobs, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
@@ -83,7 +84,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (a plain id,
 `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: Codex's list comes from its CLI) and effort (one of `EFFORTS` in
 `src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
-folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
+folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` and every `images` path inside `<userData>`. `files:addImage` checks the ids
+and that `type` is one of `IMAGE_TYPES` (png, jpeg, gif, webp: it picks the extension). `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
 is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model` or `effort`.
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
@@ -118,6 +120,7 @@ original's files). Check: `npm run check:db`.
                                                  job start also removes everything in .claude/ but skills/ (settings,
                                                  subagents, commands, rules) and .codex/ an earlier run left. CLAUDE.md and
                                                  AGENTS.md are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, project_doc_max_bytes=0)
+    demos/<demoId>/images/<uuid>.<ext>           reference images dropped on the chat; a message sends them with its prompt
     demos/<demoId>/v<N>/                         one folder per version; older ones never change
       job.json  progress.jsonl                   make job only (reply.txt too, when the skill answers instead)
       claude.log | codex.log                     make job: the agent's raw output (stream-json / JSONL) and stderr
@@ -225,6 +228,7 @@ new demo and pick <Full name>."; a render option request names the option in the
   "style": "walkthrough",                                     // walkthrough | polished: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
+  "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
   "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point (Codex: …/v2/work/index.html)
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)

@@ -21,6 +21,7 @@ You get the path of a `job.json` (after `/create-product-demo-video`, or after a
 | `style` | `walkthrough`: this skill. A demo's style never changes once it has a v1. |
 | `prompt` | What to show (v1) or what to change (v2+). `""` means only the Length changed: retime (see [Length](#length)). |
 | `history` | This demo's earlier prompts, oldest first (at most 5). Context only: `previous` already does all of them. |
+| `images` | Pictures the user attached to this prompt as reference (absolute paths, often none). See below. |
 | `previous` | The latest version's `index.html`. Absent for v1. Read-only. |
 | `out` | The file you write. It already holds the skeleton (v1) or a copy of `previous` (v2+). |
 | `reply` | Where you answer a prompt the page can't do (see below). Write it only then. |
@@ -29,6 +30,11 @@ You get the path of a `job.json` (after `/create-product-demo-video`, or after a
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
 | `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
+
+**Reference images.** Read every file in `images` before you plan: the prompt says what they are for (a screen to
+start from, a moment to recreate, a brand, colours or a look to match). They add to the source and never replace
+it: screens are still transcribed from `repo`. They can't go in the page (no `file://`, no raster embeds), so carry
+over what you see in them instead.
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a

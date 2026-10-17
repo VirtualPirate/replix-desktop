@@ -1,13 +1,14 @@
 import { motion } from "motion/react";
-import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
+import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send, stop } from "@/lib/orchestrator";
 import { agentCli, formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
+import { useToast } from "@/lib/toast";
 import { navigate } from "@/router/navigation";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/chip";
@@ -18,7 +19,8 @@ import { cn } from "@/components/ui/cn";
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
 // with the settings they were sent with, progress (Stop while live), version and error cards,
 // then the composer: one pill per option (yellow once set since the last
-// Send), the prompt, the model, the effort and Send.
+// Send), the reference images, the prompt, the model, the effort and Send.
+// Images dropped anywhere on the chat (or pasted) go with the next prompt.
 
 /* ---------- pills ---------- */
 
@@ -178,6 +180,13 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
     case "user":
       return (
         <div className="flex flex-col items-end gap-xs">
+          {m.images?.length ? (
+            <div className="flex max-w-[88%] flex-wrap justify-end gap-xs">
+              {m.images.map((p, i) => (
+                <img key={p} src={api.files.url(p)} alt={`Reference image ${i + 1}`} draggable={false} className="size-16 rounded-sm border border-border object-cover" />
+              ))}
+            </div>
+          ) : null}
           {m.text ? (
             <p className="max-w-[88%] whitespace-pre-wrap wrap-anywhere rounded-md bg-surface-muted px-md py-sm text-body text-text">
               <span className="sr-only">You: </span>
@@ -327,6 +336,14 @@ function Thread({ demo }: { demo: Demo }) {
 const barMenuTrigger =
   "inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45";
 
+/** On the default model and effort in their menus, a size down from Tag's own. */
+const recommended = (
+  <Tag tone="accent" className="h-5! px-xs! text-caption!">
+    <Sparkle aria-hidden="true" weight="fill" className="size-2.75" />
+    Recommended
+  </Tag>
+);
+
 /** The agent switch picks the list (Claude Code's models or Codex's); a row picks the demo's model, and so its agent. */
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
@@ -376,10 +393,12 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       }
       items={
         installed
-          ? agentModels(agent.id, codex).map((m) => ({
+          ? agentModels(agent.id, codex).map((m, i) => ({
               label: m.label,
               description: m.description,
               checked: m.id === current.id,
+              // Each agent's first model: where a new demo on it starts (DEFAULT_MODEL for Claude Code).
+              tag: i === 0 ? recommended : undefined,
               onSelect: () => setModel(demo.id, m.id),
             }))
           : []
@@ -411,24 +430,50 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
         label: e.label,
         description: e.description,
         checked: e.id === current.id,
+        tag: e.id === DEFAULT_EFFORT ? recommended : undefined,
         onSelect: () => setEffort(demo.id, e.id),
       }))}
     />
   );
 }
 
-/** Unsent prompts per demo, kept while the app runs (leaving a demo and coming back keeps the draft). */
+/** Unsent prompts and reference images per demo, kept while the app runs (leaving a demo and coming back keeps the draft). */
 const drafts = new Map<string, string>();
+const imageDrafts = new Map<string, string[]>();
 
-function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
+/** The draft's images (saved files) and how to add (dropped or pasted files) and set them. */
+type Attach = { images: string[]; add: (files: FileList) => void; set: (images: string[]) => void };
+
+function useAttach(demo: Demo): Attach {
+  const [images, setDraft] = useState(() => imageDrafts.get(demo.id) ?? []);
+  const set = (list: string[]) => (imageDrafts.set(demo.id, list), setDraft(list));
+  const add = async (files: FileList) => {
+    const all = [...files];
+    const pictures = all.filter((f) => IMAGE_TYPES[f.type]);
+    if (pictures.length < all.length) useToast.getState().show("Only PNG, JPEG, GIF and WebP images can be added.");
+    // One at a time, in order. Read from the map: the draft may have changed while one was saving.
+    for (const f of pictures) {
+      try {
+        const path = await api.files.addImage({ projectId: demo.projectId, demoId: demo.id, type: f.type, data: await f.arrayBuffer() });
+        set([...(imageDrafts.get(demo.id) ?? []), path]);
+      } catch (e) {
+        useToast.getState().show(`Couldn't add ${f.name}: ${(e as Error)?.message ?? e}`);
+      }
+    }
+  };
+  return { images, add: (files) => void add(files), set };
+}
+
+function Composer({ demo, onPill, attach }: { demo: Demo; onPill: (tab: ToolsTab) => void; attach: Attach }) {
   const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
-  const can = canSend(demo, text);
+  const can = canSend(demo, text, attach.images.length);
   const running = lastCard(demo)?.role === "run";
   const submit = () => {
     if (!can) return;
-    send(demo.id, text);
+    send(demo.id, text, attach.images);
     setText("");
+    attach.set([]);
     // A clicked Send turns off during the run: keep focus in the prompt box.
     document.getElementById("composer")?.focus();
   };
@@ -457,6 +502,23 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
             </button>
           ))}
         </div>
+        {attach.images.length ? (
+          <ul aria-label="Reference images" className="flex flex-wrap gap-sm px-md pt-sm">
+            {attach.images.map((p, i) => (
+              <li key={p} className="relative">
+                <img src={api.files.url(p)} alt={`Reference image ${i + 1}`} draggable={false} className="size-14 rounded-sm border border-border object-cover" />
+                <button
+                  type="button"
+                  aria-label={`Remove reference image ${i + 1}`}
+                  onClick={() => attach.set(attach.images.filter((x) => x !== p))}
+                  className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-pill border border-border-strong bg-surface text-muted transition-colors duration-(--rx-dur) hover:text-text"
+                >
+                  <X aria-hidden="true" weight="bold" className="size-2.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <label htmlFor="composer" className="sr-only">
           Message
         </label>
@@ -467,12 +529,17 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return;
+            e.preventDefault();
+            attach.add(e.clipboardData.files);
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
             submit();
           }}
-          placeholder={demo.versions.length || pendingRun(demo) ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
+          placeholder={attach.images.length ? "Say what the images are for…" : demo.versions.length || pendingRun(demo) ? "Ask for a change…" : "e.g. Sign up, create a project, then invite a teammate"}
           className="no-ring block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">
@@ -495,12 +562,38 @@ function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => voi
   );
 }
 
+const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
+
 export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
+  const attach = useAttach(demo);
+  const [over, setOver] = useState(false);
   return (
     // Below `wide` the chat is one of the workspace's panes (full width); from `wide` it's the left column.
-    <aside aria-label="Chat" className="flex min-h-0 w-full shrink-0 flex-col bg-surface wide:w-(--rx-chat-w) wide:border-r wide:border-border">
+    <aside
+      aria-label="Chat"
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        setOver(true);
+      }}
+      // Leaving for a child isn't leaving the chat.
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setOver(false);
+        attach.add(e.dataTransfer.files);
+      }}
+      className="relative flex min-h-0 w-full shrink-0 flex-col bg-surface wide:w-(--rx-chat-w) wide:border-r wide:border-border"
+    >
       <Thread demo={demo} />
-      <Composer demo={demo} onPill={onPill} />
+      <Composer demo={demo} onPill={onPill} attach={attach} />
+      {over ? (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-sm grid place-items-center rounded-md border-2 border-dashed border-selected-border bg-surface/90 p-lg text-center text-body font-semibold text-text">
+          Drop images for {agentOf(modelAgent(demo.model)).name} to use as reference
+        </div>
+      ) : null}
     </aside>
   );
 }

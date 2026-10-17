@@ -44,6 +44,9 @@ export const STYLES: { id: Style; label: string; short: string; description: str
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
+/** Pictures the chat takes as reference (the ones Claude Code's Read shows as images) → their file extension. */
+export const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+
 /** The Kokoro voices in src/main/render/audio.ts (VOICES), then Off. */
 export const VOICES: { id: Voice; name: string; label: string }[] = [
   { id: "ava", name: "Ava", label: "Ava (warm)" },

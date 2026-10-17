@@ -22,8 +22,8 @@ export function Menu({
 }: {
   trigger: ReactNode;
   label: string;
-  /** `description` is a line under the item's label; `checked` makes the items a single choice (radio items with a check). */
-  items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; description?: string; checked?: boolean }[];
+  /** `description` is a line under the item's label; `checked` makes the items a single choice (radio items with a check); `tag` sits after the label. */
+  items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; description?: string; checked?: boolean; tag?: ReactNode }[];
   triggerClassName?: string;
   /** Non-interactive content above the items, e.g. a title. */
   header?: ReactNode;
@@ -115,8 +115,16 @@ export function Menu({
                   {item.checked === undefined ? item.icon : <Check aria-hidden="true" weight="bold" className={cn("mt-2xs size-3.5 shrink-0", !item.checked && "opacity-0")} />}
                   {item.description ? (
                     <span className="min-w-0">
-                      <span className="block">{item.label}</span>
+                      <span className="flex flex-wrap items-center gap-xs">
+                        {item.label}
+                        {item.tag}
+                      </span>
                       <span className="block text-footnote text-subtle">{item.description}</span>
+                    </span>
+                  ) : item.tag ? (
+                    <span className="flex flex-wrap items-center gap-xs">
+                      {item.label}
+                      {item.tag}
                     </span>
                   ) : (
                     item.label

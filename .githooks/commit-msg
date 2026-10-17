@@ -1,0 +1,7 @@
+#!/bin/sh
+# Commits are authored by the user alone (CLAUDE.md › Git): drop the credit lines AI agents add, such as
+# "Co-authored-by: Cursor <cursoragent@cursor.com>", "Co-Authored-By: Claude … <noreply@anthropic.com>" and
+# "🤖 Generated with [Claude Code](…)". git trims the blank lines left behind.
+# Whole lines only: a subject that mentions them stays.
+grep -viE '^(co-authored-by|made-with):.*(cursor|claude|anthropic)|^[^[:alpha:]]*generated with \[?claude code\]?(\(.*\))?[[:space:]]*$' "$1" > "$1.tmp"
+mv "$1.tmp" "$1"

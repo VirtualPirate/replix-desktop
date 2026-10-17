@@ -18,6 +18,7 @@ const api: ReplixApi = {
     pickFolder: invoke("files:pickFolder") as ReplixApi["files"]["pickFolder"],
     save: invoke("files:save") as ReplixApi["files"]["save"],
     reveal: invoke("files:reveal") as ReplixApi["files"]["reveal"],
+    addImage: invoke("files:addImage") as ReplixApi["files"]["addImage"],
     // rx-file://local/<absolute path, each segment URL-encoded>
     url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
   },

@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex]
+//        [--phases setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -52,7 +52,7 @@ if (fake) {
   writeFileSync(join(codexHome, "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a user skill\n---\n");
   writeFileSync(join(codexHome, "config.toml"), 'cli_auth_credentials_store = "keyring" # sign-in\nmodel = "o3"\n\n[model_providers.corp]\nbase_url = "https://llm.example.com/v1"\n\n[mcp_servers.x]\ncommand = "x"\n');
 }
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex";
+const ALL = "setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex";
 // --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
 const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
@@ -335,6 +335,53 @@ const run = {
     check("toolbar reads v2", /\bv2\b/.test(await toolbarTag()));
   },
 
+  async images() {
+    await openDemo();
+    const n = runs().length;
+    // Files built in the page, handed to the chat the way the OS hands them over: a drag (dragover, then drop) or a paste.
+    const files = (kind) => page.evaluateHandle(async (kind) => {
+      const dt = new DataTransfer();
+      if (kind === "text") dt.items.add(new File(["notes"], "notes.txt", { type: "text/plain" }));
+      else {
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [320, 200];
+        const g = c.getContext("2d");
+        g.fillStyle = kind === "paste" ? "#2a7" : "#e64";
+        g.fillRect(0, 0, 320, 200);
+        dt.items.add(new File([await new Promise((r) => c.toBlob(r, "image/png"))], `${kind}.png`, { type: "image/png" }));
+      }
+      return dt;
+    }, kind);
+    const thumbs = () => page.getByRole("list", { name: "Reference images" }).getByRole("img");
+    const dataTransfer = await files("drop");
+    await chat().dispatchEvent("dragover", { dataTransfer });
+    await sleep(200);
+    check("dragging files over the chat shows the drop overlay", /Drop images for Claude/.test(await chat().innerText()));
+    await shot("07b-drop-overlay");
+    await chat().dispatchEvent("drop", { dataTransfer });
+    await until(async () => (await thumbs().count()) === 1, { timeout: 5000, what: "dropped image" }).catch(() => {});
+    check("a dropped image shows in the composer, the overlay goes", (await thumbs().count()) === 1 && !/Drop images for Claude/.test(await chat().innerText()));
+    check("an image without text: Send is off, the prompt asks what it is for", (await sendButton().isDisabled()) && (await composer().getAttribute("placeholder")) === "Say what the images are for…");
+    await chat().dispatchEvent("drop", { dataTransfer: await files("text") });
+    await sleep(500);
+    check("a dropped non-image is refused with a toast", (await thumbs().count()) === 1 && (await page.getByText("Only PNG, JPEG, GIF and WebP images can be added.").count()) === 1);
+    const pasted = await files("paste");
+    await composer().evaluate((el, dt) => el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })), pasted);
+    await until(async () => (await thumbs().count()) === 2, { timeout: 5000, what: "pasted image" }).catch(() => {});
+    check("a pasted image is added too", (await thumbs().count()) === 2);
+    await page.getByRole("button", { name: "Remove reference image 2" }).click();
+    check("Remove takes an image out of the draft", (await thumbs().count()) === 1);
+    await shot("07c-image-draft");
+    const d = await sendAndWait("Use the colours of the attached image for the closing screen.");
+    await sleep(500);
+    await shot("07d-image-sent");
+    const job = runs().at(-1)?.job;
+    const sent = d.chat.findLast((m) => m.role === "user");
+    check("the image went to Claude: job.json images = the saved png", runs().length === n + 1 && job?.images?.length === 1 && /\/images\/[\w-]+\.png$/.test(job.images[0]) && existsSync(job.images[0]), JSON.stringify(job?.images));
+    check("the sent message keeps the image, the thread shows it", sent?.images?.join() === job?.images?.join() && (await chat().getByRole("img", { name: "Reference image 1" }).count()) === 1);
+    check("Send clears the composer's images", (await thumbs().count()) === 0);
+  },
+
   async pills() {
     await openDemo();
     const n = runs().length;
@@ -405,13 +452,17 @@ const run = {
     const menu = await page.getByRole("dialog", { name: /^Model: / }).innerText();
     check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
       /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
+    // One tagged item in the open menu, and it's the named one.
+    const tagged = async (name) => (await page.getByRole("menuitemradio", { name: /Recommended/ }).count()) === 1 && (await page.getByRole("menuitemradio", { name }).count()) === 1;
+    const modelTag = await tagged(/^Opus 5\.5\s*Recommended/);
     await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     await effortButton().click();
     await shot("11b-effort-menu");
     const efforts = await page.locator(".rx-menu:popover-open").innerText(); // the menu and its header
     check("effort menu lists Low…Max with descriptions, High checked",
-      /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
+      /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Recommended\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
         && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
+    check("only Opus 5.5 and High carry the Recommended tag", modelTag && (await tagged(/^High\s*Recommended/)));
     await page.getByRole("menuitemradio", { name: /^Extra high/ }).click();
     check("effort pill reads Extra high effort", (await effortButton().innerText()).trim() === "Extra high effort");
     const n = runs().length;
@@ -811,8 +862,8 @@ const run = {
     await shot("28-model-menu-claude");
     await agentRadio("Codex").click();
     const names = await rows().allInnerTexts();
-    check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out) with its footer",
-      (await menu().isVisible()) && names.length === 2 && /^GPT-6-Astra\s+Frontier intelligence[\s\S]*GPT-6\.1-Sol\s+Latest workhorse/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
+    check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out; the first Recommended) with its footer",
+      (await menu().isVisible()) && names.length === 2 && /^GPT-6-Astra\s+Recommended\s+Frontier intelligence[\s\S]*GPT-6\.1-Sol\s+Latest workhorse/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
     check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     await shot("29-model-menu-codex");
     await agentRadio("Codex").focus();

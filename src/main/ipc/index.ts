@@ -3,12 +3,12 @@
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
-import { EFFORTS, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
+import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
-import { allowed, pickFolder, reveal, saveFile } from "../files";
+import { addImage, allowed, pickFolder, reveal, saveFile } from "../files";
 import * as updates from "../updater";
 
 function fail(what: string): never {
@@ -53,10 +53,11 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   const style = STYLES.find((s) => s.id === i.style)?.id ?? fail("style"); // picks the skill folder
   const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed
   const history = Array.isArray(i.history) && i.history.length <= 5 && i.history.every((h) => typeof h === "string") ? (i.history as string[]) : fail("history");
+  const images = await Promise.all(arr(i.images, "images").map((p) => own(p, "image")));
   const changed = Array.isArray(i.changed) && i.changed.every((k) => OPTION_KEYS.includes(k)) ? (i.changed as OptionKey[]) : fail("changed");
   const folder = typeof i.folder === "string" && isAbsolute(i.folder) ? i.folder : fail("folder"); // make() reports a missing one
   const previous = i.previous === null ? null : await own(i.previous, "previous");
-  return [kind, { ...base, folder, model, effort, style, prompt, history, previous, changed } satisfies MakeInput];
+  return [kind, { ...base, folder, model, effort, style, prompt, history, images, previous, changed } satisfies MakeInput];
 }
 
 /** Sends to every window (the UI listens; offscreen render windows ignore it). */
@@ -82,6 +83,12 @@ export function registerIpc(): void {
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
   ipcMain.handle("files:reveal", (_e, path) => reveal(str(path, "path")));
+  ipcMain.handle("files:addImage", (_e, input) => {
+    const i = obj(input, "image");
+    // The type picks the file extension: one of IMAGE_TYPES' own keys only.
+    const ext = typeof i.type === "string" && Object.hasOwn(IMAGE_TYPES, i.type) ? IMAGE_TYPES[i.type] : fail("image type");
+    return addImage(id(i.projectId, "projectId"), id(i.demoId, "demoId"), ext, i.data instanceof ArrayBuffer ? i.data : fail("image data"));
+  });
 
   ipcMain.handle("jobs:start", async (_e, kind, input) => {
     const [k, i] = await checkJob(kind, input);

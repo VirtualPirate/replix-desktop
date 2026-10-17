@@ -89,8 +89,9 @@ export type JobKind = "make" | "render";
 
 export type ChatMessage =
   /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send.
-   *  `style`: only on messages sent while the demo had no version. */
-  | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[]; style?: Style }
+   *  `style`: only on messages sent while the demo had no version. `images`: reference pictures dropped on the chat
+   *  (absolute paths under the demo's images/), only with a prompt. */
+  | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[]; style?: Style; images?: string[] }
   /** A progress card. `message` is the user message it runs. */
   | { id: string; role: "run"; kind: JobKind; version: number; steps: Step[]; message: string }
   | { id: string; role: "version"; version: number }

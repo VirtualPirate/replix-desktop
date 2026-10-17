@@ -53,8 +53,8 @@ type State = {
   /** A Tools edit: `key`'s pill turns yellow until the next Send, even if the value is set back. */
   setOptions: (id: Id, patch: Partial<Options>, key: OptionKey) => void;
 
-  /** Send: the message carries every option and the yellow pills, which clear; before v1, the style too. */
-  addUserMessage: (id: Id, text: string) => UserMessage | null;
+  /** Send: the message carries every option and the yellow pills, which clear; before v1, the style too; any reference images. */
+  addUserMessage: (id: Id, text: string, images?: string[]) => UserMessage | null;
   /** A progress card for a run of the user message `message`. Returns its id, the job's runId. */
   startRun: (id: Id, kind: JobKind, version: number, message: Id) => Id;
   setSteps: (id: Id, runId: Id, steps: Step[]) => void;
@@ -225,10 +225,10 @@ export const useStore = create<State>()((set, get) => {
           : { options: { ...d.options, ...change }, changed: d.changed.includes(key) ? d.changed : [...d.changed, key] },
       ),
 
-    addUserMessage: (id, text) => {
+    addUserMessage: (id, text, images = []) => {
       const d = find(id);
       if (!d) return null;
-      const m: UserMessage = { id: uid(), role: "user", text, options: d.options, changed: d.changed, ...(d.versions.length ? {} : { style: d.style }) };
+      const m: UserMessage = { id: uid(), role: "user", text, options: d.options, changed: d.changed, ...(d.versions.length ? {} : { style: d.style }), ...(images.length ? { images } : {}) };
       patch(id, (x) => ({ chat: [...x.chat, m], changed: [] }));
       return m;
     },
