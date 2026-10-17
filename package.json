@@ -10,6 +10,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
+    "prepare": "git config core.hooksPath .githooks || true",
     "postinstall": "node scripts/fetch-model.mjs",
     "build": "electron-vite build",
     "start": "electron-vite preview",

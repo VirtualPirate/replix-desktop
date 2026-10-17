@@ -91,3 +91,4 @@ the produced mp4 (`ffmpeg`, `ffprobe`). A quick render check of any version's pa
 
 Never add AI attribution to commits or pull requests: no `Co-Authored-By: Claude ...` trailer, no "Generated with
 Claude Code" line, no other credit to Claude or Anthropic. Commits are authored by the user alone.
+`.githooks/commit-msg` (enabled by `npm install`'s `prepare`: `core.hooksPath`) drops Cursor's and Claude's credit lines.
