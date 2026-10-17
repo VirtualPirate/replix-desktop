@@ -36,7 +36,7 @@ function checkChanges(v: unknown): DbChanges {
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "model" && key !== "effort") fail("setting");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "codex" && key !== "model" && key !== "effort") fail("setting");
   return c as DbChanges;
 }
 
@@ -66,7 +66,10 @@ function broadcast(channel: string, payload: unknown): void {
 const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
 
 export function registerIpc(): void {
-  ipcMain.handle("cli:detect", () => detect());
+  ipcMain.handle("cli:detect", (_e, agent = "claude") => {
+    if (agent !== "claude" && agent !== "codex") fail("agent");
+    return detect(agent);
+  });
 
   ipcMain.handle("db:load", () => db.load());
   ipcMain.handle("db:save", (_e, input) => {

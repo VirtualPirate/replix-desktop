@@ -5,7 +5,7 @@ import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { Cli } from "@shared/types";
+import type { Agent, Cli } from "@shared/types";
 
 const run = promisify(execFile);
 
@@ -17,10 +17,10 @@ const executable = (p: string) => {
     return false;
   }
 };
-const which = (path: string | undefined) =>
+const which = (path: string | undefined, agent: Agent) =>
   (path ?? "")
     .split(delimiter)
-    .map((dir) => join(dir, "claude"))
+    .map((dir) => join(dir, agent))
     .find((p) => isAbsolute(p) && executable(p)) ?? null;
 
 let envCache: Promise<NodeJS.ProcessEnv> | null = null;
@@ -62,18 +62,19 @@ async function version(path: string): Promise<string | null> {
   }
 }
 
-let resolved: string | null = null;
+const resolved: Record<Agent, string | null> = { claude: null, codex: null };
 
 /** Looks for `claude` (REPLIX_CLAUDE_BIN, else the PATH of shellEnv) and runs `--version`. */
-export async function detect(): Promise<Cli | null> {
+export async function detect(agent: Agent = "claude"): Promise<Cli | null> {
   // An explicit override is the answer, working or not.
-  const path = process.env.REPLIX_CLAUDE_BIN ? resolve(process.env.REPLIX_CLAUDE_BIN) : which((await shellEnv()).PATH);
+  const override = process.env[agent === "claude" ? "REPLIX_CLAUDE_BIN" : "REPLIX_CODEX_BIN"];
+  const path = override ? resolve(override) : which((await shellEnv()).PATH, agent);
   const v = path ? await version(path) : null;
-  resolved = v ? path : null;
+  resolved[agent] = v ? path : null;
   return v && path ? { version: v, path } : null;
 }
 
 /** Absolute path of `claude` from the last successful detect (detects if needed). */
-export async function claudePath(): Promise<string | null> {
-  return resolved ?? (await detect())?.path ?? null;
+export async function cliPath(agent: Agent): Promise<string | null> {
+  return resolved[agent] ?? (await detect(agent))?.path ?? null;
 }

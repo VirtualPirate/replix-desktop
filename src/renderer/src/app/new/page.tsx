@@ -39,7 +39,7 @@ export default function NewProject() {
 
   return (
     <div className="mx-auto max-w-(--rx-narrow-w) p-lg">
-      <PageHeader title="Choose your project folder" description="Claude Code reads the screens your video shows, on this computer. It never changes your code." />
+      <PageHeader title="Choose your project folder" description="Your agent reads the screens your video shows, on this computer. It never changes your code." />
 
       <div
         className={cn(

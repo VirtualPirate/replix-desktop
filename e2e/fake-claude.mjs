@@ -12,8 +12,9 @@ import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
+const codex = process.env.REPLIX_FAKE_AGENT === "codex" || argv[0] === "exec";
 if (argv.includes("--version")) {
-  console.log("2.1.296 (Claude Code) [fake]");
+  console.log(codex ? "codex-cli 0.162.1 [fake]" : "2.1.296 (Claude Code) [fake]");
   process.exit(0);
 }
 const flag = (name) => {
@@ -30,22 +31,25 @@ const tool = (name, input) => {
   out({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", model: "fake", content: [{ type: "tool_use", id, name, input }] } });
   out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
 };
-const result = (is_error, text) => out({ type: "result", subtype: "success", is_error, result: text, total_cost_usd: 0, duration_ms: Date.now() - started, num_turns: 1 });
+const result = (is_error, text) => out(codex ? { type: is_error ? "turn.failed" : "turn.completed", ...(is_error ? { error: { message: text } } : {}) } : { type: "result", subtype: "success", is_error, result: text, total_cost_usd: 0, duration_ms: Date.now() - started, num_turns: 1 });
 const fail = (text) => {
   result(true, text);
   process.exit(1);
 };
 
 // The prompt is the first positional argument, or stdin.
-let prompt = argv.find((a, i) => i > 0 && !a.startsWith("-") && !argv[i - 1].startsWith("--")) ?? "";
-if (!prompt && !process.stdin.isTTY) for await (const chunk of process.stdin) prompt += chunk;
+let prompt = "";
+if (!process.stdin.isTTY) for await (const chunk of process.stdin) prompt += chunk;
 prompt = prompt.trim();
-const [, skill = null, jobFile] = prompt.match(/^\/(create-[a-z-]+-video)\s+(.+)$/) ?? [];
+const [, claudeSkill = null, claudeJob] = prompt.match(/^\/(create-[a-z-]+-video)\s+(.+)$/) ?? [];
+const jobFile = codex ? JSON.parse(prompt.match(/job at ("(?:[^"\\]|\\.)*")/)?.[1] ?? "null") : claudeJob;
+const skill = codex ? prompt.match(/(create-[a-z-]+-video)\/SKILL/)?.[1] : claudeSkill;
+const effort = codex ? JSON.parse(argv.find((a) => a.startsWith("model_reasoning_effort="))?.split("=")[1] ?? "null") : flag("--effort");
 let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
 } catch { /* reported below */ }
-if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, effort: flag("--effort") ?? null, skill, prompt, job }) + "\n");
+if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ agent: codex ? "codex" : "claude", cwd: process.cwd(), argv, model: flag("--model") ?? null, effort: effort ?? null, skill, prompt, job }) + "\n");
 
 out({ type: "system", subtype: "init", cwd: process.cwd(), model: flag("--model") ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 
@@ -87,6 +91,12 @@ for (const [k, label] of steps.entries()) {
 
 tool("Write", { file_path: job.out, content: "…" });
 if (!nowrite) writeFileSync(job.out, demo(readFileSync(job.out, "utf8")));
+if (codex && !nowrite) {
+  try {
+    execSync(job.tools.timeline, { stdio: "pipe", timeout: 130_000 });
+    execSync(job.tools.frames + " 1", { stdio: "pipe", timeout: 130_000 });
+  } catch (e) { fail(`validation failed: ${e.stderr}`); }
+}
 say(`v${v} is ready: about ${job.length ?? 12} seconds.`);
 result(false, "Done.");
 process.exit(0);

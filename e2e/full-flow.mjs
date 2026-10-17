@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,pills,length,model,codex,fail,stop,style,narrow,download,menus,restart]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -26,6 +26,8 @@ const arg = (name, d) => {
   return i >= 0 ? process.argv[i + 1] : d;
 };
 const fake = process.argv.includes("--fake");
+const agents = arg("agents", "both");
+const modifier = process.platform === "darwin" ? "Meta" : "Control";
 // Real Claude costs money: it needs an explicit --real, so a stray call (e.g. --help) only prints this.
 if (!fake && !process.argv.includes("--real")) {
   console.log("usage: node e2e/full-flow.mjs --fake | --real [--user-data <dir>] [--target <dir>] [--out <dir>] [--app <binary>] [--phases a,b,…]");
@@ -45,7 +47,7 @@ const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
 const hangOnce = join(out, "hang-once");
 const replyOnce = join(out, "reply-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart";
+const ALL = "setup,project,rules,v1,v2,pills,length,model,codex,fail,stop,style,narrow,download,menus,restart";
 const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
@@ -83,8 +85,11 @@ const mainErrors = [];
 async function launch() {
   const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
   delete env.REPLIX_MODEL;
-  if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
-  const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
+  if (fake) {
+    env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", agents === "codex" || agents === "none" ? "missing-claude" : "fake-claude.mjs");
+    env.REPLIX_CODEX_BIN = join(desktop, "e2e", agents === "claude" || agents === "none" ? "missing-codex" : "fake-codex.mjs");
+  }
+  const exe = packaged || require("electron");
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   // Whole lines: ALSA writes its "ALSA lib …" prefix, message and newline as separate writes, so a chunk can be a bare fragment.
   let partial = "";
@@ -102,14 +107,20 @@ async function launch() {
   await sleep(1000);
 }
 /** This checkout's live processes whose command line has `pattern` (`--`: it may start with dashes). */
-const procs = (pattern) => spawnSync("pgrep", ["-af", "--", pattern], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(desktop));
+const procs = (pattern) => spawnSync("pgrep", [process.platform === "darwin" ? "-fl" : "-af", "--", pattern], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(desktop));
 async function close() {
   await app.close();
   await sleep(1500);
   const left = procs("--replix-render");
   check("no --replix-render processes left after closing", left.length === 0, left.join(" | "));
 }
-const shot = (name) => page.screenshot({ path: join(shots, `${name}.png`) });
+const shot = async (name) => {
+  // macOS may stop producing frames for a window covered by another Electron test.
+  await page.bringToFront();
+  const win = await app.browserWindow(page);
+  await win.evaluate((w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); });
+  await page.screenshot({ path: join(shots, `${name}.png`) });
+};
 // The renderer writes the DB debounced (300 ms): give it time to flush before reading.
 const db = async () => (await sleep(450), page.evaluate(() => window.replix.db.load()));
 const demo = async () => (await db()).demos.find((d) => d.id === state.demoId);
@@ -171,10 +182,14 @@ const run = {
     if (!page.url().includes("#/setup")) return log("setup already done");
     const txt = await until(async () => {
       const t = await page.locator("main").innerText();
-      return /Claude Code \d/.test(t) && t;
+      return (agents === "none" ? /Codex isn.t installed/.test(t) : /(Claude Code|Codex) \d/.test(t)) && t;
     }, { timeout: 30_000, what: "Claude Code detected" });
     await shot("02-setup");
-    check("setup finds Claude Code", /Claude Code \d+\.\d+/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 160));
+    check("setup finds the installed agent", agents === "none" ? /Claude Code isn.t installed/.test(txt) : agents === "codex" ? /Codex \d+\.\d+/.test(txt) : /Claude Code \d+\.\d+/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 160));
+    if (agents === "none") {
+      check("setup blocks Continue without an agent", await page.getByRole("button", { name: "Continue", exact: true }).count() === 0 && await page.getByRole("button", { name: "Check again" }).isEnabled());
+      return;
+    }
     await page.getByRole("button", { name: "Continue" }).click();
     await until(async () => page.url().endsWith("#/"), { what: "projects home" });
   },
@@ -198,10 +213,33 @@ const run = {
     for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom"]) texts.push(await pillText(n));
     check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 60 fps | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
-    check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
+    check("model menu defaults to an installed agent", (await modelButton().getAttribute("aria-label")) === (agents === "codex" ? "Model: GPT-6-Astra" : "Model: Opus 5.5"));
     check("effort menu shows High effort, right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High effort"
       && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === "High effort");
     check("Tools opens on Audio", (await tools().getByRole("tab", { name: "Audio" }).getAttribute("aria-selected")) === "true");
+  },
+
+  async availability() {
+    const before = (await openDemo()).model;
+    await modelButton().click();
+    const installed = agents === "codex" ? "Codex" : "Claude Code";
+    const missing = agents === "codex" ? "Claude Code" : "Codex";
+    const selected = page.getByRole("radio", { name: installed, exact: true });
+    await selected.focus();
+    await selected.press(agents === "codex" ? "ArrowLeft" : "ArrowRight");
+    check("keyboard switches the agent list and focus", await until(async () => {
+      const radio = page.getByRole("radio", { name: missing, exact: true });
+      return await radio.getAttribute("aria-checked") === "true" && await radio.evaluate((el) => el === document.activeElement);
+    }, { timeout: 3000, what: "keyboard agent switch" }));
+    check("keyboard agent browsing preserves the saved model", (await demo()).model === before);
+    check("missing agent offers Settings instead of models", await page.getByRole("menuitemradio").count() === 0 && await page.getByText(missing + " isn’t installed", { exact: true }).isVisible());
+    await page.getByRole("menuitem", { name: "Open Settings" }).click();
+    await page.getByRole("heading", { name: "Agents", exact: true }).waitFor();
+    check("Settings lists both agent statuses", /Claude Code/.test(await page.getByRole("main").innerText()) && /Codex/.test(await page.getByRole("main").innerText()));
+    await page.getByRole("button", { name: "Check again" }).click();
+    await until(async () => await page.getByRole("button", { name: "Check again" }).isEnabled(), { what: "agents rechecked" });
+    check("one installed agent keeps Settings accessible", page.url().endsWith("#/settings"));
+    await shot("agent-availability");
   },
 
   async rules() {
@@ -338,7 +376,7 @@ const run = {
     const before = await demo();
     await sendButton().click();
     await until(async () => /Rendering v\d/.test(await chat().innerText()), { timeout: 10_000, what: "Rendering vN" });
-    check("settings-only Send says Claude isn't used", /Settings only, Claude isn.t used/.test(await chat().innerText()));
+    check("settings-only Send says no agent runs", /Settings only, no agent runs/.test(await chat().innerText()));
     const d = await until(async () => {
       const x = await demo();
       return x.versions.length > before.versions.length && !(await jobsRunning()) && x;
@@ -427,6 +465,41 @@ const run = {
     await page.getByRole("menuitemradio", { name: /^High/ }).click();
   },
 
+  async codex() {
+    await openDemo();
+    const before = (await demo()).model;
+    await modelButton().click();
+    await page.getByRole("radio", { name: "Codex", exact: true }).click();
+    check("B switch shows only Codex models", await page.getByRole("menuitemradio", { name: /GPT-/ }).count() === 4 && await page.getByRole("menuitemradio", { name: /Opus/ }).count() === 0);
+    check("browsing an agent leaves the selected model unchanged", (await demo()).model === before);
+    await page.keyboard.press("Escape");
+    await modelButton().click();
+    check("reopening the model menu shows the selected agent", await until(async () => await page.getByRole("radio", { name: "Claude Code" }).getAttribute("aria-checked") === "true", { timeout: 3000, what: "selected agent after reopening" }).catch(() => false));
+    await page.getByRole("radio", { name: "Codex", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^GPT-6-Astra/ }).click();
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^Max/ }).click();
+    // Avoid voice inference in this additional CLI integration check.
+    await tab("Audio");
+    await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
+    const beforeRuns = runs().length;
+    await sendAndWait("Make the closing screen say Ready.");
+    const r = runs().at(-1);
+    check("Codex model and max effort reach codex exec", r.agent === "codex" && r.model === "gpt-6-astra" && r.effort === "max" && r.argv[0] === "exec");
+    check("Codex sandbox writes only the version folder", r.cwd === dirname(r.job.out) && r.argv.includes("workspace-write") && !r.argv.includes("--add-dir") && r.argv.includes("sandbox_workspace_write.exclude_slash_tmp=true") && r.argv.includes("--ignore-user-config"));
+    check("Codex consumes the same previous HTML and history", !!r.job.previous && r.job.history.length > 0 && runs().length === beforeRuns + 1);
+    check("Codex selection is persisted", (await db()).settings.model === "gpt-6-astra" && (await demo()).model === "gpt-6-astra");
+    await shot("codex-made");
+    // Reuse failure, retry and cancellation checks with Codex, then restore Claude for later phases.
+    await run.fail();
+    await run.stop();
+    await modelButton().click();
+    await page.getByRole("radio", { name: "Claude Code" }).click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^High/ }).click();
+  },
+
   async fail() {
     const d0 = await openDemo();
     writeFileSync(failOnce, "");
@@ -499,21 +572,22 @@ const run = {
     const d1 = await demo();
     check("a stopped run adds no version", !d1.versions.some((v) => v.number === n) && new RegExp(`\\bv${n - 1}\\b`).test(await toolbarTag()));
     check("after a stop: the model and effort menus are on", (await modelButton().isEnabled()) && (await effortButton().isEnabled()));
-    check("a stop leaves no fake-claude process", procs("fake-claude.mjs").length === 0, procs("fake-claude.mjs").join(" | "));
+    const agentProcesses = [...procs("fake-claude.mjs"), ...procs("fake-codex.mjs")];
+    check("a stop leaves no fake agent process", agentProcesses.length === 0, agentProcesses.join(" | "));
 
     // 4: Try again makes the same version number.
     await chat().getByRole("button", { name: "Try again" }).click();
     let d = await versionAfter(d1.versions.length, `v${n}`);
     check("Try again after a stop makes vN", latest(d).number === n && d.chat.at(-1).role === "version");
 
-    // 5: Ctrl+. while typing.
+    // 5: the platform's stop shortcut while typing.
     await sendHanging("Show the empty task list first.", `Stop making v${n + 1}`);
-    await composer().press("Control+.");
+    await composer().press(`${modifier}+.`);
     await stoppedCard(n + 1);
-    check("Ctrl+. in the prompt box stops the run", (await demo()).chat.at(-1)?.stopped === true);
+    check(`${modifier}+. in the prompt box stops the run`, (await demo()).chat.at(-1)?.stopped === true);
     await chat().getByRole("button", { name: "Try again" }).click();
     d = await versionAfter(d.versions.length, `v${n + 1}`);
-    check("Try again after Ctrl+. makes it", latest(d).number === n + 1);
+    check("Try again after the keyboard stop makes it", latest(d).number === n + 1);
 
     // 6: a settings-only render.
     await tab("Video");

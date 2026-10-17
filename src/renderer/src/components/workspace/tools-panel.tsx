@@ -483,7 +483,7 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
             <span className="text-caption text-subtle">s</span>
           </div>
         </Field>
-        <Note>A new length asks Claude to retime the video.</Note>
+        <Note>A new length asks your agent to retime the video.</Note>
       </Section>
       <Section title="Format">
         <Seg label="Format" value={o.format} options={FORMATS.map((f) => ({ value: f, label: f }))} onChange={(f) => set({ format: f }, "format")} />

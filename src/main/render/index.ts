@@ -336,6 +336,31 @@ export function renderCommand(): string {
   return renderArgv().map(shellQuote).join(" ");
 }
 
+/** Fixed validation commands invoked by the host, never by the sandboxed agent. */
+export function validateInChild(operation: "timeline" | "frames", html: string, dir: string, times: number[], signal: AbortSignal): Promise<unknown> {
+  const [exe, ...base] = renderArgv();
+  const args = [...base, operation, html, ...(operation === "frames" ? [join(dir, "stills"), times.join(","), "--options", join(dir, "options.json")] : [])];
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const child = spawn(exe, args, { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    const untrack = trackGroup(child.pid);
+    const kill = (sig: NodeJS.Signals) => { try { process.kill(-child.pid!, sig); } catch {} };
+    const stop = () => { kill("SIGTERM"); setTimeout(() => child.exitCode === null && kill("SIGKILL"), 5000).unref(); };
+    signal.addEventListener("abort", stop, { once: true });
+    let output = "", error = "";
+    child.stdout.on("data", (s) => { output += s; if (output.length > 1_000_000) { error = "Validation output exceeded its limit"; stop(); } });
+    child.stderr.on("data", (s) => { error = (error + s).slice(-8000); });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      untrack(); signal.removeEventListener("abort", stop);
+      if (signal.aborted) return reject(signal.reason);
+      if (code !== 0) return reject(new Error(error || `Validation exited with code ${code}`));
+      try { resolve(JSON.parse(output)); } catch { reject(new Error("Validation returned invalid output")); }
+    });
+  });
+}
+
 /** renderVideo in a child process (the render CLI's `video` command). */
 export function renderInChild(o: VideoOptions): Promise<VideoResult> {
   const out = resolve(o.out);

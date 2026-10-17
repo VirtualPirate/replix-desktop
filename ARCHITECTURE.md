@@ -1,6 +1,6 @@
 # Replix Desktop — architecture
 
-Electron app that turns a local project folder into a product demo video using the **Claude Code CLI**
+Electron app that turns a local project folder into a product demo video using **Claude Code or Codex CLI**
 installed on the user's computer. One thing only: pick a folder, type a prompt, get a demo video, then refine
 it with more prompts or option edits. Every message that runs makes a new version.
 
@@ -15,10 +15,10 @@ desktop/
       app.ts           app lifecycle, window, wires the modules below
       db/              node:sqlite database + migrations
       ipc/             ipcMain handlers for every ReplixApi method
-      cli.ts           finds `claude` and runs `claude --version`
+      cli.ts           finds `claude` and `codex` and runs their `--version`
       updater.ts       app updates (electron-updater, the GitHub releases feed)
       files.ts         folder picker, save dialog, rx-file:// protocol
-      claude/          runs Claude Code (`claude -p … --output-format stream-json`) and the job manager
+      claude/          runs Claude Code or Codex (`codex exec --json`) and the job manager
       render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
     renderer/          React UI
@@ -62,8 +62,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 
 | Method | |
 |---|---|
-| `cli.detect()` | the Claude Code CLI (`{ version, path }`) or null |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model, effort }` |
+| `cli.detect(agent = "claude")` | the requested CLI (`claude` or `codex`) (`{ version, path }`) or null |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
@@ -84,7 +84,7 @@ schema — never edit a shipped one. Migration 2 dropped the old app's tables (a
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model, effort
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, codex, model, effort
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -284,3 +284,15 @@ for that version.
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |
 | `REPLIX_FAKE_REPLY_ONCE=<file>` | fake-claude: if the file exists, delete it, write `job.reply` and leave `job.out` unchanged (one answered run) |
+
+## Codex jobs
+
+`MODELS` owns the model-to-agent mapping. A demo keeps its existing `model` and `effort`; no schema migration or redundant agent preference is needed. Old databases default the new `codex` setting to null. Run cards snapshot the agent so their starting label remains accurate. New demos use the remembered model if its agent is installed, otherwise the installed agent's default.
+
+For Codex, the make job installs an adapted bundled skill into `v<N>/.agents/skills/`, uses that version directory as cwd, and sends explicit skill and job paths over stdin. Its copy replaces Claude-only Read/Write/Bash restrictions with Codex shell/apply_patch instructions. `codex exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check --sandbox workspace-write` uses `approval_policy="never"`, disables sandbox network access and excludes both temporary directory roots from writable paths. The source repo is never an `--add-dir`; overlapping source/output folders are rejected. Model and effort are validated by the existing IPC boundary and passed as `--model` and `model_reasoning_effort`. Authentication still uses the user's Codex login. Requires a current CLI supporting these isolation flags.
+
+JSONL `turn.completed` marks success; `turn.failed`, error events and a nonzero exit produce an agent-specific error. Cancellation kills the CLI's process group. Logs are `codex.log` or `claude.log`; rendering still happens in Replix after the agent finishes. `REPLIX_CODEX_BIN` overrides detection, and `REPLIX_CODEX_MODEL` is the real-test model override. `e2e/fake-codex.mjs` shares the deterministic scene generator with fake Claude, emits Codex events, and the `codex` e2e phase covers switching, generation, failure/retry and cancellation.
+
+On macOS, Codex's OS sandbox cannot initialize Electron's Cocoa application. Codex validation commands therefore run `resources/skill/validate.mjs`: it writes a UUID request in the version root and waits for the protected host response. The host serializes requests and accepts only `timeline` or `frames` (1–12 finite times, 0–330 seconds), never paths or shell commands. Requests are at most 2 KB; HTML snapshots at most 8 MB, both read without following symlinks. Checks use the existing render CLI with fixed arguments and trusted options, in a private temporary directory outside Codex's writable workspace. Parallel requests have separate responses. Each check has a two-minute limit; cancellation terminates its process group and the temporary directory is removed after the job. The fake Codex exercises both validation commands in E2E.
+
+Final Codex renders likewise use a protected HTML snapshot and temporary directory. The completed HTML/video/thumb/frame are copied to unique files and atomically renamed into the version, so agent-created destination symlinks cannot redirect host writes. CLI log appends refuse symlinks. Claude's existing execution and rendering path is unchanged. `npm run check:agents` covers the bridge protocol, concurrency, validation bounds, no-follow input reads, symlink-safe publication and cancellation.

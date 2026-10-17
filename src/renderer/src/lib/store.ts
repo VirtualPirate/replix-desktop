@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE } from "@shared/options";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE, agentOf } from "@shared/options";
 import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
@@ -20,6 +20,7 @@ type State = {
   demos: Demo[];
   /** The Claude Code CLI found on this computer (no accounts on desktop). */
   cli: Cli | null;
+  codex: Cli | null;
   /** The model new demos start with: the last one picked. */
   model: Model | null;
   /** The effort new demos start with: the last one picked. */
@@ -27,7 +28,7 @@ type State = {
   /** Runs (runIds) being stopped: from the Stop click until the run ends in any way. Not saved. */
   stopping: Id[];
   /** null: Claude Code is gone (Settings › Check again), so the setup gate shows again. */
-  connectCli: (cli: Cli | null) => void;
+  connectCli: (cli: Cli | null, codex: Cli | null) => void;
 
   // Projects (by project id)
   createProject: (folder: FolderInfo) => { projectId: Id; demoId: Id };
@@ -101,7 +102,7 @@ export const useStore = create<State>()((set, get) => {
     id: uid(),
     projectId,
     name: demoName(projectId),
-    model: get().model ?? DEFAULT_MODEL,
+    model: get().model && (agentOf(get().model!) === "claude" ? get().cli : get().codex) ? get().model! : get().cli ? DEFAULT_MODEL : "gpt-6-astra",
     effort: get().effort ?? DEFAULT_EFFORT,
     style: DEFAULT_STYLE,
     options: DEFAULT_OPTIONS,
@@ -141,10 +142,11 @@ export const useStore = create<State>()((set, get) => {
     projects: [],
     demos: [],
     cli: null,
+    codex: null,
     model: null,
     effort: null,
     stopping: [],
-    connectCli: (cli) => set({ cli }),
+    connectCli: (cli, codex) => set({ cli, codex }),
 
     createProject: (folder) => {
       const now = Date.now();
@@ -221,7 +223,7 @@ export const useStore = create<State>()((set, get) => {
 
     startRun: (id, kind, version, message) => {
       const runId = uid();
-      patch(id, (d) => ({ chat: [...d.chat, { id: runId, role: "run", kind, version, steps: [], message }] }));
+      patch(id, (d) => ({ chat: [...d.chat, { id: runId, role: "run", kind, agent: agentOf(d.model), version, steps: [], message }] }));
       return runId;
     },
 

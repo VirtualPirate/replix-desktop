@@ -43,8 +43,9 @@ export type Options = CaptionStyle & {
 /** One composer pill per key, in tab order. */
 export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom";
 
-export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
-/** `claude --effort <level>`. */
+export type Agent = "claude" | "codex";
+export type Model = "gpt-6-astra" | "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna" | "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
+/** CLI reasoning effort. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
 /** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
@@ -88,7 +89,7 @@ export type ChatMessage =
    *  `style`: only on messages sent while the demo had no version. */
   | { id: string; role: "user"; text: string; options: Options; changed: OptionKey[]; style?: Style }
   /** A progress card. `message` is the user message it runs. */
-  | { id: string; role: "run"; kind: JobKind; version: number; steps: Step[]; message: string }
+  | { id: string; role: "run"; kind: JobKind; agent?: Agent; version: number; steps: Step[]; message: string }
   | { id: string; role: "version"; version: number }
   /** A failed run, or one the user stopped (`stopped`). Try again re-sends `message`. */
   | { id: string; role: "error"; version: number; text: string; message: string; stopped?: true };
@@ -122,5 +123,5 @@ export type Timeline = {
   pointer: ({ type: "move"; time: number; end: number; box: Box } | { type: "click"; time: number; box: Box })[];
 };
 
-/** The Claude Code CLI found on this computer. */
+/** An agent CLI found on this computer. */
 export type Cli = { version: string; path: string };

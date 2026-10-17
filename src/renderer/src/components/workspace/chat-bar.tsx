@@ -1,8 +1,9 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
-import type { ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
+import { AGENTS, agentLabel, DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
+import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
+import { navigate } from "@/router/navigation";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
@@ -84,7 +85,7 @@ export function StopButton({ demo, run }: { demo: Demo; run: Run }) {
 
 function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
   // Until the first step arrives, a placeholder spins. A run that ended keeps the steps it finished.
-  const steps = run.steps.length || !live ? run.steps : [{ label: run.kind === "make" ? "Starting Claude Code" : "Starting", done: false }];
+  const steps = run.steps.length || !live ? run.steps : [{ label: run.kind === "make" ? `Starting ${agentLabel(run.agent ?? "claude")}` : "Starting", done: false }];
   return (
     <div>
       <div className="flex min-h-(--rx-control-md) items-center justify-between">
@@ -93,7 +94,7 @@ function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
         </p>
         {live ? <StopButton demo={demo} run={run} /> : null}
       </div>
-      {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, Claude isn&rsquo;t used.</p> : null}
+      {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, no agent runs.</p> : null}
       {steps.length ? (
         <ul className="mt-sm flex flex-col gap-sm rounded-md border border-border bg-surface p-md text-subheadline text-muted">
           {steps.map((s, i) => (
@@ -328,12 +329,25 @@ const barMenuTrigger =
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
   const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
+  const [agent, setAgent] = useState<Agent>(current.agent);
+  const cli = useStore((s) => agent === "claude" ? s.cli : s.codex);
+  const name = agentLabel(agent);
   return (
     <Menu
       label={`Model: ${current.label}`}
       disabled={disabled}
-      header="Model"
-      footer="Runs in your Claude Code. Settings-only changes don't use it."
+      onOpen={() => setAgent(current.agent)}
+      header={<>
+        Model
+        <div role="radiogroup" aria-label="Agent" className="mt-sm flex gap-2xs rounded-sm bg-surface-sunken p-2xs" onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { arrowKeys(e); e.stopPropagation(); } }}>
+          {AGENTS.map((a) => <button key={a.id} type="button" role="radio" aria-checked={agent === a.id} tabIndex={agent === a.id ? 0 : -1} onClick={() => setAgent(a.id)} className={cn("min-h-(--rx-control-md) flex-1 rounded-xs px-sm text-subheadline font-medium", agent === a.id ? "bg-surface text-text shadow-sm" : "text-muted")}>{a.label}</button>)}
+        </div>
+        {!cli ? <div className="py-lg text-subheadline font-normal">
+          <p className="font-semibold text-text">{name} isn’t installed</p>
+          <p className="mt-sm">Install it, run <code>{agent}</code> once to sign in, then check again in Settings.</p>
+        </div> : null}
+      </>}
+      footer={cli ? `Runs in your ${name}. Settings-only changes don't use it.` : undefined}
       // Above the model button, flush with the composer's right edge (v6 screen 8).
       align="--composer"
       className="mt-md w-70"
@@ -344,12 +358,12 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
           <CaretDown aria-hidden="true" weight="bold" className="size-3" />
         </>
       }
-      items={MODELS.map((m) => ({
+      items={cli ? MODELS.filter((m) => m.agent === agent).map((m) => ({
         label: m.label,
         description: m.description,
         checked: m.id === current.id,
         onSelect: () => setModel(demo.id, m.id),
-      }))}
+      })) : [{ label: "Open Settings", onSelect: () => navigate("/settings") }]}
     />
   );
 }

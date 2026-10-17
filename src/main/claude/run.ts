@@ -1,18 +1,18 @@
-// Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`) with the
-// skill's permissions and resolves when it finished successfully. Every make job goes through here.
+// Runs Claude Code or Codex headlessly with isolated permissions. Every make job goes through here.
 import { spawn } from "node:child_process";
 import { trackGroup } from "../children";
-import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import type { Effort, Model } from "@shared/types";
-import { claudePath, shellEnv } from "../cli";
+import { appendFileSync, closeSync, constants, cpSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import type { Agent, Effort, Model } from "@shared/types";
+import { agentLabel, agentOf } from "@shared/options";
+import { cliPath, shellEnv } from "../cli";
 
 /** An error whose message can be shown in the chat as is. */
 export class JobError extends Error {}
 /** What signal.throwIfAborted() / signal.reason throw: a DOMException named AbortError. */
 export const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 
-const NO_CLI = "Claude Code isn't installed. Install it from claude.com/code, then try again.";
+const noCli = (agent: Agent) => `${agentLabel(agent)} isn't installed. Install it in Settings, then try again.`;
 
 export type RunOptions = {
   prompt: string;
@@ -31,13 +31,18 @@ export type RunOptions = {
 /* ---------------- the skill ---------------- */
 
 /** Fresh copy of the bundled skill into <projectDir>/.claude/skills (app updates win), the only one there. */
-export function installSkill(skillSrc: string, projectDir: string) {
-  const dest = join(projectDir, ".claude", "skills", basename(skillSrc));
+export function installSkill(skillSrc: string, projectDir: string, agent: Agent = "claude") {
+  const dest = join(projectDir, agent === "claude" ? ".claude" : ".agents", "skills", basename(skillSrc));
   rmSync(dirname(dest), { recursive: true, force: true });
   // Claude can write in this folder; settings it left behind must not loosen the next job's permissions.
   for (const f of ["settings.json", "settings.local.json"]) rmSync(join(projectDir, ".claude", f), { force: true });
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(skillSrc, dest, { recursive: true });
+  if (agent === "codex") {
+    const file = join(dest, "SKILL.md");
+    const text = readFileSync(file, "utf8").replace(/- Bash runs only[\s\S]*?(?=- Nobody answers questions)/, "- Use shell commands to read the source and apply_patch to edit output. Run the three `tools` commands to validate. The workspace sandbox limits writes to this version; the source repo and previous versions are read-only.\n");
+    writeFileSync(file, text);
+  }
   return dest;
 }
 
@@ -63,18 +68,36 @@ function buildArgs(o: RunOptions): string[] {
 
 /* ---------------- run ---------------- */
 
+/** Only the version is writable, even if the source repository lives under /tmp. */
+export function codexArgs(o: RunOptions): string[] {
+  const cwd = realpathSync(o.cwd);
+  const repo = realpathSync(o.folder);
+  const inside = (a: string, b: string) => { const rel = relative(a, b); return rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel); };
+  if (inside(cwd, repo) || inside(repo, cwd)) throw new JobError("The project folder overlaps this version's output folder. Choose another source folder.");
+  return ["exec", "--json", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--color", "never",
+    "--sandbox", "workspace-write", "--model", process.env.REPLIX_CODEX_MODEL || o.model,
+    "-c", `model_reasoning_effort=${JSON.stringify(o.effort)}`, "-c", 'approval_policy="never"',
+    "-c", "sandbox_workspace_write.exclude_slash_tmp=true", "-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+    "-c", "sandbox_workspace_write.network_access=false", "-"];
+}
+
 type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null; error?: string; [k: string]: unknown };
 
-export async function runClaude(o: RunOptions): Promise<void> {
+export async function runAgent(o: RunOptions): Promise<void> {
   o.signal?.throwIfAborted();
-  const bin = await claudePath();
-  if (!bin) throw new JobError(NO_CLI);
+  const agent = agentOf(o.model);
+  const bin = await cliPath(agent);
+  if (!bin) throw new JobError(noCli(agent));
   const env = await shellEnv();
-  const args = buildArgs(o);
+  const args = agent === "codex" ? codexArgs(o) : buildArgs(o);
   mkdirSync(dirname(o.logFile), { recursive: true });
-  writeFileSync(o.logFile, `# ${bin} ${args.map((a) => (a.length > 200 ? a.slice(0, 200) + "…" : a)).join(" ")}\n# cwd ${o.cwd}\n`);
+  const logFd = openSync(o.logFile, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
+  try { writeFileSync(logFd, `# ${bin} ${args.map((a) => (a.length > 200 ? a.slice(0, 200) + "…" : a)).join(" ")}\n# cwd ${o.cwd}\n`); } finally { closeSync(logFd); }
   const log = (s: string) => {
-    try { appendFileSync(o.logFile, s); } catch { /* disk full: keep running */ }
+    try {
+      const fd = openSync(o.logFile, constants.O_APPEND | constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+      try { appendFileSync(fd, s); } finally { closeSync(fd); }
+    } catch { /* disk full or replaced log: keep running */ }
   };
 
   const child = spawn(bin, args, {
@@ -97,8 +120,11 @@ export async function runClaude(o: RunOptions): Promise<void> {
     setTimeout(() => kill("SIGKILL"), 3000).unref();
   };
   o.signal?.addEventListener("abort", onAbort, { once: true });
+  if (o.signal?.aborted) onAbort();
 
   let result: Msg | null = null;
+  let codexDone = false;
+  let codexError = "";
   let apiError = "";
   let resetsAt = 0;
   let text = "";
@@ -108,6 +134,14 @@ export async function runClaude(o: RunOptions): Promise<void> {
     if (!line.trim()) return;
     let m: Msg;
     try { m = JSON.parse(line); } catch { return; }
+    if (agent === "codex") {
+      if (m.type === "turn.completed") { codexDone = true; codexError = ""; }
+      if (m.type === "turn.failed" || m.type === "error") {
+        const error = m.error as unknown;
+        codexError = typeof error === "string" ? error : String((error as { message?: string })?.message ?? m.message ?? "Codex couldn't finish");
+      }
+      return;
+    }
     if (m.type === "assistant" && !m.parent_tool_use_id) {
       if (m.error) apiError = m.error;
       const content = (m.message as { content?: { type: string; text?: string }[] })?.content ?? [];
@@ -136,14 +170,29 @@ export async function runClaude(o: RunOptions): Promise<void> {
 
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on("error", (e: NodeJS.ErrnoException) =>
-      reject(e.code === "ENOENT" ? new JobError(NO_CLI) : e));
+      reject(e.code === "ENOENT" ? new JobError(noCli(agent)) : e));
     child.on("close", (c) => (untrack(), resolve(c)));
   }).finally(() => o.signal?.removeEventListener("abort", onAbort));
   if (buf) onLine(buf);
   o.signal?.throwIfAborted();
 
+  if (agent === "codex") {
+    if (!codexDone || codexError || code !== 0) throw new JobError(codexFriendly(codexError, stderr, code));
+    return;
+  }
+
   const r = result as (Msg & { is_error?: boolean; result?: string }) | null;
   if (!r || r.is_error || r.subtype !== "success" || apiError) throw new JobError(friendly(r?.subtype, apiError || (resetsAt ? "rate_limit" : ""), String(r?.result ?? text ?? ""), stderr, code, resetsAt));
+}
+
+export function codexFriendly(error: string, stderr: string, code: number | null): string {
+  const all = `${error} ${stderr}`;
+  if (/authentication|not (?:logged|signed) in|unauthorized|401|invalid (?:api key|token)|refresh.?token/i.test(all)) return "Codex isn't signed in. Run `codex login` in a terminal, then try again.";
+  if (/rate.?limit|usage limit|limit reached|quota|429/i.test(all)) return "Codex reached your usage limit. Wait until it resets, then try again.";
+  if (/billing|credit balance/i.test(all)) return "Codex couldn't run because of a billing problem on your account. Check it in a terminal with `codex`, then try again.";
+  if (/unexpected argument.*--(?:ignore|ephemeral)|unknown (?:option|flag)/i.test(all)) return "Your Codex CLI needs an update. Run `npm install -g @openai/codex`, then try again.";
+  const last = (error || stderr).trim().split("\n").pop()?.slice(0, 200);
+  return `Codex couldn't finish${code ? " (exit code " + code + ")" : ""}${last ? ": " + last : ""}. Try again.`;
 }
 
 /** Human-readable message for a failed run. */

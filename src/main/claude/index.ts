@@ -2,13 +2,16 @@
 // a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
 // whose step lines become the run card's steps.
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { JobKind, Options } from "@shared/types";
+import { agentLabel, agentOf } from "@shared/options";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
-import { projectDir, skillDir, versionDir } from "../paths";
-import { renderCommand, renderInChild, shellQuote as q } from "../render";
-import { JobError, installSkill, isAbort, runClaude } from "./run";
+import { projectDir, resourcesDir, skillDir, versionDir } from "../paths";
+import { renderCommand, renderInChild, validateInChild, shellQuote as q } from "../render";
+import { JobError, installSkill, isAbort, runAgent } from "./run";
+import { publish, readRegular, validationBridge } from "./validation";
 
 type Emit = (e: JobEvent) => void;
 type DOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -126,22 +129,23 @@ function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
 }
 
 /** Runs `work` while `{"t":"step","label"}` lines in a fresh progress.jsonl become steps: the newest is current, the rest done. */
-async function withSteps<T>(progress: string, ctx: Ctx, work: () => Promise<T>): Promise<T> {
-  writeFileSync(progress, "");
+async function withSteps<T>(progress: string | string[], ctx: Ctx, work: () => Promise<T>): Promise<T> {
+  const files = typeof progress === "string" ? [progress] : progress;
+  for (const file of files) writeFileSync(file, "");
   const labels: string[] = [];
   const send = (finished: boolean) => ctx.send({ type: "steps", steps: labels.map((label, k) => ({ label, done: finished || k < labels.length - 1 })) });
-  const t = tail(progress, (o) => {
+  const tails = files.map((file) => tail(file, (o) => {
     if (o.t !== "step" || typeof o.label !== "string" || !o.label.trim()) return;
     labels.push(o.label.trim());
     send(false);
-  });
+  }));
   try {
     const result = await work();
-    t.stop();
+    for (const t of tails) t.stop();
     send(true);
     return result;
   } finally {
-    t.stop();
+    for (const t of tails) t.stop();
   }
 }
 
@@ -166,11 +170,13 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   } catch {
     throw new JobError("The project folder can't be found. Check that it still exists, then try again.");
   }
-  const cwd = projectDir(i.projectId);
-  const skill = installSkill(skillDir(i.style), cwd);
+  const agent = agentOf(i.model);
+  const project = projectDir(i.projectId);
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
-  const start = readFileSync(i.previous ?? join(skill, "assets", "skeleton.html"));
+  const start = readFileSync(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
   const dir = freshDir(i);
+  const cwd = agent === "codex" ? dir : project;
+  const skill = installSkill(skillDir(i.style), cwd, agent);
   const html = join(dir, "index.html");
   writeFileSync(html, start);
   const progress = join(dir, "progress.jsonl");
@@ -182,6 +188,20 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const jobFile = join(dir, "job.json");
   // Where the skill answers a prompt the page can't do (another style, a render option) instead of writing out.
   const reply = join(dir, "reply.txt");
+  const checks = agent === "codex" ? mkdtempSync(join(tmpdir(), "replix-checks-")) : null;
+  const bridge = checks ? validationBridge(dir, checks, ctx.signal, async (request, signal) => {
+    const stage = mkdtempSync(join(checks, "check-"));
+    const snapshot = join(stage, "index.html");
+    writeFileSync(snapshot, readRegular(html, 8 * 1024 * 1024));
+    writeFileSync(join(stage, "options.json"), JSON.stringify(i.options));
+    return validateInChild(request.operation, snapshot, stage, request.times ?? [], signal);
+  }) : null;
+  let checkCmd = "";
+  if (bridge) {
+    const helper = join(skill, "scripts", "validate.mjs");
+    copyFileSync(join(resourcesDir(), "skill", "validate.mjs"), helper);
+    checkCmd = `node ${q(helper)} ${q(join(dir, ".replix-check.json"))} ${q(bridge.responseFile)}`;
+  }
   writeFileSync(
     jobFile,
     JSON.stringify(
@@ -197,23 +217,37 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
         changed: i.changed,
         repo: i.folder,
         progress,
-        tools: { progress: `${progressCmd} ${q(progress)}`, timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` },
+        tools: { progress: `${progressCmd} ${q(progress)}`, timeline: bridge ? `${checkCmd} timeline` : `${cli} timeline ${q(html)}`, frames: bridge ? `${checkCmd} frames` : `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` },
       },
       null,
       2,
     ),
   );
-  return withSteps(progress, ctx, async () => {
-    await runClaude({ prompt: `/${basename(skill)} ${jobFile}`, model: i.model, effort: i.effort, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
-    if (readFileSync(html).equals(start)) {
+  const renderProgress = checks ? join(checks, "render-progress.jsonl") : progress;
+  return withSteps(checks ? [progress, renderProgress] : progress, ctx, async () => {
+    const prompt = agent === "codex" ? `Read and follow the skill at ${JSON.stringify(join(skill, "SKILL.md"))}. Run that skill for the job at ${JSON.stringify(jobFile)}. The source repository is read-only; only write this version. Do not ask questions.` : `/${basename(skill)} ${jobFile}`;
+    await runAgent({ prompt, model: i.model, effort: i.effort, cwd, logFile: join(dir, `${agent}.log`), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
+    await bridge?.stop();
+    const generated = checks ? readRegular(html, 8 * 1024 * 1024) : readFileSync(html);
+    if (generated.equals(start)) {
       let said = "";
       try {
-        said = readFileSync(reply, "utf8").trim().slice(0, 400);
+        said = (checks ? readRegular(reply, 8192).toString() : readFileSync(reply, "utf8")).trim().slice(0, 400);
       } catch { /* no reply: it just stopped */ }
-      throw new JobError(said || "Claude Code stopped before it wrote index.html.");
+      throw new JobError(said || `${agentLabel(agent)} stopped before it wrote index.html.`);
     }
-    return record(dir, i.options, progress, ctx.signal);
-  });
+    if (!checks) return record(dir, i.options, progress, ctx.signal);
+    const stage = join(checks, "final");
+    mkdirSync(stage);
+    writeFileSync(join(stage, "index.html"), generated);
+    const result = await record(stage, i.options, renderProgress, ctx.signal);
+    for (const key of ["html", "video", "thumb", "frame"] as const) {
+      const destination = join(dir, basename(result[key]));
+      publish(result[key], destination);
+      result[key] = destination;
+    }
+    return result;
+  }).finally(async () => { await bridge?.stop(); if (checks) rmSync(checks, { recursive: true, force: true }); });
 }
 
 /* ---------------- render ---------------- */

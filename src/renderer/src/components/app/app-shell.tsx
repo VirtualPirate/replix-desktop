@@ -102,7 +102,7 @@ function SidebarNav() {
           { href: "/?view=archived", label: "Archived", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => p.archived).length, current: onProjects && archivedView },
         ]}
       />
-      <NavSection title="Settings" items={[{ href: "/settings", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
+      <NavSection title="Settings" items={[{ href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
     </nav>
   );
 }
@@ -221,7 +221,7 @@ function clickTarget(name: string) {
 
 function AppCommands() {
   const path = usePathname();
-  const cli = useStore((s) => s.cli);
+  const cli = useStore((s) => s.cli || s.codex);
   const layout = useLayout();
   const wide = useMedia(WIDE);
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
@@ -276,7 +276,7 @@ function AppCommands() {
           },
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
-          { id: "go.claude", menu: "Go", label: "Claude Code", run: () => navigate("/settings") },
+          { id: "go.agents", menu: "Go", label: "Agents", run: () => navigate("/settings") },
         ] satisfies Command[])
       : []),
   ];
@@ -289,7 +289,7 @@ function AppCommands() {
 /** Wraps every page (app/layout.tsx). */
 export function AppFrame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const cli = useStore((s) => s.cli);
+  const cli = useStore((s) => s.cli || s.codex);
   return (
     <>
       <AppCommands />

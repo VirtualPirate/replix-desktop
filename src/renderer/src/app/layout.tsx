@@ -22,7 +22,7 @@ const routes: [RegExp, ComponentType, string?][] = [
   [/^\/$/, Home, "Projects"],
   [/^\/new$/, NewProject, "New project"],
   [/^\/settings$/, Settings, "Settings"],
-  [/^\/setup$/, SetupScreen, "Connect Claude Code"],
+  [/^\/setup$/, SetupScreen, "Connect an agent"],
   [/^\/welcome$/, WelcomeScreen, "Welcome"],
   [/^\/p\/[^/]+$/, ProjectPage],
   [/^\/p\/[^/]+\/d\/[^/]+$/, Workspace],

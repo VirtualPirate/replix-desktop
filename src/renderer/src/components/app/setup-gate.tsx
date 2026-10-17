@@ -12,7 +12,7 @@ export const isOpenRoute = (path: string) => OPEN.includes(path);
 export function SetupGate({ children }: { children: ReactNode }) {
   const path = usePathname();
   const hydrated = useStore((s) => s.hydrated);
-  const cli = useStore((s) => s.cli);
+  const cli = useStore((s) => s.cli || s.codex);
   const open = isOpenRoute(path);
 
   useEffect(() => {

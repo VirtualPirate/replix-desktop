@@ -1,11 +1,21 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
+import type { Agent, CaptionPreset, Effort, Fps, Model, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
 
-export const MODELS: { id: Model; label: string; description: string }[] = [
-  { id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
-  { id: "claude-sonnet-5-5", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
-  { id: "claude-haiku-5-5", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
+export const MODELS: { id: Model; agent: Agent; label: string; description: string }[] = [
+  { agent: "claude", id: "claude-opus-5-5", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
+  { agent: "claude", id: "claude-sonnet-5-5", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
+  { agent: "claude", id: "claude-haiku-5-5", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
+  { agent: "codex", id: "gpt-6-astra", label: "GPT-6-Astra", description: "Most capable. Best plans and edits." },
+  { agent: "codex", id: "gpt-5.6-sol", label: "GPT-5.6-Sol", description: "Older workhorse. Good for most demos." },
+  { agent: "codex", id: "gpt-5.6-terra", label: "GPT-5.6-Terra", description: "Older, balanced. Fine for simple flows." },
+  { agent: "codex", id: "gpt-5.6-luna", label: "GPT-5.6-Luna", description: "Older, fastest. Fine for small edits." },
 ];
+export const AGENTS: { id: Agent; label: string; install: string }[] = [
+  { id: "claude", label: "Claude Code", install: "npm install -g @anthropic-ai/claude-code" },
+  { id: "codex", label: "Codex", install: "npm install -g @openai/codex" },
+];
+export const agentOf = (model: Model): Agent => MODELS.find((m) => m.id === model)?.agent ?? "claude";
+export const agentLabel = (agent: Agent) => AGENTS.find((a) => a.id === agent)!.label;
 export const DEFAULT_MODEL: Model = "claude-opus-5-5";
 
 export const EFFORTS: { id: Effort; label: string; description: string }[] = [

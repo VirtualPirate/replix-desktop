@@ -101,7 +101,7 @@ jobs:
       # onnxruntime, extraResources (skill, render, music). Linux only: fake-claude.mjs is a shebang script.
       # The app gets --no-sandbox from the script, so Ubuntu's AppArmor userns rule doesn't matter.
       # The e2e reads the videos with ffprobe, which the runner image lacks (the app's ffmpeg-static has none).
-      - name: E2E (packaged app, fake Claude)
+      - name: E2E (packaged app, fake agents)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
@@ -139,6 +139,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run check:agents
       - run: npm run check:db
       - run: node --experimental-strip-types src/renderer/src/lib/db-sync.check.mjs
       - run: node src/main/render/zoom.check.mjs

@@ -14,6 +14,7 @@ export function Menu({
   header,
   footer,
   disabled = false,
+  onOpen,
   align,
   className,
 }: {
@@ -22,11 +23,12 @@ export function Menu({
   /** `description` is a line under the item's label; `checked` makes the items a single choice (radio items with a check). */
   items: { label: string; onSelect: () => void; icon?: ReactNode; danger?: boolean; description?: string; checked?: boolean }[];
   triggerClassName?: string;
-  /** Non-interactive content above the items, e.g. a title. */
+  /** Content above the items, e.g. a title and agent switch. */
   header?: ReactNode;
   /** Non-interactive note below the items. */
   footer?: ReactNode;
   disabled?: boolean;
+  onOpen?: () => void;
   /** An anchor name (e.g. "--composer") whose right edge the menu lines up with, instead of the trigger's. */
   align?: string;
   className?: string;
@@ -38,7 +40,7 @@ export function Menu({
 
   /** Focuses the item `dir` steps from the focused one (wrapping), or the first/last. */
   const moveFocus = (dir: 1 | -1 | "first" | "last") => {
-    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem], [role=radio]") ?? [])];
     const i = dir === "first" ? 0 : dir === "last" ? els.length - 1 : (els.indexOf(document.activeElement as HTMLElement) + dir + els.length) % els.length;
     els[i]?.focus();
   };
@@ -67,7 +69,7 @@ export function Menu({
         onToggle={(e) => {
           setOpen(e.newState === "open");
           // The checked item, else the first.
-          if (e.newState === "open") (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
+          if (e.newState === "open") { onOpen?.(); (list.current?.querySelector<HTMLElement>('[role=menuitemradio][aria-checked=true]') ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus(); }
         }}
         onKeyDown={(e) => {
           if (!(e.key in KEYS)) return;
