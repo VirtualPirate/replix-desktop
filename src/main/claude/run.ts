@@ -31,17 +31,18 @@ export type RunOptions = {
 
 /* ---------------- the skill ---------------- */
 
-/** Fresh copy of the bundled skill into <projectDir>/<root>/skills (app updates win), the only one there.
+/** Fresh copy of the bundled skill into <cwd>/<root>/skills (app updates win), the only one there. `cwd`: the
+ *  agent's, the project dir (Claude Code) or v<N>/work (Codex).
  *  `root`: where the agent looks for project skills (Claude Code `.claude`, Codex `.agents`). */
-export function installSkill(skillSrc: string, projectDir: string, root = ".claude") {
-  const dest = join(projectDir, root, "skills", basename(skillSrc));
+export function installSkill(skillSrc: string, cwd: string, root = ".claude") {
+  const dest = join(cwd, root, "skills", basename(skillSrc));
   rmSync(dirname(dest), { recursive: true, force: true });
   // The agent can write in this folder; what an earlier run left in .claude (settings, subagents, commands, rules)
   // or .codex must not change the next job. `skills` stays: another demo's job may be running its skill. Instruction
   // files (CLAUDE.md, AGENTS.md) are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS, project_doc_max_bytes=0).
-  const claude = join(projectDir, ".claude");
+  const claude = join(cwd, ".claude");
   const left = existsSync(claude) ? readdirSync(claude).filter((f) => f !== "skills").map((f) => join(claude, f)) : [];
-  for (const f of [...left, join(projectDir, ".codex")]) rmSync(f, { recursive: true, force: true });
+  for (const f of [...left, join(cwd, ".codex")]) rmSync(f, { recursive: true, force: true });
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(skillSrc, dest, { recursive: true });
   return dest;

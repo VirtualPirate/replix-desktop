@@ -70,11 +70,14 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
   `skillDir` in `src/main/paths.ts`): `resources/skill/create-product-demo-video/` (walkthrough) and
   `create-polished-demo-video/` (polished), each with SKILL.md,
   `assets/skeleton.html` with the playback engine that records `window.__timeline`, and `scripts/progress.mjs`.
-  The job's skill alone is copied into `<userData>/projects/<id>/.claude/skills/` (Claude Code) or `.agents/skills/`
-  (Codex, `main/claude/codex.ts`) on every job start. The agent runs with the project folder as cwd and the
-  user's repo read-only (Claude Code: `--add-dir` with deny rules; Codex: its sandbox reads anywhere), and writes only
-  `demos/<demoId>/v<N>/index.html` (or `reply.txt`, its answer to a prompt the page can't do). The timeline
-  (captions, pointer) is the contract between the skeleton and the render engine.
+  The job's skill alone is copied on every job start into `<userData>/projects/<id>/.claude/skills/` (Claude Code,
+  which runs with the project folder as cwd) or `demos/<demoId>/v<N>/work/.agents/skills/` (Codex,
+  `main/claude/codex.ts`, which runs in that `work/` folder, all its sandbox can write). The user's repo is read-only
+  (Claude Code: `--add-dir` with deny rules; Codex: its sandbox reads anywhere). The agent writes only `out`, the
+  version's `index.html` (Codex: `work/index.html`, which Replix copies out), or `reply.txt`, its answer to a prompt
+  the page can't do. Codex's sandbox can't start the render engine, so Replix runs its `timeline` and `frames` for it
+  (`main/claude/checks.ts`, `resources/skill/check.mjs`). The timeline (captions, pointer) is the contract between
+  the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
   (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp
   binaries are host-arch) and drafts the release on a tag; publishing it feeds the in-app updater and

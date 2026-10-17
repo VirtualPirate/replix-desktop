@@ -7,19 +7,20 @@ import { basename, join } from "node:path";
 import type { Agent, JobKind, Options } from "@shared/types";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { agentOf, modelAgent } from "@shared/options";
-import { projectDir, skillDir, versionDir } from "../paths";
+import { projectDir, resourcesDir, skillDir, versionDir } from "../paths";
 import { renderCommand, renderInChild, shellQuote as q } from "../render";
+import { readRegular, serveChecks } from "./checks";
 import { JobError, installSkill, isAbort, runClaude, type RunOptions } from "./run";
 import { runCodex } from "./codex";
 
-/** What differs per agent: where it finds project skills, how it runs and is prompted, its log, and whether its
- *  sandbox can start the render engine (Codex's can't: on macOS, Electron aborts under its Seatbelt profile; the
- *  skill then checks timing and layout by reading the page). */
-const RUNNERS: Record<Agent, { root: string; run: (o: RunOptions) => Promise<void>; prompt: (skill: string, job: string) => string; log: string; renders: boolean }> = {
-  claude: { root: ".claude", run: runClaude, prompt: (skill, job) => `/${basename(skill)} ${job}`, log: "claude.log", renders: true },
+/** What differs per agent: where it finds project skills, how it runs and is prompted, its log, and whether it runs
+ *  in an OS sandbox (`sandboxed`). Codex's writes anywhere in its cwd and can't start the render engine (on macOS,
+ *  Electron aborts under its Seatbelt profile): it gets v<N>/work/ as its cwd, and Replix runs its checks (checks.ts). */
+const RUNNERS: Record<Agent, { root: string; run: (o: RunOptions) => Promise<void>; prompt: (skill: string, job: string) => string; log: string; sandboxed: boolean }> = {
+  claude: { root: ".claude", run: runClaude, prompt: (skill, job) => `/${basename(skill)} ${job}`, log: "claude.log", sandboxed: false },
   // A linked mention picks this copy even when the user has a skill of the same name. A space in the path is fine
   // (Codex 0.163); `<path>` or a relative path isn't.
-  codex: { root: ".agents", run: runCodex, prompt: (skill, job) => `[$${basename(skill)}](${join(skill, "SKILL.md")}) ${job}`, log: "codex.log", renders: false },
+  codex: { root: ".agents", run: runCodex, prompt: (skill, job) => `[$${basename(skill)}](${join(skill, "SKILL.md")}) ${job}`, log: "codex.log", sandboxed: true },
 };
 
 type Emit = (e: JobEvent) => void;
@@ -137,23 +138,27 @@ function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
   };
 }
 
-/** Runs `work` while `{"t":"step","label"}` lines in a fresh progress.jsonl become steps: the newest is current, the rest done. */
-async function withSteps<T>(progress: string, ctx: Ctx, work: () => Promise<T>): Promise<T> {
-  writeFileSync(progress, "");
+/** Runs `work` while `{"t":"step","label"}` lines in fresh progress files become steps: the newest is current, the
+ *  rest done. Several files: a sandboxed agent's own and the render's (make). */
+async function withSteps<T>(progress: string[], ctx: Ctx, work: () => Promise<T>): Promise<T> {
+  for (const f of progress) writeFileSync(f, "");
   const labels: string[] = [];
   const send = (finished: boolean) => ctx.send({ type: "steps", steps: labels.map((label, k) => ({ label, done: finished || k < labels.length - 1 })) });
-  const t = tail(progress, (o) => {
-    if (o.t !== "step" || typeof o.label !== "string" || !o.label.trim()) return;
-    labels.push(o.label.trim());
-    send(false);
-  });
+  const tails = progress.map((f) =>
+    tail(f, (o) => {
+      if (o.t !== "step" || typeof o.label !== "string" || !o.label.trim()) return;
+      labels.push(o.label.trim());
+      send(false);
+    }),
+  );
+  const stop = () => tails.forEach((t) => t.stop());
   try {
     const result = await work();
-    t.stop();
+    stop();
     send(true);
     return result;
   } finally {
-    t.stop();
+    stop();
   }
 }
 
@@ -178,24 +183,33 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   } catch {
     throw new JobError("The project folder can't be found. Check that it still exists, then try again.");
   }
-  const cwd = projectDir(i.projectId);
   const agent = modelAgent(i.model);
   const runner = RUNNERS[agent];
-  const skill = installSkill(skillDir(i.style), cwd, runner.root);
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
-  const start = readFileSync(i.previous ?? join(skill, "assets", "skeleton.html"));
+  const start = readFileSync(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
   const dir = freshDir(i);
+  // A sandboxed agent can write anywhere in its cwd, links included: it gets work/, so nothing Replix writes after
+  // it (index.html, the video, the render's steps, the stills) can be a link it planted. Claude Code's rules let it
+  // write only `out` in the project dir.
+  const work = runner.sandboxed ? join(dir, "work") : null;
+  const cwd = work ?? projectDir(i.projectId);
+  const skill = installSkill(skillDir(i.style), cwd, runner.root);
   const html = join(dir, "index.html");
-  writeFileSync(html, start);
+  const out = work ? join(work, "index.html") : html;
+  writeFileSync(out, start);
   const progress = join(dir, "progress.jsonl");
+  const agentProgress = work ? join(work, "progress.jsonl") : progress;
   // The stills the agent checks are composed with the user's options (format, captions, zoom).
   const optionsFile = join(dir, "options.json");
   writeFileSync(optionsFile, JSON.stringify(i.options, null, 2));
+  const stills = join(dir, "stills");
   const cli = renderCommand();
   const progressCmd = `node ${q(join(skill, "scripts", "progress.mjs"))}`;
+  const checks = work ? { requests: join(work, "checks"), answers: join(dir, "checks"), page: out, html, stills, options: optionsFile } : null;
+  const checkCmd = checks ? `node ${q(join(resourcesDir(), "skill", "check.mjs"))} ${q(checks.requests)} ${q(checks.answers)}` : null;
   const jobFile = join(dir, "job.json");
   // Where the skill answers a prompt the page can't do (another style, a render option) instead of writing out.
-  const reply = join(dir, "reply.txt");
+  const reply = join(work ?? dir, "reply.txt");
   writeFileSync(
     jobFile,
     JSON.stringify(
@@ -204,32 +218,48 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
         prompt: i.prompt,
         history: i.history,
         ...(i.previous ? { previous: i.previous } : {}),
-        out: html,
+        out,
         reply,
         length: i.options.length,
         options: i.options,
         changed: i.changed,
         repo: i.folder,
-        progress,
+        progress: agentProgress,
         tools: {
-          progress: `${progressCmd} ${q(progress)}`,
-          ...(runner.renders ? { timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` } : {}),
+          progress: `${progressCmd} ${q(agentProgress)}`,
+          timeline: checkCmd ? `${checkCmd} timeline` : `${cli} timeline ${q(html)}`,
+          frames: checkCmd ? `${checkCmd} frames` : `${cli} frames ${q(html)} ${q(stills)} --options ${q(optionsFile)}`,
         },
       },
       null,
       2,
     ),
   );
-  return withSteps(progress, ctx, async () => {
-    await runner.run({ model: i.model, effort: i.effort, cwd, signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd], prompt: runner.prompt(skill, jobFile), logFile: join(dir, runner.log) });
-    if (readFileSync(html).equals(start)) {
-      let said = "";
-      try {
-        said = readFileSync(reply, "utf8").trim().slice(0, 400);
-      } catch { /* no reply: it just stopped */ }
+  // What a sandboxed agent left: plain files only (a link it planted or a FIFO is no page).
+  const read = (file: string, limit: number) => {
+    try {
+      return work ? readRegular(file, limit) : readFileSync(file);
+    } catch {
+      return null;
+    }
+  };
+  return withSteps([...new Set([agentProgress, progress])], ctx, async () => {
+    const served = checks ? serveChecks(checks, ctx.signal) : null;
+    try {
+      await runner.run({ model: i.model, effort: i.effort, cwd, signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd], prompt: runner.prompt(skill, jobFile), logFile: join(dir, runner.log) });
+    } finally {
+      await served?.stop();
+    }
+    const page = read(out, 64 << 20);
+    if (!page || page.equals(start)) {
+      const said = read(reply, 64 << 10)?.toString("utf8").trim().slice(0, 400); // none: it just stopped
       throw new JobError(said || `${agentOf(agent).name} stopped before it wrote index.html.`);
     }
+    if (work) writeFileSync(html, page);
     return record(dir, i.options, progress, ctx.signal);
+  }).finally(() => {
+    // The version keeps what a Claude Code one has (index.html, stills, logs); work/ was the agent's scratch.
+    if (checks) for (const f of [work!, checks.answers]) rmSync(f, { recursive: true, force: true });
   });
 }
 
@@ -240,5 +270,5 @@ async function render(i: RenderInput, ctx: Ctx): Promise<RenderResult> {
   const dir = freshDir(i);
   writeFileSync(join(dir, "index.html"), start);
   const progress = join(dir, "progress.jsonl");
-  return withSteps(progress, ctx, () => record(dir, i.options, progress, ctx.signal));
+  return withSteps([progress], ctx, () => record(dir, i.options, progress, ctx.signal));
 }

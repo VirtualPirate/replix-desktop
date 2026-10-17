@@ -1,7 +1,7 @@
 // Runs the Codex CLI headlessly (`codex exec --json`) and resolves when it finished successfully. Every make job
 // with a Codex model goes through here. Codex has no per-command allowlist: its boundary is the sandbox
-// (workspace-write rooted at the cwd: it reads anywhere, writes only in the project dir, not even the temp dirs, no
-// network). Never `--add-dir` the user's repo (that makes it writable) and never `danger-full-access`.
+// (workspace-write rooted at the cwd: it reads anywhere, writes only in its v<N>/work folder (index.ts), not even the
+// temp dirs, no network). Never `--add-dir` the user's repo (that makes it writable) and never `danger-full-access`.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -72,7 +72,7 @@ function buildArgs(o: RunOptions): string[] {
   // `o.effort` (one of EFFORTS) were checked in jobs:start.
   // Nothing from the user's account or setup either: no apps/connectors (codex_apps, the only MCP server left once
   // config is ignored), plugins, browser or computer use, install suggestions; no bundled or user skills, only
-  // the project's .agents/skills.
+  // the job's .agents/skills (in its cwd).
   const off = ["hooks", "apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "tool_suggest", "skill_mcp_dependency_install"];
   const skills = userSkills().map((p) => `{path=${JSON.stringify(p)},enabled=false}`);
   return ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules", ...off.flatMap((f) => ["--disable", f]),

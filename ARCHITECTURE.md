@@ -112,13 +112,12 @@ original's files). Check: `npm run check:db`.
 ```
 <userData>/
   replix.db
-  projects/<projectId>/                          the agent's cwd; the user's repo is read-only (Claude: --add-dir; Codex: its sandbox)
+  projects/<projectId>/                          Claude Code's cwd; the user's repo is read-only (--add-dir with deny rules)
     .claude/skills/<skill>/                      Claude Code's copy of the job's style's skill, alone: the folder is emptied
-                                                 and copied from resources/skill on every job start (app updates win)
-    .agents/skills/<skill>/                      Codex's copy, the same way (where Codex finds project skills); a job start
-                                                 also removes everything in .claude/ but skills/ (settings, subagents,
-                                                 commands, rules) and .codex/ an earlier run left. CLAUDE.md and AGENTS.md
-                                                 are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, project_doc_max_bytes=0)
+                                                 and copied from resources/skill on every job start (app updates win); a
+                                                 job start also removes everything in .claude/ but skills/ (settings,
+                                                 subagents, commands, rules) and .codex/ an earlier run left. CLAUDE.md and
+                                                 AGENTS.md are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, project_doc_max_bytes=0)
     demos/<demoId>/v<N>/                         one folder per version; older ones never change
       job.json  progress.jsonl                   make job only (reply.txt too, when the skill answers instead)
       claude.log | codex.log                     make job: the agent's raw output (stream-json / JSONL) and stderr
@@ -126,6 +125,10 @@ original's files). Check: `npm run check:db`.
       options.json                               what it is rendered with (written before the agent runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
       stills/                                    PNGs the agent rendered to check its work
+      work/                                      Codex job only, while it runs: Codex's cwd and all it can write (out,
+                                                 reply.txt, its progress.jsonl, .agents/skills/<skill>/ the way Codex
+                                                 finds project skills, checks/ requests); removed when the job ends
+      checks/                                    Codex job only, while it runs: Replix's answers to its checks
 ```
 
 `rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only on host
@@ -171,31 +174,38 @@ codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --ignor
            -c skills.bundled.enabled=false -c 'skills.config=[{path="<each user SKILL.md>",enabled=false}, …]'
            -c project_doc_max_bytes=0 -c developer_instructions="<ignore AGENTS.md: a Replix job>"
            -s workspace-write -c sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.exclude_tmpdir_env_var=true
-           -c approval_policy="never" -C <project dir>
+           -c approval_policy="never" -C <v<N>/work>
            -m <a model its debug models lists> -c model_reasoning_effort="<low|medium|high|xhigh|max>" -
-stdin: [$<skill folder>](<project dir>/.agents/skills/<skill folder>/SKILL.md) <v<N>/job.json>
+stdin: [$<skill folder>](<v<N>/work>/.agents/skills/<skill folder>/SKILL.md) <v<N>/job.json>
 ```
 
 The linked mention picks Replix's copy even when the user has a skill of the same name (`$name` alone is ambiguous
 then); a space in the path is fine, `<path>` or a relative path isn't (Codex 0.163). The user's config, rules and hooks
 are left out, except what sign-in and the model provider need: `cli_auth_credentials_store`, `forced_login_method`,
 `forced_chatgpt_workspace_id`, `model_provider`, `openai_base_url` and `[model_providers.*]` are carried over as `-c`
-(one-line values; auth itself is `$CODEX_HOME/auth.json` or the keyring). No AGENTS.md from the project dir
+(one-line values; auth itself is `$CODEX_HOME/auth.json` or the keyring). No AGENTS.md from its cwd
 (`project_doc_max_bytes=0`), so a run can't leave instructions for the next; Codex has no switch for
 `$CODEX_HOME/AGENTS.md`, so a developer instruction says to ignore it. So is everything from the user's account or setup: apps/connectors (`codex_apps`, the only MCP server left
 once config is ignored), plugins and their skills, browser and computer use, install suggestions, Codex's bundled
 skills, and the user's own skills: Codex has no switch for a whole skill root, so the runner walks `$CODEX_HOME/skills`
 and `~/.agents/skills` as Codex does (symlinks followed, hidden folders skipped) and disables every `SKILL.md` by path.
-The job sees one skill, the project's `.agents/skills/<skill>`. Still on (Codex's own tools, not user extras): web
+The job sees one skill, `work/.agents/skills/<skill>`. Still on (Codex's own tools, not user extras): web
 search (`web.run`) and image generation, the goal tools, and the MCP resource tools (`list_mcp_resources`, …), which
 have no server behind them now. **Security:** Claude Code runs with a Bash allowlist; Codex has no per-command allowlist, so its boundary is
-the sandbox: `workspace-write` rooted at the project dir reads anywhere (the user's repo) but writes only there (not
+the sandbox: `workspace-write` rooted at `v<N>/work` reads anywhere (the user's repo) but writes only there (not
 the temp dirs, where a repo could live; `.agents/` and `.codex/` there stay read-only), with the network off. The user's repo is never `--add-dir` (that would make it writable) and the
-sandbox is never `danger-full-access`. On macOS that sandbox (Seatbelt) also keeps the render CLI from starting: Electron
-aborts (exit 134; denied `mach-lookup` of `com.apple.windowserver.active` and the CoreServices daemons). So a Codex
-job's `tools` lists only `progress` (node, works there), and the skill checks timing (the sum of `play()`'s waits
-against `length` and the caption holds) and layout (the markup and CSS) by reading the page instead of `timeline`
-and `frames`. Replix itself renders the page outside the sandbox.
+sandbox is never `danger-full-access`. Codex's shell can make links and FIFOs where it writes, so nothing Replix writes
+after it starts lives in `work/`: Replix reads `out` and `reply` from there as plain files only (`O_NOFOLLOW`,
+non-blocking, size-capped; a link or FIFO counts as no page), copies the page to `v<N>/index.html` and renders that.
+On macOS that sandbox (Seatbelt) also keeps the render CLI from starting: Electron aborts (exit 134; denied
+`mach-lookup` of `com.apple.windowserver.active` and the CoreServices daemons). So a Codex job's `timeline` and
+`frames` run `resources/skill/check.mjs` (node, works there), which asks Replix to run them (`main/claude/checks.ts`):
+it writes `{"tool","args"}` to `work/checks/<uuid>.json` and waits (up to 11 minutes) for `v<N>/checks/<uuid>.json`,
+`{"code","stdout","stderr"}`, then prints that and exits with the code. Replix polls every 200 ms and answers one
+request at a time: `timeline` takes no arguments, `frames` one list of up to 30 times; anything else gets exit code 2
+and a usage line. It copies `out` to `v<N>/index.html`, runs the render CLI on that (stills into `v<N>/stills`, the
+user's options) and answers with what it printed, the same output Claude Code gets. A check is stopped after 10 minutes,
+and when the run ends. `work/` and `checks/` are removed when the job ends.
 Codex's `--json` events: `thread.started`, `turn.started`, `item.started`/`item.completed` (`agent_message`,
 `command_execution`, …), then `turn.completed` (success) or `turn.failed` (`error.message`); `error` events can be
 transient (more events follow), so a failure's message comes from the last error, else the end of stderr.
@@ -216,23 +226,25 @@ new demo and pick <Full name>."; a render option request names the option in the
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
-  "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point
-  "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged
+  "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point (Codex: …/v2/work/index.html)
+  "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
   "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 60, "autoZoom": true, … },   // info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
-  "progress": "/…/v2/progress.jsonl",
+  "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl
   "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …",
              "frames": "<render cli> frames … …/stills --options …/options.json" }   // the agent appends the times
-  // A Codex job gets only "progress": its sandbox can't start the render engine (see the security note above).
+  // Codex: "timeline" and "frames" are `node …/check.mjs …/work/checks …/checks timeline|frames` (Replix runs them;
+  // see the security note above), with the same output.
 }
 ```
 
 ### progress.jsonl
 
 One line per step, appended by the skill (`node scripts/progress.mjs <file> "<label>"`) and then by the render
-engine. Main tails the file; each line becomes the current step of the run card and the earlier ones are done.
+engine. Main tails the file; each line becomes the current step of the run card and the earlier ones are done. A
+Codex job has two: the skill's is `work/progress.jsonl`, the render engine's `v<N>/progress.jsonl`; main tails both.
 
 ```jsonl
 {"t":"step","label":"Finding the screens for this flow"}

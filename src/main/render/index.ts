@@ -336,26 +336,21 @@ export function renderCommand(): string {
   return renderArgv().map(shellQuote).join(" ");
 }
 
-/** renderVideo in a child process (the render CLI's `video` command). */
-export function renderInChild(o: VideoOptions): Promise<VideoResult> {
-  const out = resolve(o.out);
-  const optionsFile = join(dirname(out), "options.json");
-  mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(optionsFile, JSON.stringify(o.options, null, 2));
+/** The render CLI in a child process: `args` after `--replix-render`. Resolves with its exit code and output once
+ *  it has exited; rejects if `signal` stopped it. */
+export function runRenderCli(args: string[], signal?: AbortSignal): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const [exe, ...base] = renderArgv();
-  const args = [...base, "video", resolve(o.html), "--options", optionsFile, "--out", out];
-  if (o.progress) args.push("--progress", resolve(o.progress));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolvePromise, reject) => {
-    if (o.signal?.aborted) return reject(o.signal.reason);
+    if (signal?.aborted) return reject(signal.reason);
     // Own process group: a stop reaches its ffmpeg and Chromium helpers too.
-    const child = spawn(exe, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(exe, [...base, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     const untrack = trackGroup(child.pid);
     let stdout = "";
-    let err = "";
+    let stderr = "";
     child.stdout.on("data", (b) => (stdout += b));
-    child.stderr.on("data", (b) => (err = (err + b).slice(-8000)));
+    child.stderr.on("data", (b) => (stderr = (stderr + b).slice(-8000)));
     // SIGTERM lets the CLI clean up (it exits within 3 s, also when the app quits now); SIGKILL if it doesn't.
     const kill = (sig: NodeJS.Signals) => {
       try {
@@ -368,22 +363,34 @@ export function renderInChild(o: VideoOptions): Promise<VideoResult> {
       kill("SIGTERM");
       setTimeout(() => child.exitCode === null && kill("SIGKILL"), 5000).unref();
     };
-    o.signal?.addEventListener("abort", stop, { once: true });
+    signal?.addEventListener("abort", stop, { once: true });
     child.on("error", reject);
     child.on("close", (code) => {
       untrack();
-      o.signal?.removeEventListener("abort", stop);
-      if (o.signal?.aborted) return reject(o.signal.reason);
-      const last = stdout.trim().split("\n").pop() ?? "";
-      if (code === 0) {
-        try {
-          return resolvePromise(JSON.parse(last) as VideoResult);
-        } catch {
-          /* fall through */
-        }
-      }
-      const msg = err.split("\n").filter((l) => /error/i.test(l) && !/^\[\d+:/.test(l)).pop() || err.trim().split("\n").pop() || `exit ${code}`;
-      reject(new Error(`Rendering failed: ${msg.replace(/^replix-render: (error: )?/, "")}`));
+      signal?.removeEventListener("abort", stop);
+      if (signal?.aborted) return reject(signal.reason);
+      resolvePromise({ code, stdout, stderr });
     });
   });
+}
+
+/** renderVideo in a child process (the render CLI's `video` command). */
+export async function renderInChild(o: VideoOptions): Promise<VideoResult> {
+  const out = resolve(o.out);
+  const optionsFile = join(dirname(out), "options.json");
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(optionsFile, JSON.stringify(o.options, null, 2));
+  const args = ["video", resolve(o.html), "--options", optionsFile, "--out", out];
+  if (o.progress) args.push("--progress", resolve(o.progress));
+  const { code, stdout, stderr } = await runRenderCli(args, o.signal);
+  const last = stdout.trim().split("\n").pop() ?? "";
+  if (code === 0) {
+    try {
+      return JSON.parse(last) as VideoResult;
+    } catch {
+      /* fall through */
+    }
+  }
+  const msg = stderr.split("\n").filter((l) => /error/i.test(l) && !/^\[\d+:/.test(l)).pop() || stderr.trim().split("\n").pop() || `exit ${code}`;
+  throw new Error(`Rendering failed: ${msg.replace(/^replix-render: (error: )?/, "")}`);
 }

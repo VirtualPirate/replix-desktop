@@ -6,6 +6,8 @@
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
 // `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).
+// After writing job.out it runs tools.timeline and tools.frames (Replix runs them outside the sandbox) and a frames
+// call with extra arguments, which Replix must refuse; a check that goes the other way fails the run.
 // Env:
 //   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds} per run (--version and debug models calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
@@ -93,7 +95,7 @@ if (replyOnce && existsSync(replyOnce)) {
   process.exit(0);
 }
 
-const v = Number(job.out.match(/v(\d+)[\\/]index\.html$/)?.[1] ?? 1);
+const v = Number(job.out.match(/v(\d+)[\\/](?:work[\\/])?index\.html$/)?.[1] ?? 1); // Codex's out is v<N>/work/index.html
 tool("Read", { file_path: jobFile });
 say(job.previous ? `I'll edit v${v - 1} into v${v}.` : "I'll build v1 from the skeleton.");
 const steps = job.previous
@@ -114,6 +116,17 @@ for (const [k, label] of steps.entries()) {
 
 tool("Write", { file_path: job.out, content: "…" });
 if (!nowrite) writeFileSync(job.out, demo(readFileSync(job.out, "utf8")));
+if (codex && !nowrite)
+  for (const [command, ok] of [[job.tools.timeline, true], [`${job.tools.frames} 1,2`, true], [`${job.tools.frames} 1 --out /tmp/x`, false]]) {
+    tool("Bash", { command });
+    let passed = true;
+    try {
+      execSync(command, { stdio: "pipe" });
+    } catch {
+      passed = false;
+    }
+    if (passed !== ok) fail(`${command}: ${ok ? "failed" : "wasn't refused"}`);
+  }
 say(`v${v} is ready: about ${job.length ?? 12} seconds.`);
 result(false, "Done.");
 process.exit(0);

@@ -831,10 +831,12 @@ const run = {
     let r = runs().at(-1);
     const a = r?.argv ?? [];
     const after = (f) => a[a.indexOf(f) + 1];
+    const v = latest(d);
+    const vdir = versionDir(d, v.number);
     check("Send with GPT-6.1-Sol runs Codex with -m gpt-6.1-sol and the demo's effort",
       runs().length === n + 1 && r.agent === "codex" && after("-m") === "gpt-6.1-sol" && r.effort === d.effort && a.includes(`model_reasoning_effort="${d.effort}"`), JSON.stringify(a));
-    check("Codex: exec --json, workspace-write in the project dir, user config/rules/hooks, apps, plugins, browser/computer use and bundled/user skills off; the repo never in argv",
-      a[0] === "exec" && a.includes("--json") && after("-s") === "workspace-write" && after("-C") === join(userData, "projects", d.projectId)
+    check("Codex: exec --json, workspace-write in v<N>/work, user config/rules/hooks, apps, plugins, browser/computer use and bundled/user skills off; the repo never in argv",
+      a[0] === "exec" && a.includes("--json") && after("-s") === "workspace-write" && after("-C") === join(vdir, "work")
         && ["--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "skills.bundled.enabled=false"].every((f) => a.includes(f))
         && ["hooks", "apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "tool_suggest", "skill_mcp_dependency_install"].every((f) => a.some((x, i) => x === f && a[i - 1] === "--disable"))
         && a.some((x) => x.startsWith("skills.config=["))
@@ -843,11 +845,16 @@ const run = {
       a.includes('cli_auth_credentials_store="keyring" # sign-in') && a.includes('model_providers.corp.base_url="https://llm.example.com/v1"') && !a.some((x) => /^(model=|mcp_servers)/.test(x))
         && ["project_doc_max_bytes=0", "sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true"].every((f) => a.includes(f))
         && a.some((x) => x.startsWith("skills.config=[") && x.includes(JSON.stringify(join(codexHome, "skills", "mine", "SKILL.md")))), JSON.stringify(a));
-    check("Codex gets [$<skill>](<project>/.agents/skills/<skill>/SKILL.md) <job.json>",
-      r.skill === "create-product-demo-video" && r.skillPath === join(userData, "projects", d.projectId, ".agents", "skills", "create-product-demo-video", "SKILL.md") && !!r.job, r.prompt);
-    check("a Codex job.json's tools: only progress (its sandbox can't run the render engine)", Object.keys(r.job?.tools ?? {}).join() === "progress", JSON.stringify(Object.keys(r.job?.tools ?? {})));
-    const v = latest(d);
-    check("the Codex version is made, logged to codex.log", v.number === latest(d0).number + 1 && existsSync(v.video) && existsSync(join(versionDir(d, v.number), "codex.log")) && !existsSync(join(versionDir(d, v.number), "claude.log")));
+    check("Codex gets [$<skill>](<v<N>/work>/.agents/skills/<skill>/SKILL.md) <job.json>",
+      r.skill === "create-product-demo-video" && r.skillPath === join(vdir, "work", ".agents", "skills", "create-product-demo-video", "SKILL.md") && !!r.job, r.prompt);
+    check("a Codex job.json: out, reply and progress in work/; timeline and frames through Replix (check.mjs)",
+      Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames" && ["out", "reply", "progress"].every((k) => dirname(r.job[k]) === join(vdir, "work"))
+        && /check\.mjs'? .* timeline$/.test(r.job.tools.timeline) && /check\.mjs'? .* frames$/.test(r.job.tools.frames), JSON.stringify(r.job?.tools));
+    check("the Codex version is made, logged to codex.log", v.number === latest(d0).number + 1 && existsSync(v.video) && existsSync(join(vdir, "codex.log")) && !existsSync(join(vdir, "claude.log")));
+    // The fake fails its run if a check fails or its frames call with extra arguments isn't refused.
+    check("Codex's checks ran in Replix (stills in v<N>/stills, a bad request refused); work/ and checks/ are gone",
+      existsSync(join(vdir, "stills")) && readdirSync(join(vdir, "stills")).filter((f) => f.endsWith(".png")).length === 2 && !existsSync(join(vdir, "work")) && !existsSync(join(vdir, "checks")),
+      existsSync(vdir) ? readdirSync(vdir).join() : "no version folder");
     check("the model is stored per demo and remembered", d.model === "gpt-6.1-sol" && (await db()).settings.model === "gpt-6.1-sol");
 
     // 4: back to a Claude model: the next version runs Claude Code.

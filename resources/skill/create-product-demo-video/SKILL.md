@@ -28,7 +28,7 @@ You get the path of a `job.json` (after `/create-product-demo-video`, or after a
 | `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
-| `tools` | Shell commands: `progress`, and `timeline` and `frames` when your sandbox can run the render engine (else they're absent). Run each exactly as given and append your arguments. |
+| `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a
@@ -49,7 +49,8 @@ What you can do:
     with Write and Edit.
   - A shell and `apply_patch` (Codex): the shell is sandboxed (writes only in the working folder, no temp dirs, no
     network). Read with `rg`, `ls` and `sed -n`; change `out` and write `reply` with `apply_patch`, never with a
-    redirect, a heredoc or a script.
+    redirect, a heredoc or a script. `tools.timeline` and `tools.frames` have Replix render outside the sandbox
+    and can take minutes: run them with a 10-minute timeout.
 - Nobody answers questions: the run is headless. If the prompt is vague ("show off the product"), pick the
   narrowest complete flow that ends in visible value and build it.
 - The page is self-contained: inline CSS, JS and SVG, no external URL except Google Fonts. No `file://` or repo
@@ -122,7 +123,7 @@ period, and say what you are doing for the user: no file names, no jargon.
 
 ## Length
 
-- `length` set: the total duration (`duration` in `tools.timeline`, else your sum of the costs below) is within ±10 % of it. Aim at it.
+- `length` set: the total duration (`duration` in `tools.timeline`) is within ±10 % of it. Aim at it.
 - `length` is `null` (Auto): what the flow needs, usually 30–60 s; a short flow can be 15–25 s.
 - Empty `prompt` (only Length changed): retime `out`. Keep the flow, scenes and caption text; change waits,
   pointer move times and typing speed, spread evenly. Shorter: trim holds toward the minimums (the caption
@@ -130,7 +131,7 @@ period, and say what you are doing for the user: no file names, no jargon.
   with their captions. Longer: lengthen holds and slow the moves; never add screens or steps.
 - What things cost: `wait(ms)` ms; `moveTo(sel, ms)` ms + 80, plus 750 when it scrolls first; `click(sel)`
   350; `tap(sel, ms)` both; `type(el, text, ms)` ms per character; `scene`, `say`, `hush`, `place`,
-  `hideCursor` 0. Add them up to plan; `tools.timeline` gives the real number (without it, your sum is the number).
+  `hideCursor` 0. Add them up to plan; `tools.timeline` gives the real number.
 
 ## Captions
 
@@ -143,8 +144,8 @@ draws no caption itself.
 - The voice reads the text as written: no symbols, paths, shortcuts or emoji (`⌘K`, `/settings`, `→`).
 - **Hold rule: every caption stays up at least 1.2 s + 0.45 s per word** (words are whitespace-separated):
   3 words 2.55 s, 7 words 4.35 s, 12 words 6.6 s. That is the slowest voice's clip plus a small margin. It
-  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`,
-  when you have it, warns about every caption below it.
+  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`
+  warns about every caption below it.
 - Each step's hold is the larger of the caption rule and the pace (below).
 
 ## Engine API
@@ -170,22 +171,13 @@ marks the run done.
 
 This is not optional: it is how layout bugs get caught. Report "Checking stills" while you do it.
 
-**No `timeline` or `frames` in `tools`** (your sandbox can't run the render engine): skip steps 1–4 and check by
-reading instead. Report "Checking timing" while you do it.
-- Re-read `out` in full. Add up `play()` with the costs in [Length](#length): the total against `length`
-  (±10 %), and each caption's hold (its `say()` to the next `say()`, `hush()` or the end) against the hold rule.
-- Read the markup and CSS of every scene for layout: nothing overflows its box or the 1280×756 app area, nothing
-  is clipped at the fold or the stage edge or placed off stage, every `tap`/`moveTo` selector matches one visible
-  element, and no text sits in the bottom ~120px while a caption is up.
-- Fix and re-read until clean.
-
 1. **Timeline.** Run `<tools.timeline>`. It prints the timeline (captions with start and end, pointer moves
    and clicks with target boxes, the duration) and warnings. Fix every warning. Check the duration against
    the target, and that every click box is the element you meant: non-zero, inside the 1280×800 stage.
 2. **Stills.** Run `<tools.frames> <t1,t2,…>` with times in seconds, comma-separated, no spaces: the middle
    of each caption, about 0.1 s after each click, and the first second of each scene (6–12 times). It writes
    PNG stills composed the way the video will look (format, captions in the user's style, zoom) and prints
-   their paths. **Read every PNG.**
+   their paths. **Read every PNG** (Codex: open each with `view_image`).
 3. **Check each still:** no oversized icons, nothing clipped at the fold or the stage edge, the pointer lands
    on the element it claims to click, text isn't collapsed onto one line, the caption is readable and doesn't
    hide what the step is about, no `REPLACE:` text left, no missing fonts or icons.
@@ -223,7 +215,7 @@ Finish with one short line: what the video shows and how long it is.
   `new Date()` (write fixed dates).
 - **Captions cover part of the frame.** In 16:9 the stage fills the height, so a bottom caption sits over
   its lower edge. Keep what a step is about out of the bottom ~120px while its caption is up, and check it in
-  the stills (or the markup). Any other text there (a placeholder, hint, footer or input) collides with the caption
+  the stills. Any other text there (a placeholder, hint, footer or input) collides with the caption
   too: while a caption is up, move or trim it, or keep it empty.
 
 ## Pitfalls (all of these have bitten)
