@@ -1,11 +1,12 @@
 // Folders, the save dialog, and the rx-file:// protocol that serves files under <userData> (and the bundled
 // audio samples) to the renderer.
 import { app, BrowserWindow, dialog, net, protocol, shell } from "electron";
+import { randomUUID } from "node:crypto";
 import { promises as fs, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { FolderInfo } from "@shared/ipc";
-import { userData } from "./paths";
+import { imagesDir, userData } from "./paths";
 import { sampleFile } from "./render/audio";
 
 export async function pickFolder(win: BrowserWindow | null): Promise<FolderInfo | null> {
@@ -33,6 +34,15 @@ export async function saveFile(win: BrowserWindow | null, input: { defaultName: 
 }
 
 export const reveal = (path: string) => shell.showItemInFolder(resolve(path));
+
+/** A picture dropped on the chat → demos/<demoId>/images/<uuid>.<ext>, where a make job's job.json points Claude. */
+export async function addImage(projectId: string, demoId: string, ext: string, data: ArrayBuffer): Promise<string> {
+  const dir = imagesDir(projectId, demoId);
+  await fs.mkdir(dir, { recursive: true });
+  const file = join(dir, `${randomUUID()}.${ext}`);
+  await fs.writeFile(file, Buffer.from(data));
+  return file;
+}
 
 /* ---------------- rx-file:// ---------------- */
 

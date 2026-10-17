@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -45,7 +45,7 @@ const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
 const hangOnce = join(out, "hang-once");
 const replyOnce = join(out, "reply-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart";
+const ALL = "setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart";
 const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
@@ -321,6 +321,53 @@ const run = {
     check("v2 job.json: history = [v1 prompt], previous = v1's index.html", job?.history?.join() === PROMPT1 && job.previous === latest(d0).html, JSON.stringify(job?.history));
     check("v2 index.html differs from v1", readFileSync(latest(d).html, "utf8") !== readFileSync(latest(d0).html, "utf8"));
     check("toolbar reads v2", /\bv2\b/.test(await toolbarTag()));
+  },
+
+  async images() {
+    await openDemo();
+    const n = runs().length;
+    // Files built in the page, handed to the chat the way the OS hands them over: a drag (dragover, then drop) or a paste.
+    const files = (kind) => page.evaluateHandle(async (kind) => {
+      const dt = new DataTransfer();
+      if (kind === "text") dt.items.add(new File(["notes"], "notes.txt", { type: "text/plain" }));
+      else {
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [320, 200];
+        const g = c.getContext("2d");
+        g.fillStyle = kind === "paste" ? "#2a7" : "#e64";
+        g.fillRect(0, 0, 320, 200);
+        dt.items.add(new File([await new Promise((r) => c.toBlob(r, "image/png"))], `${kind}.png`, { type: "image/png" }));
+      }
+      return dt;
+    }, kind);
+    const thumbs = () => page.getByRole("list", { name: "Reference images" }).getByRole("img");
+    const dataTransfer = await files("drop");
+    await chat().dispatchEvent("dragover", { dataTransfer });
+    await sleep(200);
+    check("dragging files over the chat shows the drop overlay", /Drop images for Claude/.test(await chat().innerText()));
+    await shot("07b-drop-overlay");
+    await chat().dispatchEvent("drop", { dataTransfer });
+    await until(async () => (await thumbs().count()) === 1, { timeout: 5000, what: "dropped image" }).catch(() => {});
+    check("a dropped image shows in the composer, the overlay goes", (await thumbs().count()) === 1 && !/Drop images for Claude/.test(await chat().innerText()));
+    check("an image without text: Send is off, the prompt asks what it is for", (await sendButton().isDisabled()) && (await composer().getAttribute("placeholder")) === "Say what the images are for…");
+    await chat().dispatchEvent("drop", { dataTransfer: await files("text") });
+    await sleep(500);
+    check("a dropped non-image is refused with a toast", (await thumbs().count()) === 1 && (await page.getByText("Only PNG, JPEG, GIF and WebP images can be added.").count()) === 1);
+    const pasted = await files("paste");
+    await composer().evaluate((el, dt) => el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })), pasted);
+    await until(async () => (await thumbs().count()) === 2, { timeout: 5000, what: "pasted image" }).catch(() => {});
+    check("a pasted image is added too", (await thumbs().count()) === 2);
+    await page.getByRole("button", { name: "Remove reference image 2" }).click();
+    check("Remove takes an image out of the draft", (await thumbs().count()) === 1);
+    await shot("07c-image-draft");
+    const d = await sendAndWait("Use the colours of the attached image for the closing screen.");
+    await sleep(500);
+    await shot("07d-image-sent");
+    const job = runs().at(-1)?.job;
+    const sent = d.chat.findLast((m) => m.role === "user");
+    check("the image went to Claude: job.json images = the saved png", runs().length === n + 1 && job?.images?.length === 1 && /\/images\/[\w-]+\.png$/.test(job.images[0]) && existsSync(job.images[0]), JSON.stringify(job?.images));
+    check("the sent message keeps the image, the thread shows it", sent?.images?.join() === job?.images?.join() && (await chat().getByRole("img", { name: "Reference image 1" }).count()) === 1);
+    check("Send clears the composer's images", (await thumbs().count()) === 0);
   },
 
   async pills() {

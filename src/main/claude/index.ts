@@ -189,6 +189,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
         style: i.style,
         prompt: i.prompt,
         history: i.history,
+        images: i.images,
         ...(i.previous ? { previous: i.previous } : {}),
         out: html,
         reply,

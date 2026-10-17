@@ -44,6 +44,8 @@ export type MakeInput = JobBase & {
   prompt: string;
   /** Earlier prompts of this demo, oldest first, at most 5. */
   history: string[];
+  /** Reference pictures sent with this prompt (files.addImage paths). */
+  images: string[];
   /** The latest version's index.html, or null for v1. */
   previous: string | null;
   changed: OptionKey[];
@@ -100,6 +102,8 @@ export interface ReplixApi {
     /** Save dialog (REPLIX_SAVE_DIR answers it in tests) that copies `from`. Returns the saved path. */
     save(input: { defaultName: string; from: string }): Promise<string | null>;
     reveal(path: string): Promise<void>;
+    /** Saves a picture dropped on the chat into the demo's images/ folder (`type`: one of IMAGE_TYPES). Returns its path. */
+    addImage(input: { projectId: string; demoId: string; type: string; data: ArrayBuffer }): Promise<string>;
     /** URL the renderer can use in <img>/<video> for a local file (rx-file:// protocol, synchronous). */
     url(path: string): string;
   };
