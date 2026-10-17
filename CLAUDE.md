@@ -69,8 +69,9 @@ ARCHITECTURE.md.
   `skillDir` in `src/main/paths.ts`): `resources/skill/create-product-demo-video/` (walkthrough) and
   `create-polished-demo-video/` (polished), each with SKILL.md,
   `assets/skeleton.html` with the playback engine that records `window.__timeline`, and `scripts/progress.mjs`.
-  The job's skill alone is copied into `<userData>/projects/<id>/.claude/skills/` on every job start. Claude runs
-  with that folder as cwd and the user's repo as a read-only `--add-dir`, and writes only
+  The job's skill alone is copied into `<userData>/projects/<id>/.claude/skills/` (Claude Code) or `.agents/skills/`
+  (Codex, `main/claude/codex.ts`) on every job start. The agent runs with the project folder as cwd and the
+  user's repo read-only (Claude Code: `--add-dir` with deny rules; Codex: its sandbox reads anywhere), and writes only
   `demos/<demoId>/v<N>/index.html` (or `reply.txt`, its answer to a prompt the page can't do). The timeline
   (captions, pointer) is the contract between the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI

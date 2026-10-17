@@ -12,7 +12,8 @@ const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -
 export function arrowKeys(e: KeyboardEvent<HTMLElement>) {
   const items = [...e.currentTarget.children].filter((el): el is HTMLElement => /^(radio|tab)$/.test(el.getAttribute("role") ?? ""));
   const i = items.indexOf(document.activeElement as HTMLElement);
-  if (i < 0 || (!(e.key in STEP) && e.key !== "Home" && e.key !== "End")) return;
+  // A key the container's parent already handled (a menu's Up/Down) isn't the group's.
+  if (e.defaultPrevented || i < 0 || (!(e.key in STEP) && e.key !== "Home" && e.key !== "End")) return;
   e.preventDefault();
   const next = items[e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : (i + STEP[e.key] + items.length) % items.length];
   next.focus();

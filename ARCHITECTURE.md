@@ -1,7 +1,7 @@
 # Replix Desktop — architecture
 
-Electron app that turns a local project folder into a product demo video using the **Claude Code CLI**
-installed on the user's computer. One thing only: pick a folder, type a prompt, get a demo video, then refine
+Electron app that turns a local project folder into a product demo video using a coding agent installed on the
+user's computer: the **Claude Code CLI** or **Codex** (OpenAI's `codex` CLI). A demo's model decides which one runs. One thing only: pick a folder, type a prompt, get a demo video, then refine
 it with more prompts or option edits. Every message that runs makes a new version.
 
 ```
@@ -15,26 +15,27 @@ desktop/
       app.ts           app lifecycle, window, wires the modules below
       db/              node:sqlite database + migrations
       ipc/             ipcMain handlers for every ReplixApi method
-      cli.ts           finds `claude` and runs `claude --version`
+      cli.ts           finds `claude` and `codex` and runs `--version`
       updater.ts       app updates (electron-updater, the GitHub releases feed)
       files.ts         folder picker, save dialog, rx-file:// protocol
-      claude/          runs Claude Code (`claude -p … --output-format stream-json`) and the job manager
+      claude/          the job manager; runs Claude Code (`claude -p … --output-format stream-json`, run.ts) and
+                       Codex (`codex exec --json`, codex.ts)
       render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
     renderer/          React UI
   resources/
-    skill/<name>/                      the Claude Code skills shipped with the app, one per style
+    skill/<name>/                      the skills shipped with the app, one per style (both agents run them)
     render/                            the compositor page, the virtual clock, caption fonts
     music/                             licensed music beds
     voice-samples/                     one clip per voice for the Audio tab's preview (see its LICENSES.md)
     models/                            the Kokoro TTS model, not in git: `npm install` runs scripts/fetch-model.mjs
-  e2e/                 Playwright-for-Electron end-to-end flow + fake claude for fast runs
+  e2e/                 Playwright-for-Electron end-to-end flow + fake claude and codex for fast runs
 ```
 
 ## Process model
 
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
-  versions), the CLI and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
+  versions), the agents' CLIs (`cli`: Claude Code, `codex`) and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
@@ -42,11 +43,16 @@ desktop/
   or `polished`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
-- **Main** owns everything that touches the machine: the SQLite file, Claude Code processes, the render engine
+- **Agent and model** (`MODELS` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
+  (Opus, Sonnet, Haiku 5.5) or Codex (GPT-6-Astra, GPT-5.6-Sol/Terra/Luna). The model menu next to Send has a Claude
+  Code | Codex switch that only picks which list shows (it opens on the current model's agent); a row sets the demo's
+  model, so a demo can switch agents between versions. New demos start on the remembered model if its agent is
+  installed, else on Opus 5.5 when Claude Code is, else on GPT-6-Astra. App pages need at least one agent (setup).
+- **Main** owns everything that touches the machine: the SQLite file, the agents' processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
 - Quitting: main first asks the renderer to save what's pending (`db:flush`, answered with `db:flushed`, at most
-  2 s), then SIGKILLs the process groups of every Claude Code and render child (`main/children.ts`). A job
+  2 s), then SIGKILLs the process groups of every agent and render child (`main/children.ts`). A job
   killed that way is not resumed: on launch, a run card with no running job becomes an error card with
   **Try again**; it keeps the steps that finished.
 - Stop (the live run card's button, the preview's under "Making v1…", Video › Stop, `⌘.` / `Ctrl+.`) calls
@@ -62,8 +68,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 
 | Method | |
 |---|---|
-| `cli.detect()` | the Claude Code CLI (`{ version, path }`) or null |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, model, effort }` |
+| `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
@@ -72,9 +78,9 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
-`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), the style (one of `STYLES`: it picks the skill
-folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes and that every id
-is such an id (ids name folders).
+`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv; the model's `agent` picks the runner), the style (one of `STYLES`: it picks the skill
+folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
+is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model` or `effort`.
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
@@ -84,7 +90,7 @@ schema — never edit a shipped one. Migration 2 dropped the old app's tables (a
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, model, effort
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -102,15 +108,20 @@ original's files). Check: `npm run check:db`.
 ```
 <userData>/
   replix.db
-  projects/<projectId>/                          Claude's cwd; the user's repo is --add-dir, read-only
-    .claude/skills/<skill>/                      the job's style's skill, alone: the folder is emptied and copied from
-                                                 resources/skill on every job start (app updates win)
+  projects/<projectId>/                          the agent's cwd; the user's repo is read-only (Claude: --add-dir)
+    .claude/skills/<skill>/                      Claude Code's copy of the job's style's skill, alone: the folder is emptied
+                                                 and copied from resources/skill on every job start (app updates win)
+    .agents/skills/<skill>/                      Codex's copy, the same way (where Codex finds project skills); a job start
+                                                 also removes everything in .claude/ but skills/ (settings, subagents,
+                                                 commands, rules) and .codex/ an earlier run left. CLAUDE.md and AGENTS.md
+                                                 are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS=1, project_doc_max_bytes=0)
     demos/<demoId>/v<N>/                         one folder per version; older ones never change
-      job.json  progress.jsonl  claude.log       make job only (reply.txt too, when the skill answers instead)
-      index.html                                 the demo: Claude's transcription of the UI + play() script
-      options.json                               what it is rendered with (written before Claude runs: the stills use it)
+      job.json  progress.jsonl                   make job only (reply.txt too, when the skill answers instead)
+      claude.log | codex.log                     make job: the agent's raw output (stream-json / JSONL) and stderr
+      index.html                                 the demo: the agent's transcription of the UI + play() script
+      options.json                               what it is rendered with (written before the agent runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
-      stills/                                    PNGs Claude rendered to check its work
+      stills/                                    PNGs the agent rendered to check its work
 ```
 
 `rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only on host
@@ -126,8 +137,8 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 
 | Job | When | What |
 |---|---|---|
-| `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code process writes `v<N>/index.html`, then render |
-| `render` | only other pills are yellow | no Claude: the latest `index.html` copied to `v<N>/` and rendered with the new options |
+| `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
+| `render` | only other pills are yellow | no agent: the latest `index.html` copied to `v<N>/` and rendered with the new options |
 
 A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), `error` (its message) or `stopped`
 (the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
@@ -135,7 +146,7 @@ A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`),
 copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version for
-v2+), writes `job.json` and runs:
+v2+), writes `job.json` and runs the model's agent. A Claude model:
 
 ```
 claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
@@ -144,10 +155,50 @@ claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbos
        --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
 ```
 
-Every Send that runs Claude is a new process (no `--resume`). Read/Glob/Grep anywhere; Write/Edit only inside the
-cwd (deny rules on the project folder); Bash only `ls`, `wc`, the render CLI and `progress.mjs`. If `index.html`
-is unchanged when Claude exits, the run fails: its error is the trimmed `reply.txt` (first 400 characters) when the
-skill wrote one, else "Claude Code stopped before it wrote index.html.". Every skill writes `reply` instead of `out`
+Read/Glob/Grep anywhere; Write/Edit only inside the cwd (deny rules on the project folder); Bash only `ls`, `wc`, the
+render CLI and `progress.mjs`. Env `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`: no CLAUDE.md or rules from anywhere. A Codex
+model (prompt on stdin):
+
+```
+codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules
+           --disable hooks --disable apps --disable plugins --disable remote_plugin --disable browser_use
+           --disable browser_use_external --disable computer_use --disable tool_suggest --disable skill_mcp_dependency_install
+           [-c <sign-in and provider keys of $CODEX_HOME/config.toml>]
+           -c skills.bundled.enabled=false -c 'skills.config=[{path="<each user SKILL.md>",enabled=false}, …]'
+           -c project_doc_max_bytes=0 -c developer_instructions="<ignore AGENTS.md: a Replix job>"
+           -s workspace-write -c sandbox_workspace_write.exclude_slash_tmp=true -c sandbox_workspace_write.exclude_tmpdir_env_var=true
+           -c approval_policy="never" -C <project dir>
+           -m <gpt-6-astra|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna> -c model_reasoning_effort="<low|medium|high|xhigh|max>" -
+stdin: [$<skill folder>](<project dir>/.agents/skills/<skill folder>/SKILL.md) <v<N>/job.json>
+```
+
+The linked mention picks Replix's copy even when the user has a skill of the same name (`$name` alone is ambiguous
+then); a space in the path is fine, `<path>` or a relative path isn't (Codex 0.163). The user's config, rules and hooks
+are left out, except what sign-in and the model provider need: `cli_auth_credentials_store`, `forced_login_method`,
+`forced_chatgpt_workspace_id`, `model_provider`, `openai_base_url` and `[model_providers.*]` are carried over as `-c`
+(one-line values; auth itself is `$CODEX_HOME/auth.json` or the keyring). No AGENTS.md from the project dir
+(`project_doc_max_bytes=0`), so a run can't leave instructions for the next; Codex has no switch for
+`$CODEX_HOME/AGENTS.md`, so a developer instruction says to ignore it. So is everything from the user's account or setup: apps/connectors (`codex_apps`, the only MCP server left
+once config is ignored), plugins and their skills, browser and computer use, install suggestions, Codex's bundled
+skills, and the user's own skills: Codex has no switch for a whole skill root, so the runner walks `$CODEX_HOME/skills`
+and `~/.agents/skills` as Codex does (symlinks followed, hidden folders skipped) and disables every `SKILL.md` by path.
+The job sees one skill, the project's `.agents/skills/<skill>`. Still on (Codex's own tools, not user extras): web
+search (`web.run`) and image generation, the goal tools, and the MCP resource tools (`list_mcp_resources`, …), which
+have no server behind them now. **Security:** Claude Code runs with a Bash allowlist; Codex has no per-command allowlist, so its boundary is
+the sandbox: `workspace-write` rooted at the project dir reads anywhere (the user's repo) but writes only there (not
+the temp dirs, where a repo could live; `.agents/` and `.codex/` there stay read-only), with the network off. The user's repo is never `--add-dir` (that would make it writable) and the
+sandbox is never `danger-full-access`. On macOS that sandbox (Seatbelt) also keeps the render CLI from starting: Electron
+aborts (exit 134; denied `mach-lookup` of `com.apple.windowserver.active` and the CoreServices daemons). So a Codex
+job's `tools` lists only `progress` (node, works there), and the skill checks timing (the sum of `play()`'s waits
+against `length` and the caption holds) and layout (the markup and CSS) by reading the page instead of `timeline`
+and `frames`. Replix itself renders the page outside the sandbox.
+Codex's `--json` events: `thread.started`, `turn.started`, `item.started`/`item.completed` (`agent_message`,
+`command_execution`, …), then `turn.completed` (success) or `turn.failed` (`error.message`); `error` events can be
+transient (more events follow), so a failure's message comes from the last error, else the end of stderr.
+
+Every Send that runs an agent is a new process (no `--resume`, no Codex session kept). If `index.html` is unchanged
+when the agent exits, the run fails: its error is the trimmed `reply.txt` (first 400 characters) when the skill wrote
+one, else "Claude Code stopped before it wrote index.html." (or "Codex stopped …"). Every skill writes `reply` instead of `out`
 only when the prompt asks only for something the page must not do (another style, or a render option: voice, music,
 captions, format, frame rate, auto zoom): one or two plain sentences for the user. A style request after v1 gets
 "This demo is a <Short name>, and its style can't change. To get a <full name, lower case> of the same flow, start a
@@ -169,7 +220,8 @@ new demo and pick <Full name>."; a render option request names the option in the
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",
   "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …",
-             "frames": "<render cli> frames … …/stills --options …/options.json" }   // Claude appends the times
+             "frames": "<render cli> frames … …/stills --options …/options.json" }   // the agent appends the times
+  // A Codex job gets only "progress": its sandbox can't start the render engine (see the security note above).
 }
 ```
 
@@ -276,11 +328,12 @@ for that version.
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
-| `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`) |
+| `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
+| `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |
-| `REPLIX_FAKE_LOG=<file>` | fake-claude: append one JSON line per run (argv, model, effort, skill, prompt, job); it takes `/<any create-…-video skill> <job.json>` |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude/fake-codex: append one JSON line per run (agent, argv, model, effort, skill, skillPath, prompt, job); they take `/<any create-…-video skill> <job.json>` / `[$<skill>](<SKILL.md>) <job.json>` |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |
 | `REPLIX_FAKE_REPLY_ONCE=<file>` | fake-claude: if the file exists, delete it, write `job.reply` and leave `job.out` unchanged (one answered run) |

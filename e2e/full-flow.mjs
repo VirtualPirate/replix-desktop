@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // The Replix Desktop flow, driven like a user through the built app (Playwright for Electron), with
-// checks printed as PASS/FAIL. --fake uses e2e/fake-claude.mjs (seconds, no cost); --real runs the real
-// `claude` (minutes and money per version: ask first). One of the two is required.
+// checks printed as PASS/FAIL. --fake uses e2e/fake-claude.mjs and e2e/fake-codex.mjs (seconds, no cost);
+// --real runs the real `claude` and `codex` (minutes and money per version: ask first). One of the two is required.
 //
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
-// The fake logs every run to <out>/claude-runs.jsonl (REPLIX_FAKE_LOG): the checks read it and job.json.
+// The fakes log every run to <out>/claude-runs.jsonl (REPLIX_FAKE_LOG, `agent` says which): the checks read it and job.json.
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -45,8 +45,16 @@ const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
 const hangOnce = join(out, "hang-once");
 const replyOnce = join(out, "reply-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart";
-const phases = arg("phases", ALL).split(",");
+// --fake: Codex's home is this fixture, not the machine's: a config.toml with sign-in, provider and other keys, and a user skill.
+const codexHome = join(out, "codex-home");
+if (fake) {
+  mkdirSync(join(codexHome, "skills", "mine"), { recursive: true });
+  writeFileSync(join(codexHome, "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a user skill\n---\n");
+  writeFileSync(join(codexHome, "config.toml"), 'cli_auth_credentials_store = "keyring" # sign-in\nmodel = "o3"\n\n[model_providers.corp]\nbase_url = "https://llm.example.com/v1"\n\n[mcp_servers.x]\ncommand = "x"\n');
+}
+const ALL = "setup,project,rules,v1,v2,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex";
+// --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
+const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
 for (const d of [userData, shots, saves]) mkdirSync(d, { recursive: true });
@@ -80,11 +88,14 @@ async function until(fn, { timeout = 60_000, every = 300, what = "condition" } =
 let app, page;
 const consoleErrors = [];
 const mainErrors = [];
-async function launch() {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
+/** `extra`: env on top (e.g. a CLI that isn't there); `dir`: another profile. */
+async function launch(extra = {}, dir = userData) {
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: dir, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
   delete env.REPLIX_MODEL;
-  if (fake) env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", "fake-claude.mjs");
-  const exe = packaged || join(desktop, "node_modules", "electron", "dist", "electron");
+  // Both fakes: a --fake run must never reach the real `codex` this machine may have.
+  if (fake) Object.assign(env, { REPLIX_CLAUDE_BIN: join(desktop, "e2e", "fake-claude.mjs"), REPLIX_CODEX_BIN: join(desktop, "e2e", "fake-codex.mjs"), CODEX_HOME: codexHome });
+  Object.assign(env, extra);
+  const exe = packaged || require("electron"); // the npm package exports its binary's path (Electron.app on macOS)
   app = await _electron.launch({ executablePath: exe, args: packaged ? ["--no-sandbox"] : ["--no-sandbox", desktop], env, timeout: 60_000 });
   // Whole lines: ALSA writes its "ALSA lib …" prefix, message and newline as separate writes, so a chunk can be a bare fragment.
   let partial = "";
@@ -101,8 +112,8 @@ async function launch() {
   await page.setViewportSize({ width: 1440, height: 900 });
   await sleep(1000);
 }
-/** This checkout's live processes whose command line has `pattern` (`--`: it may start with dashes). */
-const procs = (pattern) => spawnSync("pgrep", ["-af", "--", pattern], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(desktop));
+/** This checkout's live processes whose command line has `pattern` (ps, not pgrep: macOS's pgrep prints no command lines). */
+const procs = (pattern) => spawnSync("ps", ["-A", "-ww", "-o", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(pattern) && l.includes(desktop));
 async function close() {
   await app.close();
   await sleep(1500);
@@ -174,7 +185,8 @@ const run = {
       return /Claude Code \d/.test(t) && t;
     }, { timeout: 30_000, what: "Claude Code detected" });
     await shot("02-setup");
-    check("setup finds Claude Code", /Claude Code \d+\.\d+/.test(txt), txt.replace(/\n+/g, " | ").slice(0, 160));
+    // --real needs only Claude Code (Codex is optional there, as in the app).
+    check(fake ? "setup finds Claude Code and Codex" : "setup finds Claude Code", /Claude Code \d+\.\d+/.test(txt) && (!fake || /Codex \d+\.\d+/.test(txt)), txt.replace(/\n+/g, " | ").slice(0, 160));
     await page.getByRole("button", { name: "Continue" }).click();
     await until(async () => page.url().endsWith("#/"), { what: "projects home" });
   },
@@ -338,7 +350,7 @@ const run = {
     const before = await demo();
     await sendButton().click();
     await until(async () => /Rendering v\d/.test(await chat().innerText()), { timeout: 10_000, what: "Rendering vN" });
-    check("settings-only Send says Claude isn't used", /Settings only, Claude isn.t used/.test(await chat().innerText()));
+    check("settings-only Send says no agent runs", /Settings only, no agent runs\./.test(await chat().innerText()));
     const d = await until(async () => {
       const x = await demo();
       return x.versions.length > before.versions.length && !(await jobsRunning()) && x;
@@ -390,13 +402,13 @@ const run = {
     await openDemo();
     await modelButton().click();
     await shot("11-model-menu");
-    const menu = await page.getByRole("menu").innerText();
+    const menu = await page.getByRole("dialog", { name: /^Model: / }).innerText();
     check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
       /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
     await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
     await effortButton().click();
     await shot("11b-effort-menu");
-    const efforts = await page.getByRole("menu", { name: / effort$/ }).innerText();
+    const efforts = await page.locator(".rx-menu:popover-open").innerText(); // the menu and its header
     check("effort menu lists Low…Max with descriptions, High checked",
       /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
         && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
@@ -508,7 +520,7 @@ const run = {
 
     // 5: Ctrl+. while typing.
     await sendHanging("Show the empty task list first.", `Stop making v${n + 1}`);
-    await composer().press("Control+.");
+    await composer().press("ControlOrMeta+."); // ⌘. on macOS
     await stoppedCard(n + 1);
     check("Ctrl+. in the prompt box stops the run", (await demo()).chat.at(-1)?.stopped === true);
     await chat().getByRole("button", { name: "Try again" }).click();
@@ -758,6 +770,155 @@ const run = {
     check("versions and chat survive a restart", d.versions.length === before.versions.length && d.chat.length === before.chat.length);
     check("toolbar reads the latest version after a restart", new RegExp(`\\bv${latest(d).number}\\b`).test(await toolbarTag()));
     check("no interrupted run after a clean restart", !d.chat.some((m) => m.role === "error" && /interrupted/.test(m.text)));
+  },
+
+  async codex() {
+    const missing = join(out, "no-such-cli"); // REPLIX_<…>_BIN pointing here: that agent isn't installed
+    const menu = () => page.getByRole("dialog", { name: /^Model: / }); // the agent switch and the models' menu
+    const agentRadio = (name) => menu().getByRole("radiogroup", { name: "Agent" }).getByRole("radio", { name, exact: true });
+    const rows = () => menu().getByRole("menuitemradio");
+    const mainText = async () => (await page.locator("main").innerText()).replace(/\s+/g, " ");
+    /** Settings › Check again; resolves when `want` shows on the page (Settings or its toast). */
+    const checkAgain = async (want) => {
+      await page.evaluate(() => (location.hash = "#/settings"));
+      await page.getByRole("button", { name: "Check again" }).click();
+      return until(async () => want.test(await page.locator("body").innerText()), { timeout: 15_000, what: String(want) }).catch(() => false);
+    };
+    /** A fresh profile up to the end of setup; returns the setup card's text once a CLI was found. */
+    const freshSetup = async (extra, name) => {
+      const dir = join(dirname(userData), name);
+      rmSync(dir, { recursive: true, force: true });
+      await close();
+      await launch(extra, dir);
+      if (page.url().includes("#/welcome")) await page.getByRole("button", { name: "Get started" }).click();
+      return until(async () => {
+        const t = await mainText();
+        return /\d+\.\d+\.\d+/.test(t) && t;
+      }, { timeout: 30_000, what: "an agent found" });
+    };
+
+    // 1: both found (Check again: one toast names both); Settings › Agents lists them.
+    check("Check again with both: Claude Code 2.1.296 and Codex 0.162.1 are ready", await checkAgain(/Claude Code 2\.1\.296 and Codex 0\.162\.1 are ready/));
+    await shot("27-settings-agents");
+    check("Settings › Agents: a row per agent, found", /Agents Status .* Claude Code 2\.1\.296 .* Codex 0\.162\.1 .*Check again/.test(await mainText()), await mainText());
+    check("the sidebar's Settings link reads Agents", await page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: "Agents" }).isVisible());
+
+    // 2: the menu opens on the current model's agent; the switch changes only the list.
+    const d0 = await openDemo();
+    await modelButton().click();
+    check("model menu opens on Claude Code: its 3 models and its footer",
+      (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 3 && /Runs in your Claude Code\. Settings-only changes don.t use it\./.test(await menu().innerText()));
+    await shot("28-model-menu-claude");
+    await agentRadio("Codex").click();
+    const names = await rows().allInnerTexts();
+    check("flipping to Codex keeps the menu open and lists its 4 models with its footer",
+      (await menu().isVisible()) && names.length === 4 && /^GPT-6-Astra\s+Most capable[\s\S]*GPT-5\.6-Sol[\s\S]*GPT-5\.6-Terra[\s\S]*GPT-5\.6-Luna/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
+    check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
+    await shot("29-model-menu-codex");
+    await agentRadio("Codex").focus();
+    await page.keyboard.press("ArrowLeft");
+    const flipped = (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 3;
+    await page.keyboard.press("ArrowDown");
+    check("keyboard: Left flips the switch, Down moves on to a model row", flipped && (await menu().isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute("role"))) === "menuitemradio");
+    await agentRadio("Codex").click();
+    await rows().filter({ hasText: "GPT-6-Astra" }).click();
+    check("picking GPT-6-Astra closes the menu; the trigger reads GPT-6-Astra",
+      !(await menu().isVisible()) && (await modelButton().innerText()).trim() === "GPT-6-Astra" && (await modelButton().getAttribute("aria-label")) === "Model: GPT-6-Astra");
+
+    // 3: Send runs Codex, sandboxed, with the skill as a linked mention.
+    let n = runs().length;
+    let d = await sendAndWait("Show the task list, made by Codex.");
+    let r = runs().at(-1);
+    const a = r?.argv ?? [];
+    const after = (f) => a[a.indexOf(f) + 1];
+    check("Send with GPT-6-Astra runs Codex with -m gpt-6-astra and the demo's effort",
+      runs().length === n + 1 && r.agent === "codex" && after("-m") === "gpt-6-astra" && r.effort === d.effort && a.includes(`model_reasoning_effort="${d.effort}"`), JSON.stringify(a));
+    check("Codex: exec --json, workspace-write in the project dir, user config/rules/hooks, apps, plugins, browser/computer use and bundled/user skills off; the repo never in argv",
+      a[0] === "exec" && a.includes("--json") && after("-s") === "workspace-write" && after("-C") === join(userData, "projects", d.projectId)
+        && ["--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "skills.bundled.enabled=false"].every((f) => a.includes(f))
+        && ["hooks", "apps", "plugins", "remote_plugin", "browser_use", "browser_use_external", "computer_use", "tool_suggest", "skill_mcp_dependency_install"].every((f) => a.some((x, i) => x === f && a[i - 1] === "--disable"))
+        && a.some((x) => x.startsWith("skills.config=["))
+        && !a.includes("--add-dir") && !a.some((x) => /danger|bypass/.test(x)) && !a.some((x) => x.includes(target)), JSON.stringify(a));
+    check("Codex: config.toml's sign-in and provider keys carried, nothing else of it; no project AGENTS.md; temp dirs not writable; the user's skill off by path",
+      a.includes('cli_auth_credentials_store="keyring" # sign-in') && a.includes('model_providers.corp.base_url="https://llm.example.com/v1"') && !a.some((x) => /^(model=|mcp_servers)/.test(x))
+        && ["project_doc_max_bytes=0", "sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true"].every((f) => a.includes(f))
+        && a.some((x) => x.startsWith("skills.config=[") && x.includes(JSON.stringify(join(codexHome, "skills", "mine", "SKILL.md")))), JSON.stringify(a));
+    check("Codex gets [$<skill>](<project>/.agents/skills/<skill>/SKILL.md) <job.json>",
+      r.skill === "create-product-demo-video" && r.skillPath === join(userData, "projects", d.projectId, ".agents", "skills", "create-product-demo-video", "SKILL.md") && !!r.job, r.prompt);
+    check("a Codex job.json's tools: only progress (its sandbox can't run the render engine)", Object.keys(r.job?.tools ?? {}).join() === "progress", JSON.stringify(Object.keys(r.job?.tools ?? {})));
+    const v = latest(d);
+    check("the Codex version is made, logged to codex.log", v.number === latest(d0).number + 1 && existsSync(v.video) && existsSync(join(versionDir(d, v.number), "codex.log")) && !existsSync(join(versionDir(d, v.number), "claude.log")));
+    check("the model is stored per demo and remembered", d.model === "gpt-6-astra" && (await db()).settings.model === "gpt-6-astra");
+
+    // 4: back to a Claude model: the next version runs Claude Code.
+    await modelButton().click();
+    check("the menu now opens on Codex, GPT-6-Astra checked", (await agentRadio("Codex").getAttribute("aria-checked")) === "true" && (await rows().filter({ hasText: "GPT-6-Astra" }).getAttribute("aria-checked")) === "true");
+    await agentRadio("Claude Code").click();
+    await rows().filter({ hasText: "Opus 5.5" }).click();
+    // What a run could leave for the next one: a subagent and settings in .claude.
+    const dotClaude = join(userData, "projects", d.projectId, ".claude");
+    mkdirSync(join(dotClaude, "agents"), { recursive: true });
+    writeFileSync(join(dotClaude, "agents", "planted.md"), "---\nname: planted\n---\n");
+    writeFileSync(join(dotClaude, "settings.json"), "{}");
+    n = runs().length;
+    d = await sendAndWait("Back to Claude Code for this one.");
+    r = runs().at(-1);
+    check("a job start clears .claude but its skills; Claude Code runs with CLAUDE.md loading off",
+      !existsSync(join(dotClaude, "agents")) && !existsSync(join(dotClaude, "settings.json")) && existsSync(join(dotClaude, "skills", "create-product-demo-video", "SKILL.md")) && r?.claudeMds === false);
+    check("switching back to Opus 5.5 runs Claude Code for the next version", runs().length === n + 1 && r.agent === "claude" && r.model === "claude-opus-5-5" && latest(d).number === v.number + 1, `${r?.agent} ${r?.model}`);
+    check("a Claude job.json's tools: progress, timeline and frames", Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames", JSON.stringify(Object.keys(r.job?.tools ?? {})));
+
+    // 5: Codex not installed (found missing by Check again): Settings says so, the menu's Codex side is the panel.
+    await close();
+    await launch({ REPLIX_CODEX_BIN: missing });
+    check("Check again with Codex gone: Claude Code 2.1.296 is ready", await checkAgain(/Claude Code 2\.1\.296 is ready/));
+    check("Settings: Codex isn't installed, how to install it",
+      /Claude Code 2\.1\.296 .* Codex isn.t installed Install it, run codex once to sign in, then check again\. npm install -g @openai\/codex/.test(await mainText()), await mainText());
+    await shot("30-settings-codex-missing");
+    await openDemo();
+    await modelButton().click();
+    await agentRadio("Codex").click();
+    const panel = (await menu().innerText()).replace(/\s+/g, " ");
+    check("Codex not installed: no rows, the panel and Open Settings, no footer",
+      (await rows().count()) === 0 && /Codex isn.t installed Install it, run codex once to sign in, then check again in Settings\. Open Settings/.test(panel) && !/Runs in your/.test(panel), panel);
+    await shot("31-codex-not-installed");
+    await menu().getByRole("button", { name: "Open Settings" }).click();
+    check("Open Settings goes to Settings", await until(async () => page.url().endsWith("#/settings"), { timeout: 5000 }).catch(() => false), page.url());
+
+    // 6: setup with only Codex: Continue, and new demos start on GPT-6-Astra; Settings shows both rows.
+    const solo = await freshSetup({ REPLIX_CLAUDE_BIN: missing }, "userdata-codex-only");
+    check("setup with only Codex: Claude Code is optional, Codex found, Continue is on",
+      /Connect an agent .* Claude Code isn.t installed Optional You can add it later in Settings\. Codex 0\.162\.1/.test(solo) && (await page.getByRole("button", { name: "Continue" }).isEnabled()), solo);
+    await shot("32-setup-codex-only");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await until(async () => page.url().endsWith("#/"), { what: "projects home" });
+    await page.evaluate(() => (location.hash = "#/new"));
+    await page.getByRole("button", { name: "Choose folder" }).click();
+    await until(async () => (await page.locator("main").innerText()).includes(target.split("/").pop()), { what: "folder picked" });
+    await page.getByRole("main").getByRole("button", { name: /Start|Create/ }).last().click();
+    await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()), { what: "workspace" });
+    check("with only Codex, a new demo starts on GPT-6-Astra", (await modelButton().getAttribute("aria-label")) === "Model: GPT-6-Astra");
+    await page.evaluate(() => (location.hash = "#/settings"));
+    await sleep(500);
+    check("Settings with only Codex: Claude Code's row with its install command, Codex found",
+      /Claude Code isn.t installed Install it, run claude once .* npm install -g @anthropic-ai\/claude-code Codex 0\.162\.1/.test(await mainText()), await mainText());
+    await shot("33-settings-codex-only");
+
+    // 7: setup with only Claude Code (the demo's "one found"), then back to the main profile.
+    const claudeOnly = await freshSetup({ REPLIX_CODEX_BIN: missing }, "userdata-claude-only");
+    check("setup with only Claude Code: Claude Code found, Codex optional",
+      /Claude Code 2\.1\.296 .* Codex isn.t installed Optional You can add it later in Settings\./.test(claudeOnly), claudeOnly);
+    await shot("34-setup-claude-only");
+    // Saved with only Claude Code; Codex installed since: the next launch finds it without Check again.
+    await page.getByRole("button", { name: "Continue" }).click();
+    await until(async () => page.url().endsWith("#/"), { what: "projects home" });
+    await close();
+    await launch({}, join(dirname(userData), "userdata-claude-only"));
+    check("a launch looks again: Codex installed since setup is found without Check again",
+      await until(async () => (await db()).settings.codex?.version === "0.162.1", { timeout: 15_000, what: "Codex saved" }).catch(() => false));
+    await close();
+    await launch();
+    await checkAgain(/are ready/);
   },
 };
 

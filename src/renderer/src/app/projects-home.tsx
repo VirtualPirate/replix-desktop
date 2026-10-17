@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "@/router/navigation";
 import { Archive, MagnifyingGlass, Plus } from "@phosphor-icons/react/ssr";
-import { tildePath } from "@/lib/claude-code";
+import { tildePath } from "@/lib/tilde-path";
 import { useStore } from "@/lib/store";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import type { Demo, Project } from "@shared/types";

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
-import { pendingRun, useStore } from "@/lib/store";
+import { hasAgent, pendingRun, useStore } from "@/lib/store";
 import { download, stop } from "@/lib/orchestrator";
 import { useLayout } from "@/lib/layout";
 import { checkForUpdates, useUpdates } from "@/lib/updates";
@@ -102,7 +102,7 @@ function SidebarNav() {
           { href: "/?view=archived", label: "Archived", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => p.archived).length, current: onProjects && archivedView },
         ]}
       />
-      <NavSection title="Settings" items={[{ href: "/settings", label: "Claude Code", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
+      <NavSection title="Settings" items={[{ href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
     </nav>
   );
 }
@@ -221,7 +221,7 @@ function clickTarget(name: string) {
 
 function AppCommands() {
   const path = usePathname();
-  const cli = useStore((s) => s.cli);
+  const agent = useStore(hasAgent);
   const layout = useLayout();
   const wide = useMedia(WIDE);
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
@@ -233,7 +233,7 @@ function AppCommands() {
   const commands: Command[] = [
     { id: "view.commands", menu: "View", label: "Commands…", keys: commandKeys, global: true, run: () => useCommandMenu.setState((s) => ({ open: !s.open })) },
     { id: "app.updates", menu: "Replix", label: "Check for Updates…", when: () => useUpdates.getState().enabled, run: () => void checkForUpdates() },
-    ...(cli
+    ...(agent
       ? ([
           { id: "app.settings", menu: "Replix", label: "Settings…", keys: { key: ",", mod: true }, global: true, run: () => navigate("/settings") },
           { id: "file.new-project", menu: "File", label: "New Project", keys: { key: "n", mod: true, alt: true }, global: true, run: () => navigate("/new") },
@@ -276,7 +276,7 @@ function AppCommands() {
           },
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
-          { id: "go.claude", menu: "Go", label: "Claude Code", run: () => navigate("/settings") },
+          { id: "go.agents", menu: "Go", label: "Agents", run: () => navigate("/settings") },
         ] satisfies Command[])
       : []),
   ];
@@ -289,13 +289,13 @@ function AppCommands() {
 /** Wraps every page (app/layout.tsx). */
 export function AppFrame({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const cli = useStore((s) => s.cli);
+  const agent = useStore(hasAgent);
   return (
     <>
       <AppCommands />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
       {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
-      {hasShell(path) && cli ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}
+      {hasShell(path) && agent ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}
     </>
   );
 }

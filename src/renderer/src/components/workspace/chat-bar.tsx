@@ -1,16 +1,17 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
-import type { ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
+import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send, stop } from "@/lib/orchestrator";
-import { formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
+import { agentCli, formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
+import { navigate } from "@/router/navigation";
 import { Button } from "@/components/ui/button";
 import { Tag } from "@/components/ui/chip";
-import { arrowKeys } from "@/components/ui/controls";
+import { Segmented, arrowKeys } from "@/components/ui/controls";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
 
@@ -84,7 +85,8 @@ export function StopButton({ demo, run }: { demo: Demo; run: Run }) {
 
 function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
   // Until the first step arrives, a placeholder spins. A run that ended keeps the steps it finished.
-  const steps = run.steps.length || !live ? run.steps : [{ label: run.kind === "make" ? "Starting Claude Code" : "Starting", done: false }];
+  // The model menu is off while a run is live, so the demo's model is the run's.
+  const steps = run.steps.length || !live ? run.steps : [{ label: run.kind === "make" ? `Starting ${agentOf(modelAgent(demo.model)).name}` : "Starting", done: false }];
   return (
     <div>
       <div className="flex min-h-(--rx-control-md) items-center justify-between">
@@ -93,7 +95,7 @@ function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
         </p>
         {live ? <StopButton demo={demo} run={run} /> : null}
       </div>
-      {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, Claude isn&rsquo;t used.</p> : null}
+      {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, no agent runs.</p> : null}
       {steps.length ? (
         <ul className="mt-sm flex flex-col gap-sm rounded-md border border-border bg-surface p-md text-subheadline text-muted">
           {steps.map((s, i) => (
@@ -325,15 +327,40 @@ function Thread({ demo }: { demo: Demo }) {
 const barMenuTrigger =
   "inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45";
 
+/** The agent switch picks the list (Claude Code's models or Codex's); a row picks the demo's model, and so its agent. */
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
   const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
+  // The list's agent: the current model's whenever the menu opens; flipping the switch changes only the list.
+  const [shown, setShown] = useState<Agent | null>(null);
+  const agent = agentOf(shown ?? current.agent);
+  const installed = useStore((s) => !!agentCli(s, agent.id));
   return (
     <Menu
       label={`Model: ${current.label}`}
       disabled={disabled}
       header="Model"
-      footer="Runs in your Claude Code. Settings-only changes don't use it."
+      onOpenChange={(open) => !open && setShown(null)}
+      controls={
+        <>
+          <div className="px-2xs pb-xs pt-2xs">
+            <Segmented label="Agent" tone="subtle" stretch value={agent.id} options={AGENTS.map((a) => ({ value: a.id, label: a.name }))} onChange={setShown} />
+          </div>
+          {/* Nothing to pick: how to get it. The switch still shows it, so the other agent stays discoverable. */}
+          {installed ? null : (
+            <div className="px-sm pb-sm pt-md">
+              <p className="text-subheadline font-semibold text-text">{agent.name} isn&rsquo;t installed</p>
+              <p className="mt-2xs text-footnote text-subtle">
+                Install it, run <code className="font-mono">{agent.bin}</code> once to sign in, then check again in Settings.
+              </p>
+              <Button variant="secondary" size="regular" className="mt-md" onClick={() => navigate("/settings")}>
+                Open Settings
+              </Button>
+            </div>
+          )}
+        </>
+      }
+      footer={installed ? `Runs in your ${agent.name}. Settings-only changes don't use it.` : undefined}
       // Above the model button, flush with the composer's right edge (v6 screen 8).
       align="--composer"
       className="mt-md w-70"
@@ -344,12 +371,16 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
           <CaretDown aria-hidden="true" weight="bold" className="size-3" />
         </>
       }
-      items={MODELS.map((m) => ({
-        label: m.label,
-        description: m.description,
-        checked: m.id === current.id,
-        onSelect: () => setModel(demo.id, m.id),
-      }))}
+      items={
+        installed
+          ? MODELS.filter((m) => m.agent === agent.id).map((m) => ({
+              label: m.label,
+              description: m.description,
+              checked: m.id === current.id,
+              onSelect: () => setModel(demo.id, m.id),
+            }))
+          : []
+      }
     />
   );
 }

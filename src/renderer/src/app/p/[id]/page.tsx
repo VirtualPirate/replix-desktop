@@ -2,7 +2,7 @@ import { navigate } from "@/router/navigation";
 import { Plus } from "@phosphor-icons/react/ssr";
 import { STYLES } from "@shared/options";
 import type { Demo, Project } from "@shared/types";
-import { tildePath } from "@/lib/claude-code";
+import { tildePath } from "@/lib/tilde-path";
 import { formatTime, useStore } from "@/lib/store";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { WithProject } from "@/components/app/page-state";

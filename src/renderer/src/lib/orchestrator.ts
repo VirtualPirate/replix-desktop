@@ -6,7 +6,7 @@ import { api } from "./api";
 import { lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
 import { useToast } from "./toast";
 
-/** Earlier prompts Claude gets with a new one. */
+/** Earlier prompts the agent gets with a new one. */
 const HISTORY = 5;
 
 const st = () => useStore.getState();
@@ -45,7 +45,7 @@ function stopFailed(runId: string, e: unknown) {
   useToast.getState().show(`Couldn't stop this: ${reason(e)}`);
 }
 
-/** Text, a yellow Length or no version yet: Claude makes the next version. Otherwise the latest is rendered again with the new options. */
+/** Text, a yellow Length or no version yet: the model's agent makes the next version. Otherwise the latest is rendered again with the new options. */
 async function run(demoId: string, messageId: string) {
   const d = demoOf(demoId);
   const p = st().projects.find((x) => x.id === d?.projectId);

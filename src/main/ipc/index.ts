@@ -36,11 +36,11 @@ function checkChanges(v: unknown): DbChanges {
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "model" && key !== "effort") fail("setting");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (!["cli", "codex", "model", "effort"].includes(key)) fail("setting");
   return c as DbChanges;
 }
 
-/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model and effort reach argv, the style a path. */
+/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model (it picks the agent) and effort reach argv, the style a path. */
 async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInputs[JobKind]]> {
   if (kind !== "make" && kind !== "render") fail("job kind");
   const i = obj(input, "job input");

@@ -1,14 +1,26 @@
-// The job manager. A make job runs Claude Code (the skill writes index.html) and renders it;
-// a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
+// The job manager. A make job runs the model's agent, Claude Code or Codex (the skill writes index.html),
+// and renders it; a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
 // whose step lines become the run card's steps.
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { JobKind, Options } from "@shared/types";
+import type { Agent, JobKind, Options } from "@shared/types";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
+import { agentOf, modelAgent } from "@shared/options";
 import { projectDir, skillDir, versionDir } from "../paths";
 import { renderCommand, renderInChild, shellQuote as q } from "../render";
-import { JobError, installSkill, isAbort, runClaude } from "./run";
+import { JobError, installSkill, isAbort, runClaude, type RunOptions } from "./run";
+import { runCodex } from "./codex";
+
+/** What differs per agent: where it finds project skills, how it runs and is prompted, its log, and whether its
+ *  sandbox can start the render engine (Codex's can't: on macOS, Electron aborts under its Seatbelt profile; the
+ *  skill then checks timing and layout by reading the page). */
+const RUNNERS: Record<Agent, { root: string; run: (o: RunOptions) => Promise<void>; prompt: (skill: string, job: string) => string; log: string; renders: boolean }> = {
+  claude: { root: ".claude", run: runClaude, prompt: (skill, job) => `/${basename(skill)} ${job}`, log: "claude.log", renders: true },
+  // A linked mention picks this copy even when the user has a skill of the same name. A space in the path is fine
+  // (Codex 0.163); `<path>` or a relative path isn't.
+  codex: { root: ".agents", run: runCodex, prompt: (skill, job) => `[$${basename(skill)}](${join(skill, "SKILL.md")}) ${job}`, log: "codex.log", renders: false },
+};
 
 type Emit = (e: JobEvent) => void;
 type DOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -167,7 +179,9 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
     throw new JobError("The project folder can't be found. Check that it still exists, then try again.");
   }
   const cwd = projectDir(i.projectId);
-  const skill = installSkill(skillDir(i.style), cwd);
+  const agent = modelAgent(i.model);
+  const runner = RUNNERS[agent];
+  const skill = installSkill(skillDir(i.style), cwd, runner.root);
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
   const start = readFileSync(i.previous ?? join(skill, "assets", "skeleton.html"));
   const dir = freshDir(i);
@@ -197,20 +211,23 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
         changed: i.changed,
         repo: i.folder,
         progress,
-        tools: { progress: `${progressCmd} ${q(progress)}`, timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` },
+        tools: {
+          progress: `${progressCmd} ${q(progress)}`,
+          ...(runner.renders ? { timeline: `${cli} timeline ${q(html)}`, frames: `${cli} frames ${q(html)} ${q(join(dir, "stills"))} --options ${q(optionsFile)}` } : {}),
+        },
       },
       null,
       2,
     ),
   );
   return withSteps(progress, ctx, async () => {
-    await runClaude({ prompt: `/${basename(skill)} ${jobFile}`, model: i.model, effort: i.effort, cwd, logFile: join(dir, "claude.log"), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
+    await runner.run({ model: i.model, effort: i.effort, cwd, signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd], prompt: runner.prompt(skill, jobFile), logFile: join(dir, runner.log) });
     if (readFileSync(html).equals(start)) {
       let said = "";
       try {
         said = readFileSync(reply, "utf8").trim().slice(0, 400);
       } catch { /* no reply: it just stopped */ }
-      throw new JobError(said || "Claude Code stopped before it wrote index.html.");
+      throw new JobError(said || `${agentOf(agent).name} stopped before it wrote index.html.`);
     }
     return record(dir, i.options, progress, ctx.signal);
   });

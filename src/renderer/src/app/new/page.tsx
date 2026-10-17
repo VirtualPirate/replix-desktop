@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { PageHeader } from "@/components/app/page-state";
 
-// Desktop: code comes from a local folder (the native picker); Claude Code
-// reads it in place. The project opens on its first demo.
+// Desktop: code comes from a local folder (the native picker); the agent (Claude Code
+// or Codex) reads it in place. The project opens on its first demo.
 
 export default function NewProject() {
   const createProject = useStore((s) => s.createProject);
@@ -39,7 +39,7 @@ export default function NewProject() {
 
   return (
     <div className="mx-auto max-w-(--rx-narrow-w) p-lg">
-      <PageHeader title="Choose your project folder" description="Claude Code reads the screens your video shows, on this computer. It never changes your code." />
+      <PageHeader title="Choose your project folder" description="Claude Code or Codex reads the screens your video shows, on this computer. It never changes your code." />
 
       <div
         className={cn(

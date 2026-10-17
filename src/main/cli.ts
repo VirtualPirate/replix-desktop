@@ -1,11 +1,12 @@
-// Finds the Claude Code CLI. GUI-launched apps get a short PATH, so the user's
-// login shell is asked for its PATH too (shellEnv, also used to spawn Claude).
+// Finds the agents' CLIs (Claude Code, Codex). GUI-launched apps get a short PATH, so the user's
+// login shell is asked for its PATH too (shellEnv, also used to spawn the agents).
 import { execFile } from "node:child_process";
 import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { Cli } from "@shared/types";
+import { AGENTS, agentOf } from "@shared/options";
+import type { Agent, Cli } from "@shared/types";
 
 const run = promisify(execFile);
 
@@ -17,15 +18,27 @@ const executable = (p: string) => {
     return false;
   }
 };
-const which = (path: string | undefined) =>
+// Windows finds a command by its PATHEXT extensions (claude.exe, npm's codex.cmd); elsewhere it's the bare name.
+const EXTS = process.platform === "win32" ? (process.env.PATHEXT || ".EXE;.CMD;.BAT").split(";").filter(Boolean) : [""];
+const which = (path: string | undefined, bin: string) =>
   (path ?? "")
     .split(delimiter)
-    .map((dir) => join(dir, "claude"))
+    .flatMap((dir) => EXTS.map((ext) => join(dir, bin + ext)))
     .find((p) => isAbsolute(p) && executable(p)) ?? null;
+
+/** [file, args, shell] to spawn `bin` with: a Windows batch file (npm's codex.cmd) only runs through cmd.exe, which
+ *  gets each part quoted. */
+// ponytail: plain quoting covers Replix's own arguments; a `%`, `^` or `!` in one (from a user's path) would need
+// cross-spawn's cmd escaping.
+export function spawnable(bin: string, args: string[]): [string, string[], boolean] {
+  if (!/\.(cmd|bat)$/i.test(bin)) return [bin, args, false];
+  const q = (a: string) => `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`;
+  return [q(bin), args.map(q), true];
+}
 
 let envCache: Promise<NodeJS.ProcessEnv> | null = null;
 
-/** process.env with the login shell's PATH merged in front (cached). Spawn Claude Code with this. */
+/** process.env with the login shell's PATH merged in front (cached). Spawn the agents with this. */
 export function shellEnv(): Promise<NodeJS.ProcessEnv> {
   return (envCache ??= loginPath().then((login) => {
     // The usual install dirs, for a login shell that doesn't list them.
@@ -50,30 +63,37 @@ async function loginPath(): Promise<string | null> {
   }
 }
 
-/** "2.1.296 (Claude Code)" → "2.1.296". */
+/** "2.1.296 (Claude Code)", "codex-cli 0.162.1" → the version. */
 const parseVersion = (out: string) => out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? null;
 
 async function version(path: string): Promise<string | null> {
   try {
-    const { stdout } = await run(path, ["--version"], { timeout: 10_000, env: await shellEnv() });
+    const [file, args, shell] = spawnable(path, ["--version"]);
+    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell });
     return parseVersion(stdout);
   } catch {
     return null;
   }
 }
 
-let resolved: string | null = null;
+const resolved: Partial<Record<Agent, string>> = {};
 
-/** Looks for `claude` (REPLIX_CLAUDE_BIN, else the PATH of shellEnv) and runs `--version`. */
-export async function detect(): Promise<Cli | null> {
-  // An explicit override is the answer, working or not.
-  const path = process.env.REPLIX_CLAUDE_BIN ? resolve(process.env.REPLIX_CLAUDE_BIN) : which((await shellEnv()).PATH);
+async function find(a: (typeof AGENTS)[number]): Promise<Cli | null> {
+  // An explicit override (REPLIX_CLAUDE_BIN, REPLIX_CODEX_BIN) is the answer, working or not.
+  const override = process.env[`REPLIX_${a.bin.toUpperCase()}_BIN`];
+  const path = override ? resolve(override) : which((await shellEnv()).PATH, a.bin);
   const v = path ? await version(path) : null;
-  resolved = v ? path : null;
+  resolved[a.id] = (v && path) || undefined;
   return v && path ? { version: v, path } : null;
 }
 
-/** Absolute path of `claude` from the last successful detect (detects if needed). */
-export async function claudePath(): Promise<string | null> {
-  return resolved ?? (await detect())?.path ?? null;
+/** Looks for each agent's CLI (its override, else the PATH of shellEnv), in parallel, and runs `--version`. */
+export async function detect(): Promise<Record<Agent, Cli | null>> {
+  const found = await Promise.all(AGENTS.map(find));
+  return Object.fromEntries(AGENTS.map((a, i) => [a.id, found[i]])) as Record<Agent, Cli | null>;
+}
+
+/** Absolute path of the agent's CLI from the last successful detect (looks for that one if needed). */
+export async function cliPath(agent: Agent): Promise<string | null> {
+  return resolved[agent] ?? (await find(agentOf(agent)))?.path ?? null;
 }

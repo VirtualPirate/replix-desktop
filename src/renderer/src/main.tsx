@@ -9,14 +9,23 @@ import "./app/globals.css";
 import { api } from "@/lib/api";
 import { startDbSync } from "@/lib/db-sync";
 import { startJobsBridge } from "@/lib/jobs";
-import { useStore } from "@/lib/store";
+import { hasAgent, useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { startUpdates } from "@/lib/updates";
 import RootLayout from "./app/layout";
 
 startDbSync(api, useStore)
-  // Jobs apply their results to the store, so they start once projects are loaded.
-  .then(startJobsBridge)
+  .then(() => {
+    // Setup is skipped once an agent is saved, so look again at every launch: an agent installed since, or one this
+    // version of Replix didn't look for yet, shows up. A miss keeps the saved one (only Check again forgets it).
+    if (hasAgent(useStore.getState()))
+      void api.cli.detect().then((f) => {
+        const s = useStore.getState();
+        s.connectCli({ claude: f.claude ?? s.cli, codex: f.codex ?? s.codex });
+      }, () => {});
+    // Jobs apply their results to the store, so they start once projects are loaded.
+    return startJobsBridge();
+  })
   .catch((e) => {
   console.error(e);
   useToast.getState().show("Couldn’t open your projects. Restart Replix to try again.");

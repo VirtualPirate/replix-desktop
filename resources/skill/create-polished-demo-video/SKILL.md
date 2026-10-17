@@ -1,6 +1,6 @@
 ---
 name: create-polished-demo-video
-description: "Replix Desktop's demo agent. Invoked as `/create-polished-demo-video <job.json>`: writes (v1) or edits (v2+) one self-playing HTML page in the Polished walkthrough style: a flow in the user's web app, transcribed screen by screen from the real source, played step by step in a browser window on a branded backdrop, with a kinetic title and outro, designed scene transitions, spotlights, callouts and animated values. Replix renders that page to video and adds the captions, voice, music, format and zoom the user picked."
+description: "Replix Desktop's demo agent. Invoked with the path of a `job.json`: writes (v1) or edits (v2+) one self-playing HTML page in the Polished walkthrough style: a flow in the user's web app, transcribed screen by screen from the real source, played step by step in a browser window on a branded backdrop, with a kinetic title and outro, designed scene transitions, spotlights, callouts and animated values. Replix renders that page to video and adds the captions, voice, music, format and zoom the user picked."
 user-invocable: true
 ---
 
@@ -23,7 +23,7 @@ doesn't have, and it never makes the UI hard to read or hides what the pointer c
 
 ## The job
 
-`/create-polished-demo-video <path>`: Read that `job.json` first.
+You get the path of a `job.json` (after `/create-polished-demo-video`, or after a link to this skill): read it first.
 
 | Field | Meaning |
 |---|---|
@@ -37,7 +37,7 @@ doesn't have, and it never makes the UI hard to read or hides what the pointer c
 | `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
-| `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
+| `tools` | Shell commands: `progress`, and `timeline` and `frames` when your sandbox can run the render engine (else they're absent). Run each exactly as given and append your arguments. |
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption drawing or styling, no zoom on clicks, no re-layout for a
@@ -51,10 +51,15 @@ For a render option, name the option in the Tools panel that does it.
 Asking for more or less motion, emphasis or a different title is not a style change: do it.
 
 What you can do:
-- Write and Edit only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
+- Change only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
   folder. Never touch `previous`, another `v<N>` folder, or anything in `repo` (writes there are denied).
-- Bash runs only `ls`, `wc` and the three `tools` commands. Everything else is refused (`node -e`, `cat`, `cp`,
-  `mkdir`, `grep`, `ffmpeg`, …): read with Read, Glob and Grep; write with Write and Edit.
+- Your tools depend on the agent running you:
+  - Read, Glob, Grep, Write and Edit (Claude Code): Bash runs only `ls`, `wc` and the `tools` commands. Everything
+    else is refused (`node -e`, `cat`, `cp`, `mkdir`, `grep`, `ffmpeg`, …): read with Read, Glob and Grep; write
+    with Write and Edit.
+  - A shell and `apply_patch` (Codex): the shell is sandboxed (writes only in the working folder, no temp dirs, no
+    network). Read with `rg`, `ls` and `sed -n`; change `out` and write `reply` with `apply_patch`, never with a
+    redirect, a heredoc or a script.
 - Nobody answers questions: the run is headless. If the prompt is vague ("show off the product"), pick the
   narrowest complete flow that ends in visible value and build it.
 - The page is self-contained: inline CSS, JS and SVG, no external URL except Google Fonts. No `file://` or repo
@@ -262,12 +267,12 @@ camera move under it ruins the shot, so:
 - The window must not move within 2 s after a click: before an app → card `scene()` (the outro), hold at least
   2.0 s after the last click.
 - The engine checks both while it plays and `tools.timeline` prints each break as
-  `page error: motion: …` with the wait to add. Fix every one. A `motion: scene(n): there is no …` error means
+  `page error: motion: …` with the wait to add (without it, check both waits by hand). Fix every one. A `motion: scene(n): there is no …` error means
   a `scene()` call names a missing scene.
 
 ## Length
 
-- `length` set: the total duration (`duration` in `tools.timeline`) is within ±10 % of it. Aim at it.
+- `length` set: the total duration (`duration` in `tools.timeline`, else your sum of the costs below) is within ±10 % of it. Aim at it.
 - `length` is `null` (Auto): what the flow needs, usually 30–60 s; a short flow can be 18–28 s.
 - Empty `prompt` (only Length changed): retime `out`. Keep the flow, scenes, motion and caption text; change
   waits, pointer move times and typing speed, spread evenly. Shorter: trim holds toward the minimums (the
@@ -277,7 +282,7 @@ camera move under it ruins the shot, so:
 - What things cost: `wait(ms)` ms; `moveTo(sel, ms)` ms + 80, plus 750 when it scrolls first; `click(sel)`
   350; `tap(sel, ms)` both; `type(el, text, ms)` ms per character; `scene`, `say`, `hush`, `place`,
   `hideCursor`, `spotlight`, `callout`, `lift`, `countTo` 0 (they run alongside the waits). Add them up to plan;
-  `tools.timeline` gives the real number.
+  `tools.timeline` gives the real number (without it, your sum is the number).
 - Settle times to plan in (waits after `scene()`): title 3.2–3.8 s in all; first app screen ≥ 1.3 s before
   the first pointer move; later screens ≥ 0.7 s; outro ≥ 2.0 s after the last click before `scene()` and
   2.8–3.2 s on screen.
@@ -293,13 +298,23 @@ draws no caption itself, and callouts are not captions.
 - The voice reads the text as written: no symbols, paths, shortcuts or emoji (`⌘K`, `/settings`, `→`).
 - **Hold rule: every caption stays up at least 1.2 s + 0.45 s per word** (words are whitespace-separated):
   3 words 2.55 s, 7 words 4.35 s, 12 words 6.6 s. That is the slowest voice's clip plus a small margin. It
-  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`
-  warns about every caption below it.
+  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`,
+  when you have it, warns about every caption below it.
 - Each step's hold is the larger of the caption rule and the pace (below).
 
 ## Verify by looking
 
 This is not optional: it is how layout and motion bugs get caught. Report "Checking stills" while you do it.
+
+**No `timeline` or `frames` in `tools`** (your sandbox can't run the render engine): skip steps 1–4 and check by
+reading instead. Report "Checking timing" while you do it.
+- Re-read `out` in full. Add up `play()` with the costs in [Length](#length): the total against `length`
+  (±10 %), each caption's hold (its `say()` to the next `say()`, `hush()` or the end) against the hold rule, and
+  the settle times.
+- Read the markup and CSS of every scene for layout: nothing overflows its box or the 1152×684 app area, nothing
+  is clipped at the fold or the window edge or placed off stage, every `tap`/`moveTo` selector matches one
+  visible element, and no text (a callout included) sits in the bottom 120px while a caption is up.
+- Fix and re-read until clean.
 
 1. **Timeline.** Run `<tools.timeline>`. It prints the timeline (captions with start and end, pointer moves
    and clicks with target boxes, the duration) and warnings. Fix every warning, the `motion:` ones included.
@@ -353,7 +368,9 @@ Finish with one short line: what the video shows and how long it is.
   large areas you add, no per-frame layout loops. The engine's layers are already budgeted.
 - **Captions cover part of the frame.** In 16:9 the stage fills the height, so a bottom caption sits over its
   lower edge: the stage's bottom 120px (the app area below `#viewport` y 600). Keep what a step is about and
-  its callout out of it while its caption is up, and check it in the stills. A toast or banner the real app
+  its callout out of it while its caption is up, and check it in the stills (or the markup). Any other text there
+  (a placeholder, hint, footer or input) collides with the caption too: while a caption is up, move or trim it, or
+  keep it empty. A toast or banner the real app
   shows at the bottom stays where the app puts it: `hush()` at the click that raises it and give it ~2.4 s
   without a caption before the next `say()` (auto zoom may still hold on the click for its first 1.2 s).
 

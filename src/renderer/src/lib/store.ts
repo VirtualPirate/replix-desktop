@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE } from "@shared/options";
-import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
+import { AGENTS, DEFAULT_CODEX_MODEL, DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE, modelAgent } from "@shared/options";
+import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -20,14 +20,16 @@ type State = {
   demos: Demo[];
   /** The Claude Code CLI found on this computer (no accounts on desktop). */
   cli: Cli | null;
+  /** The Codex CLI found on this computer. */
+  codex: Cli | null;
   /** The model new demos start with: the last one picked. */
   model: Model | null;
   /** The effort new demos start with: the last one picked. */
   effort: Effort | null;
   /** Runs (runIds) being stopped: from the Stop click until the run ends in any way. Not saved. */
   stopping: Id[];
-  /** null: Claude Code is gone (Settings › Check again), so the setup gate shows again. */
-  connectCli: (cli: Cli | null) => void;
+  /** What a detect found. Neither (Settings › Check again): the setup gate shows again. */
+  connectCli: (found: Record<Agent, Cli | null>) => void;
 
   // Projects (by project id)
   createProject: (folder: FolderInfo) => { projectId: Id; demoId: Id };
@@ -42,7 +44,7 @@ type State = {
   duplicateDemo: (id: Id) => void;
   deleteDemo: (id: Id) => void;
   setTab: (id: Id, tab: ToolsTab) => void;
-  /** Also becomes the model of the next new demo. */
+  /** Also becomes the model of the next new demo. The model decides the agent that runs. */
   setModel: (id: Id, model: Model) => void;
   /** Also becomes the effort of the next new demo. */
   setEffort: (id: Id, effort: Effort) => void;
@@ -72,6 +74,11 @@ export const lastCard = (d: Pick<Demo, "chat">) => d.chat.findLast((m) => m.role
 /** The error text of a run whose job is gone (the app quit, or the demo was copied mid-run). */
 export const interrupted = (run: { kind: JobKind; version: number }) => `${run.kind === "make" ? "Making" : "Rendering"} v${run.version} was interrupted.`;
 
+/** The agent's CLI as last detected (Claude Code is `cli`, the saved key it always had). */
+export const agentCli = (s: Pick<State, "cli" | "codex">, agent: Agent) => (agent === "codex" ? s.codex : s.cli);
+/** Some agent is connected: app pages open (SetupGate) and the shell shows. */
+export const hasAgent = (s: Pick<State, "cli" | "codex">) => AGENTS.some((a) => !!agentCli(s, a.id));
+
 export const pendingRun = (d: Pick<Demo, "chat">) => {
   const c = lastCard(d);
   return c?.role === "run" ? c : null;
@@ -97,11 +104,17 @@ export const useStore = create<State>()((set, get) => {
     while (taken.has(n > 1 ? `New demo ${n}` : "New demo")) n++;
     return n > 1 ? `New demo ${n}` : "New demo";
   };
+  /** The remembered model if its agent is installed, else Opus when Claude Code is, else Codex's default. */
+  const startModel = (): Model => {
+    const s = get();
+    if (s.model && agentCli(s, modelAgent(s.model))) return s.model;
+    return s.cli || !s.codex ? DEFAULT_MODEL : DEFAULT_CODEX_MODEL;
+  };
   const newDemo = (projectId: Id, now = Date.now()): Demo => ({
     id: uid(),
     projectId,
     name: demoName(projectId),
-    model: get().model ?? DEFAULT_MODEL,
+    model: startModel(),
     effort: get().effort ?? DEFAULT_EFFORT,
     style: DEFAULT_STYLE,
     options: DEFAULT_OPTIONS,
@@ -141,10 +154,11 @@ export const useStore = create<State>()((set, get) => {
     projects: [],
     demos: [],
     cli: null,
+    codex: null,
     model: null,
     effort: null,
     stopping: [],
-    connectCli: (cli) => set({ cli }),
+    connectCli: (found) => set({ cli: found.claude, codex: found.codex }),
 
     createProject: (folder) => {
       const now = Date.now();

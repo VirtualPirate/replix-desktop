@@ -2,12 +2,12 @@
 // The preload script exposes `window.replix: ReplixApi`; every async method
 // is `ipcRenderer.invoke("<namespace>:<method>", input)` and is handled in
 // src/main/ipc. Events flow main → renderer on the channels in `Events`.
-import type { Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style } from "./types";
+import type { Agent, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style } from "./types";
 
 /* ---------------- db, files ---------------- */
 
-/** `model` and `effort`: what new demos start with (the last one picked). */
-export type Settings = { cli: Cli | null; model: Model | null; effort: Effort | null };
+/** `cli`: Claude Code, `codex`: Codex, as last detected. `model` and `effort`: what new demos start with (the last one picked). */
+export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null };
 
 export type DbSnapshot = { projects: Project[]; demos: Demo[]; settings: Settings };
 
@@ -32,7 +32,7 @@ type JobBase = {
   options: Options;
 };
 
-/** Claude Code writes index.html (fresh process, the skill), then it's rendered. */
+/** The model's agent (Claude Code or Codex) writes index.html (fresh process, the skill), then it's rendered. */
 export type MakeInput = JobBase & {
   /** The project's code folder (read-only). */
   folder: string;
@@ -49,7 +49,7 @@ export type MakeInput = JobBase & {
   changed: OptionKey[];
 };
 
-/** No Claude: the latest index.html rendered again with new options. */
+/** No agent: the latest index.html rendered again with new options. */
 export type RenderInput = JobBase & { previous: string };
 
 export type JobInputs = { make: MakeInput; render: RenderInput };
@@ -87,7 +87,8 @@ export type UpdateSnapshot = {
 /* ---------------- the API ---------------- */
 
 export interface ReplixApi {
-  cli: { detect(): Promise<Cli | null> };
+  /** Each agent's CLI on this computer (looked up in parallel), null when it isn't installed. */
+  cli: { detect(): Promise<Record<Agent, Cli | null>> };
   db: {
     load(): Promise<DbSnapshot>;
     save(changes: DbChanges): Promise<void>;

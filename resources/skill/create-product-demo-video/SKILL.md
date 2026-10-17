@@ -1,6 +1,6 @@
 ---
 name: create-product-demo-video
-description: "Replix Desktop's demo agent. Invoked as `/create-product-demo-video <job.json>`: writes (v1) or edits (v2+) one self-playing HTML page that shows a flow in the user's web app, transcribed screen by screen from the real source. Replix renders that page to video and adds the captions, voice, music, format and zoom the user picked."
+description: "Replix Desktop's demo agent. Invoked with the path of a `job.json`: writes (v1) or edits (v2+) one self-playing HTML page that shows a flow in the user's web app, transcribed screen by screen from the real source. Replix renders that page to video and adds the captions, voice, music, format and zoom the user picked."
 user-invocable: true
 ---
 
@@ -14,7 +14,7 @@ needs: no up-front scan of the whole codebase.
 
 ## The job
 
-`/create-product-demo-video <path>`: Read that `job.json` first.
+You get the path of a `job.json` (after `/create-product-demo-video`, or after a link to this skill): read it first.
 
 | Field | Meaning |
 |---|---|
@@ -28,7 +28,7 @@ needs: no up-front scan of the whole codebase.
 | `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
-| `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
+| `tools` | Shell commands: `progress`, and `timeline` and `frames` when your sandbox can run the render engine (else they're absent). Run each exactly as given and append your arguments. |
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a
@@ -41,10 +41,15 @@ style can't change. To get a polished walkthrough of the same flow, start a new 
 For a render option, name the option in the Tools panel that does it.
 
 What you can do:
-- Write and Edit only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
+- Change only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
   folder. Never touch `previous`, another `v<N>` folder, or anything in `repo` (writes there are denied).
-- Bash runs only `ls`, `wc` and the three `tools` commands. Everything else is refused (`node -e`, `cat`, `cp`,
-  `mkdir`, `grep`, `ffmpeg`, …): read with Read, Glob and Grep; write with Write and Edit.
+- Your tools depend on the agent running you:
+  - Read, Glob, Grep, Write and Edit (Claude Code): Bash runs only `ls`, `wc` and the `tools` commands. Everything
+    else is refused (`node -e`, `cat`, `cp`, `mkdir`, `grep`, `ffmpeg`, …): read with Read, Glob and Grep; write
+    with Write and Edit.
+  - A shell and `apply_patch` (Codex): the shell is sandboxed (writes only in the working folder, no temp dirs, no
+    network). Read with `rg`, `ls` and `sed -n`; change `out` and write `reply` with `apply_patch`, never with a
+    redirect, a heredoc or a script.
 - Nobody answers questions: the run is headless. If the prompt is vague ("show off the product"), pick the
   narrowest complete flow that ends in visible value and build it.
 - The page is self-contained: inline CSS, JS and SVG, no external URL except Google Fonts. No `file://` or repo
@@ -117,7 +122,7 @@ period, and say what you are doing for the user: no file names, no jargon.
 
 ## Length
 
-- `length` set: the total duration (`duration` in `tools.timeline`) is within ±10 % of it. Aim at it.
+- `length` set: the total duration (`duration` in `tools.timeline`, else your sum of the costs below) is within ±10 % of it. Aim at it.
 - `length` is `null` (Auto): what the flow needs, usually 30–60 s; a short flow can be 15–25 s.
 - Empty `prompt` (only Length changed): retime `out`. Keep the flow, scenes and caption text; change waits,
   pointer move times and typing speed, spread evenly. Shorter: trim holds toward the minimums (the caption
@@ -125,7 +130,7 @@ period, and say what you are doing for the user: no file names, no jargon.
   with their captions. Longer: lengthen holds and slow the moves; never add screens or steps.
 - What things cost: `wait(ms)` ms; `moveTo(sel, ms)` ms + 80, plus 750 when it scrolls first; `click(sel)`
   350; `tap(sel, ms)` both; `type(el, text, ms)` ms per character; `scene`, `say`, `hush`, `place`,
-  `hideCursor` 0. Add them up to plan; `tools.timeline` gives the real number.
+  `hideCursor` 0. Add them up to plan; `tools.timeline` gives the real number (without it, your sum is the number).
 
 ## Captions
 
@@ -138,8 +143,8 @@ draws no caption itself.
 - The voice reads the text as written: no symbols, paths, shortcuts or emoji (`⌘K`, `/settings`, `→`).
 - **Hold rule: every caption stays up at least 1.2 s + 0.45 s per word** (words are whitespace-separated):
   3 words 2.55 s, 7 words 4.35 s, 12 words 6.6 s. That is the slowest voice's clip plus a small margin. It
-  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`
-  warns about every caption below it.
+  applies with Voice Off too, so the user can turn the voice on later without a new run. `tools.timeline`,
+  when you have it, warns about every caption below it.
 - Each step's hold is the larger of the caption rule and the pace (below).
 
 ## Engine API
@@ -164,6 +169,15 @@ marks the run done.
 ## Verify by looking
 
 This is not optional: it is how layout bugs get caught. Report "Checking stills" while you do it.
+
+**No `timeline` or `frames` in `tools`** (your sandbox can't run the render engine): skip steps 1–4 and check by
+reading instead. Report "Checking timing" while you do it.
+- Re-read `out` in full. Add up `play()` with the costs in [Length](#length): the total against `length`
+  (±10 %), and each caption's hold (its `say()` to the next `say()`, `hush()` or the end) against the hold rule.
+- Read the markup and CSS of every scene for layout: nothing overflows its box or the 1280×756 app area, nothing
+  is clipped at the fold or the stage edge or placed off stage, every `tap`/`moveTo` selector matches one visible
+  element, and no text sits in the bottom ~120px while a caption is up.
+- Fix and re-read until clean.
 
 1. **Timeline.** Run `<tools.timeline>`. It prints the timeline (captions with start and end, pointer moves
    and clicks with target boxes, the duration) and warnings. Fix every warning. Check the duration against
@@ -209,7 +223,8 @@ Finish with one short line: what the video shows and how long it is.
   `new Date()` (write fixed dates).
 - **Captions cover part of the frame.** In 16:9 the stage fills the height, so a bottom caption sits over
   its lower edge. Keep what a step is about out of the bottom ~120px while its caption is up, and check it in
-  the stills.
+  the stills (or the markup). Any other text there (a placeholder, hint, footer or input) collides with the caption
+  too: while a caption is up, move or trim it, or keep it empty.
 
 ## Pitfalls (all of these have bitten)
 

@@ -5,17 +5,20 @@ import { cn } from "./cn";
 // Menu: a trigger that opens a small list of actions, a popover in the top
 // layer placed with CSS anchor positioning (.rx-menu: below the trigger, above
 // when there's no room). Esc, outside clicks and Tab close it; arrows, Home and
-// End move between items.
+// End move between items, also from a control under the header (a radio group there keeps Left/Right). Only the
+// items are the menu: with controls, the popover is a dialog that holds them and the menu.
 export function Menu({
   trigger,
   label,
   items,
   triggerClassName,
   header,
+  controls,
   footer,
   disabled = false,
   align,
   className,
+  onOpenChange,
 }: {
   trigger: ReactNode;
   label: string;
@@ -24,22 +27,26 @@ export function Menu({
   triggerClassName?: string;
   /** Non-interactive content above the items, e.g. a title. */
   header?: ReactNode;
+  /** Controls under the header that aren't items, e.g. a Segmented that filters them. The trigger then opens a dialog. */
+  controls?: ReactNode;
   /** Non-interactive note below the items. */
   footer?: ReactNode;
   disabled?: boolean;
   /** An anchor name (e.g. "--composer") whose right edge the menu lines up with, instead of the trigger's. */
   align?: string;
   className?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const id = useId();
   const anchor = `--menu${id.replace(/\W/g, "")}`;
-  const list = useRef<HTMLUListElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
 
-  /** Focuses the item `dir` steps from the focused one (wrapping), or the first/last. */
+  /** Focuses the item `dir` steps from the focused one (wrapping), or the first/last. From a control: the first/last. */
   const moveFocus = (dir: 1 | -1 | "first" | "last") => {
-    const els = [...(list.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
-    const i = dir === "first" ? 0 : dir === "last" ? els.length - 1 : (els.indexOf(document.activeElement as HTMLElement) + dir + els.length) % els.length;
+    const els = [...(pop.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+    const at = els.indexOf(document.activeElement as HTMLElement);
+    const i = dir === "first" || (at < 0 && dir === 1) ? 0 : dir === "last" || at < 0 ? els.length - 1 : (at + dir + els.length) % els.length;
     els[i]?.focus();
   };
   const KEYS: Record<string, Parameters<typeof moveFocus>[0]> = { ArrowDown: 1, ArrowUp: -1, Home: "first", End: "last" };
@@ -50,7 +57,7 @@ export function Menu({
         type="button"
         popoverTarget={id}
         aria-label={label}
-        aria-haspopup="menu"
+        aria-haspopup={controls ? "dialog" : "menu"}
         aria-expanded={open}
         disabled={disabled}
         style={{ anchorName: anchor }}
@@ -58,68 +65,69 @@ export function Menu({
       >
         {trigger}
       </button>
-      <ul
-        ref={list}
+      <div
+        ref={pop}
         id={id}
         popover="auto"
-        role="menu"
-        aria-label={label}
+        role={controls ? "dialog" : undefined}
+        aria-label={controls ? label : undefined}
         onToggle={(e) => {
           setOpen(e.newState === "open");
-          // The checked item, else the first.
-          if (e.newState === "open") (list.current?.querySelector<HTMLElement>("[aria-checked=true]") ?? list.current?.querySelector<HTMLElement>("[role^=menuitem]"))?.focus();
+          onOpenChange?.(e.newState === "open");
+          // The checked item, else the first, else (no items) the first control.
+          const l = pop.current;
+          if (e.newState === "open")
+            (l?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]") ?? l?.querySelector<HTMLElement>("[role^=menuitem]") ?? l?.querySelector<HTMLElement>("[tabindex='0']"))?.focus();
         }}
-        onKeyDown={(e) => {
+        // Capture: before a control's own arrow keys (arrowKeys skips a handled key).
+        onKeyDownCapture={(e) => {
           if (!(e.key in KEYS)) return;
           e.preventDefault();
           moveFocus(KEYS[e.key]);
         }}
         // Focus leaving the menu (Tab) closes it.
-        onBlur={(e) => !list.current?.contains(e.relatedTarget as Node) && list.current?.hidePopover()}
+        onBlur={(e) => !pop.current?.contains(e.relatedTarget as Node) && pop.current?.hidePopover()}
         style={{ positionAnchor: anchor, right: align && `anchor(${align} right)` }}
         className={cn("rx-menu w-(--rx-menu-w) max-w-[calc(100vw-16px)] rounded-md border border-border bg-surface p-xs text-text shadow-lg", className)}
       >
-        {header ? (
-          <li role="none" className="px-sm pb-2xs pt-xs text-caption font-semibold text-subtle">
-            {header}
-          </li>
+        {header ? <p className="px-sm pb-2xs pt-xs text-caption font-semibold text-subtle">{header}</p> : null}
+        {controls}
+        {items.length ? (
+          <ul role="menu" aria-label={label}>
+            {items.map((item) => (
+              <li key={item.label} role="none">
+                <button
+                  type="button"
+                  role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+                  aria-checked={item.checked}
+                  tabIndex={-1}
+                  onClick={() => {
+                    pop.current?.hidePopover();
+                    item.onSelect();
+                  }}
+                  className={cn(
+                    "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
+                    item.danger ? "text-danger" : "text-text",
+                    item.description && "items-start py-sm",
+                    item.checked && "bg-selected-fill",
+                  )}
+                >
+                  {item.checked === undefined ? item.icon : <Check aria-hidden="true" weight="bold" className={cn("mt-2xs size-3.5 shrink-0", !item.checked && "opacity-0")} />}
+                  {item.description ? (
+                    <span className="min-w-0">
+                      <span className="block">{item.label}</span>
+                      <span className="block text-footnote text-subtle">{item.description}</span>
+                    </span>
+                  ) : (
+                    item.label
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : null}
-        {items.map((item) => (
-          <li key={item.label} role="none">
-            <button
-              type="button"
-              role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-              aria-checked={item.checked}
-              tabIndex={-1}
-              onClick={() => {
-                list.current?.hidePopover();
-                item.onSelect();
-              }}
-              className={cn(
-                "flex min-h-(--rx-control-md) w-full items-center gap-sm rounded-xs px-sm text-left text-subheadline hover:bg-surface-muted focus-visible:bg-surface-muted pointer-coarse:min-h-(--rx-touch-target)",
-                item.danger ? "text-danger" : "text-text",
-                item.description && "items-start py-sm",
-                item.checked && "bg-selected-fill",
-              )}
-            >
-              {item.checked === undefined ? item.icon : <Check aria-hidden="true" weight="bold" className={cn("mt-2xs size-3.5 shrink-0", !item.checked && "opacity-0")} />}
-              {item.description ? (
-                <span className="min-w-0">
-                  <span className="block">{item.label}</span>
-                  <span className="block text-footnote text-subtle">{item.description}</span>
-                </span>
-              ) : (
-                item.label
-              )}
-            </button>
-          </li>
-        ))}
-        {footer ? (
-          <li role="none" className="mt-xs border-t border-border px-sm pb-xs pt-sm text-footnote text-subtle">
-            {footer}
-          </li>
-        ) : null}
-      </ul>
+        {footer ? <p className="mt-xs border-t border-border px-sm pb-xs pt-sm text-footnote text-subtle">{footer}</p> : null}
+      </div>
     </>
   );
 }

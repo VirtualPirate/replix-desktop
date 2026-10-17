@@ -1,11 +1,12 @@
 // Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`) with the
-// skill's permissions and resolves when it finished successfully. Every make job goes through here.
+// skill's permissions and resolves when it finished successfully. Every make job with a Claude model goes
+// through here (a Codex model: codex.ts, on the same spawnAgent).
 import { spawn } from "node:child_process";
 import { trackGroup } from "../children";
-import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Effort, Model } from "@shared/types";
-import { claudePath, shellEnv } from "../cli";
+import { cliPath, shellEnv, spawnable } from "../cli";
 
 /** An error whose message can be shown in the chat as is. */
 export class JobError extends Error {}
@@ -30,12 +31,17 @@ export type RunOptions = {
 
 /* ---------------- the skill ---------------- */
 
-/** Fresh copy of the bundled skill into <projectDir>/.claude/skills (app updates win), the only one there. */
-export function installSkill(skillSrc: string, projectDir: string) {
-  const dest = join(projectDir, ".claude", "skills", basename(skillSrc));
+/** Fresh copy of the bundled skill into <projectDir>/<root>/skills (app updates win), the only one there.
+ *  `root`: where the agent looks for project skills (Claude Code `.claude`, Codex `.agents`). */
+export function installSkill(skillSrc: string, projectDir: string, root = ".claude") {
+  const dest = join(projectDir, root, "skills", basename(skillSrc));
   rmSync(dirname(dest), { recursive: true, force: true });
-  // Claude can write in this folder; settings it left behind must not loosen the next job's permissions.
-  for (const f of ["settings.json", "settings.local.json"]) rmSync(join(projectDir, ".claude", f), { force: true });
+  // The agent can write in this folder; what an earlier run left in .claude (settings, subagents, commands, rules)
+  // or .codex must not change the next job. `skills` stays: another demo's job may be running its skill. Instruction
+  // files (CLAUDE.md, AGENTS.md) are never loaded (CLAUDE_CODE_DISABLE_CLAUDE_MDS, project_doc_max_bytes=0).
+  const claude = join(projectDir, ".claude");
+  const left = existsSync(claude) ? readdirSync(claude).filter((f) => f !== "skills").map((f) => join(claude, f)) : [];
+  for (const f of [...left, join(projectDir, ".codex")]) rmSync(f, { recursive: true, force: true });
   mkdirSync(dirname(dest), { recursive: true });
   cpSync(skillSrc, dest, { recursive: true });
   return dest;
@@ -63,23 +69,27 @@ function buildArgs(o: RunOptions): string[] {
 
 /* ---------------- run ---------------- */
 
-type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null; error?: string; [k: string]: unknown };
-
-export async function runClaude(o: RunOptions): Promise<void> {
-  o.signal?.throwIfAborted();
-  const bin = await claudePath();
-  if (!bin) throw new JobError(NO_CLI);
-  const env = await shellEnv();
-  const args = buildArgs(o);
+/** Spawns an agent's CLI in its own process group with the prompt on stdin; every stdout line goes to `onLine`,
+ *  stdout and stderr to the log. Resolves with the exit code and the end of stderr once it has exited. */
+export async function spawnAgent(
+  o: RunOptions,
+  bin: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  notInstalled: string,
+  onLine: (m: Record<string, unknown>) => void,
+): Promise<{ code: number | null; stderr: string }> {
   mkdirSync(dirname(o.logFile), { recursive: true });
   writeFileSync(o.logFile, `# ${bin} ${args.map((a) => (a.length > 200 ? a.slice(0, 200) + "…" : a)).join(" ")}\n# cwd ${o.cwd}\n`);
   const log = (s: string) => {
     try { appendFileSync(o.logFile, s); } catch { /* disk full: keep running */ }
   };
 
-  const child = spawn(bin, args, {
+  const [file, argv, shell] = spawnable(bin, args);
+  const child = spawn(file, argv, {
     cwd: o.cwd,
-    env: { ...env, BASH_DEFAULT_TIMEOUT_MS: "600000", BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_ENTRYPOINT: "replix" },
+    env,
+    shell,
     stdio: ["pipe", "pipe", "pipe"],
     detached: true, // own process group: cancelling kills Bash/render children too
   });
@@ -98,25 +108,13 @@ export async function runClaude(o: RunOptions): Promise<void> {
   };
   o.signal?.addEventListener("abort", onAbort, { once: true });
 
-  let result: Msg | null = null;
-  let apiError = "";
-  let resetsAt = 0;
-  let text = "";
   let stderr = "";
   let buf = "";
-  const onLine = (line: string) => {
-    if (!line.trim()) return;
-    let m: Msg;
-    try { m = JSON.parse(line); } catch { return; }
-    if (m.type === "assistant" && !m.parent_tool_use_id) {
-      if (m.error) apiError = m.error;
-      const content = (m.message as { content?: { type: string; text?: string }[] })?.content ?? [];
-      const t = content.filter((c) => c.type === "text").map((c) => c.text).join("");
-      if (t) text = t;
-    } else if (m.type === "rate_limit_event") {
-      const info = m.rate_limit_info as { status?: string; resetsAt?: number } | undefined;
-      if (info?.status === "rejected" && info.resetsAt) resetsAt = info.resetsAt;
-    } else if (m.type === "result") result = m; // background subagents can add later results; keep the last
+  const line = (l: string) => {
+    if (!l.trim()) return;
+    let m: Record<string, unknown>;
+    try { m = JSON.parse(l); } catch { return; }
+    onLine(m);
   };
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (d: string) => {
@@ -124,7 +122,7 @@ export async function runClaude(o: RunOptions): Promise<void> {
     buf += d;
     let i: number;
     while ((i = buf.indexOf("\n")) >= 0) {
-      onLine(buf.slice(0, i));
+      line(buf.slice(0, i));
       buf = buf.slice(i + 1);
     }
   });
@@ -136,11 +134,37 @@ export async function runClaude(o: RunOptions): Promise<void> {
 
   const code = await new Promise<number | null>((resolve, reject) => {
     child.on("error", (e: NodeJS.ErrnoException) =>
-      reject(e.code === "ENOENT" ? new JobError(NO_CLI) : e));
+      reject(e.code === "ENOENT" ? new JobError(notInstalled) : e));
     child.on("close", (c) => (untrack(), resolve(c)));
   }).finally(() => o.signal?.removeEventListener("abort", onAbort));
-  if (buf) onLine(buf);
+  if (buf) line(buf);
   o.signal?.throwIfAborted();
+  return { code, stderr };
+}
+
+type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null; error?: string; [k: string]: unknown };
+
+export async function runClaude(o: RunOptions): Promise<void> {
+  o.signal?.throwIfAborted();
+  const bin = await cliPath("claude");
+  if (!bin) throw new JobError(NO_CLI);
+  const env = await shellEnv();
+  let result: Msg | null = null;
+  let apiError = "";
+  let resetsAt = 0;
+  let text = "";
+  const { code, stderr } = await spawnAgent(o, bin, buildArgs(o), { ...env, BASH_DEFAULT_TIMEOUT_MS: "600000", BASH_MAX_TIMEOUT_MS: "1800000", CLAUDE_CODE_ENTRYPOINT: "replix", CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }, NO_CLI, (line) => {
+    const m = line as Msg;
+    if (m.type === "assistant" && !m.parent_tool_use_id) {
+      if (m.error) apiError = m.error;
+      const content = (m.message as { content?: { type: string; text?: string }[] })?.content ?? [];
+      const t = content.filter((c) => c.type === "text").map((c) => c.text).join("");
+      if (t) text = t;
+    } else if (m.type === "rate_limit_event") {
+      const info = m.rate_limit_info as { status?: string; resetsAt?: number } | undefined;
+      if (info?.status === "rejected" && info.resetsAt) resetsAt = info.resetsAt;
+    } else if (m.type === "result") result = m; // background subagents can add later results; keep the last
+  });
 
   const r = result as (Msg & { is_error?: boolean; result?: string }) | null;
   if (!r || r.is_error || r.subtype !== "success" || apiError) throw new JobError(friendly(r?.subtype, apiError || (resetsAt ? "rate_limit" : ""), String(r?.result ?? text ?? ""), stderr, code, resetsAt));

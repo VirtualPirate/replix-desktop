@@ -14,7 +14,7 @@ function devStub(): ReplixApi {
     } catch {
       // Unreadable: start empty.
     }
-    return { projects: [], demos: [], settings: { cli: null, model: null, effort: null } };
+    return { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null } };
   };
   const apply = <T extends { id: string }>(rows: T[], c?: { upsert?: T[]; remove?: string[] }) => {
     if (!c) return rows;
@@ -22,10 +22,18 @@ function devStub(): ReplixApi {
     return [...(c.upsert ?? []), ...rows.filter((r) => !gone.has(r.id))];
   };
   const stub: Pick<ReplixApi, "cli" | "db"> & { files: Pick<ReplixApi["files"], "url"> } = {
-    // `?cli=missing` in the route shows the "not installed" state, like the prototype.
+    // `?cli=missing` in the route shows the "not installed" state, like the prototype; `?codex=missing` only Codex's.
     cli: {
       detect: () =>
-        new Promise((done) => setTimeout(() => done(location.hash.includes("cli=missing") ? null : { version: "2.1.296", path: "~/.local/bin/claude" }), 1200)),
+        new Promise((done) =>
+          setTimeout(() => {
+            const none = location.hash.includes("cli=missing");
+            done({
+              claude: none ? null : { version: "2.1.296", path: "~/.local/bin/claude" },
+              codex: none || location.hash.includes("codex=missing") ? null : { version: "0.162.1", path: "~/.local/bin/codex" },
+            });
+          }, 1200),
+        ),
     },
     db: {
       load: async () => load(),

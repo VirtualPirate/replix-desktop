@@ -21,7 +21,7 @@ export function WelcomeScreen() {
         <PlayScene className="mt-xl" />
         <h1 className="mt-2xl text-center text-large-title font-semibold tracking-heading text-text">Describe it. Get a demo video.</h1>
         <p className="mt-sm max-w-(--rx-onb-copy-w) text-center text-md text-muted">
-          Type what your video should show. Claude Code builds it from your code, with voice, music and captions, then refine it with more prompts.
+          Type what your video should show. Claude Code or Codex builds it from your code, with voice, music and captions, then refine it with more prompts.
         </p>
         <Button size="large" variant="cta" onClick={finish} className="mt-2xl w-(--rx-onb-button-w)">
           Get started

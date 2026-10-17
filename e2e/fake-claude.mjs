@@ -3,8 +3,11 @@
 // Speaks `claude -p --output-format stream-json --verbose`. On `/<any create-…-video skill> <job.json>` it reports a
 // few steps through job.tools.progress and turns job.out (the skeleton, or a copy of the previous version) into a
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
+// Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
+// `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
+// `-c model_reasoning_effort="<level>"`.
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {argv, model, effort, skill, prompt, job} per run (--version calls are not logged)
+//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds} per run (--version calls are not logged)
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 //   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
 //   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
@@ -12,44 +15,60 @@ import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
+const codex = /fake-codex\.mjs$/.test(process.argv[1] ?? "");
 if (argv.includes("--version")) {
-  console.log("2.1.296 (Claude Code) [fake]");
+  console.log(codex ? "codex-cli 0.162.1 [fake]" : "2.1.296 (Claude Code) [fake]");
   process.exit(0);
 }
 const flag = (name) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
+const model = (codex ? flag("-m") : flag("--model")) ?? null;
+const effort = (codex ? argv.find((a) => a.startsWith("model_reasoning_effort="))?.match(/="?(\w+)"?$/)?.[1] : flag("--effort")) ?? null;
 const session = "fake-" + Math.random().toString(36).slice(2, 10);
 const started = Date.now();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const out = (o) => process.stdout.write(JSON.stringify({ session_id: session, ...o }) + "\n");
-const say = (text) => out({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", model: "fake", content: [{ type: "text", text }] } });
+const rid = (p) => p + Math.random().toString(36).slice(2, 12);
+const out = (o) => process.stdout.write(JSON.stringify(codex ? o : { session_id: session, ...o }) + "\n");
+const say = (text) =>
+  codex
+    ? out({ type: "item.completed", item: { id: rid("item_"), type: "agent_message", text } })
+    : out({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", model: "fake", content: [{ type: "text", text }] } });
 const tool = (name, input) => {
-  const id = "toolu_" + Math.random().toString(36).slice(2, 12);
+  if (codex) return out({ type: "item.completed", item: { id: rid("item_"), type: "command_execution", command: input.command ?? `${name} ${input.file_path}`, aggregated_output: "", exit_code: 0, status: "completed" } });
+  const id = rid("toolu_");
   out({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", model: "fake", content: [{ type: "tool_use", id, name, input }] } });
   out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "ok" }] } });
 };
-const result = (is_error, text) => out({ type: "result", subtype: "success", is_error, result: text, total_cost_usd: 0, duration_ms: Date.now() - started, num_turns: 1 });
+const result = (is_error, text) =>
+  codex
+    ? out(is_error ? { type: "turn.failed", error: { message: text } } : { type: "turn.completed", usage: { input_tokens: 0, output_tokens: 0 } })
+    : out({ type: "result", subtype: "success", is_error, result: text, total_cost_usd: 0, duration_ms: Date.now() - started, num_turns: 1 });
 const fail = (text) => {
   result(true, text);
   process.exit(1);
 };
 
-// The prompt is the first positional argument, or stdin.
-let prompt = argv.find((a, i) => i > 0 && !a.startsWith("-") && !argv[i - 1].startsWith("--")) ?? "";
+// The prompt is the first positional argument, or stdin (Codex: always stdin, `-`).
+let prompt = codex ? "" : (argv.find((a, i) => i > 0 && !a.startsWith("-") && !argv[i - 1].startsWith("--")) ?? "");
 if (!prompt && !process.stdin.isTTY) for await (const chunk of process.stdin) prompt += chunk;
 prompt = prompt.trim();
-const [, skill = null, jobFile] = prompt.match(/^\/(create-[a-z-]+-video)\s+(.+)$/) ?? [];
+// Claude: `/<skill> <job.json>`; Codex: `[$<skill>](<its SKILL.md>) <job.json>`.
+const [, skill = null, skillPath = "", jobFile] = prompt.match(codex ? /^\[\$(create-[a-z-]+-video)\]\(([^)]+)\)\s+(.+)$/ : /^\/(create-[a-z-]+-video)()\s+(.+)$/) ?? [];
 let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
 } catch { /* reported below */ }
-if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ argv, model: flag("--model") ?? null, effort: flag("--effort") ?? null, skill, prompt, job }) + "\n");
+if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ agent: codex ? "codex" : "claude", argv, model, effort, skill, skillPath: skillPath || null, prompt, job, claudeMds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS !== "1" }) + "\n");
 
-out({ type: "system", subtype: "init", cwd: process.cwd(), model: flag("--model") ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
+if (codex) {
+  out({ type: "thread.started", thread_id: session });
+  out({ type: "turn.started" });
+} else out({ type: "system", subtype: "init", cwd: process.cwd(), model: model ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 
-if (!job) fail(jobFile ? `Can't read ${jobFile}` : "fake-claude only handles /create-<style>-video <job.json>");
+if (codex && skillPath && !existsSync(skillPath)) fail(`No skill at ${skillPath}`);
+if (!job) fail(jobFile ? `Can't read ${jobFile}` : codex ? "fake-codex only handles [$create-<style>-video](<SKILL.md>) <job.json>" : "fake-claude only handles /create-<style>-video <job.json>");
 
 const once = process.env.REPLIX_FAKE_FAIL_ONCE;
 const nowrite = !!once && existsSync(once);

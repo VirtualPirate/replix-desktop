@@ -1,6 +1,6 @@
 // Domain types shared by the main process (backend) and the renderer (UI).
 // One project = one folder of code. A demo is one conversation: every message
-// that runs makes a new version (index.html written by Claude Code, rendered to mp4).
+// that runs makes a new version (index.html written by Claude Code or Codex, rendered to mp4).
 
 export type VideoFormat = "16:9" | "9:16" | "1:1";
 /** Render frames per second. */
@@ -43,8 +43,10 @@ export type Options = CaptionStyle & {
 /** One composer pill per key, in tab order. */
 export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom";
 
-export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
-/** `claude --effort <level>`. */
+/** The coding agent that writes a version: Claude Code or Codex. A demo's model decides which one runs. */
+export type Agent = "claude" | "codex";
+export type Model = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5" | "gpt-6-astra" | "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna";
+/** `claude --effort <level>`, `codex -c model_reasoning_effort=<level>`. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
 /** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
@@ -122,5 +124,5 @@ export type Timeline = {
   pointer: ({ type: "move"; time: number; end: number; box: Box } | { type: "click"; time: number; box: Box })[];
 };
 
-/** The Claude Code CLI found on this computer. */
+/** An agent's CLI found on this computer. */
 export type Cli = { version: string; path: string };
