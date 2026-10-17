@@ -1,13 +1,13 @@
 <claude-mem-context>
 # Memory Context
 
-# [replix-desktop] recent context, 2026-10-17 8:01pm GMT+5:30
+# [replix-desktop] recent context, 2026-10-17 8:27pm GMT+5:30
 
 Legend: 🎯session 🔴bugfix 🟣feature 🔄refactor ✅change 🔵discovery ⚖️decision 🚨security_alert 🔐security_note
 Format: ID TIME TYPE TITLE
 Fetch details: get_observations([IDs]) | Search: mem-search skill
 
-Stats: 39 obs (14,164t read) | 512,452t work | 97% savings
+Stats: 50 obs (18,424t read) | 639,473t work | 97% savings
 
 ### Oct 17, 2026
 S1384 Create a professional website in plain HTML and CSS for Replix Desktop product with responsive design and great hero section (Oct 17 at 7:18 PM)
@@ -45,14 +45,26 @@ S1385 Create a professional HTML/CSS website for Replix Desktop product in desig
 7173 " 🟣 validateInChild function added to render/index.ts for host-side validation invocation
 7174 " ✅ Validation bridge file I/O optimized to use streaming instead of full buffering
 7176 7:56p 🟣 Replix Desktop product website created with HTML/CSS
+S1386 Create a professional HTML/CSS website for Replix Desktop product in design/website directory with good design principles, UI/UX, and hero section — then remove from git tracking (Oct 17 at 7:57 PM)
 7177 7:58p 🔵 Repository state after website commit: codex-support branch created with website files
 7178 " 🔵 codex-support branch exists locally but not pushed to remote
 7179 " 🔵 Backup of non-website staged changes before potential reversion
 7180 7:59p ✅ Website commit removed from git history; files preserved on disk as untracked
-S1386 Create a professional HTML/CSS website for Replix Desktop product in design/website directory with good design principles, UI/UX, and hero section — then remove from git tracking (Oct 17 at 7:59 PM)
 7181 " 🔵 Taskly demo save bug: added tasks not appearing in list
 7182 8:00p 🟣 Codex demo pipeline end-to-end validation passes with MP4 generation
 7183 " 🟣 Generated demo MP4 video verified with spec compliance: 1920x1080 60fps H.264 with 5-second duration
+7184 8:01p 🔵 Build validation passes all checks; minor module type optimization opportunity identified
+7185 8:15p 🔵 Model availability mismatch: GPT-6-Luna and GPT-6.1-Sol not configured in application
+S1387 Why GPT-6-Luna and GPT-6.1-Sol not listed in the application - diagnosed root cause and identified fix scope (Oct 17 at 8:15 PM)
+7186 8:16p 🔵 Full application architecture reviewed; Model type definition identified as update point
+7187 " 🔵 Model configuration impact analysis: all usage sites mapped and tested
+7188 " 🔵 Codex app-server protocol schema integrated into IPC validation layer
+7189 " 🔵 E2E test framework includes Codex phase; AgentStatus component shows multi-agent UI patterns
+7190 8:17p 🔵 Codex app-server model catalog probed; GPT-6.1-Sol is default model, three GPT-6 variants missing from UI
+7198 8:25p 🟣 Codex CLI integration implemented with end-to-end tests passing
+7199 8:26p ✅ Database sync validation added for agent selection and model persistence
+7200 " ✅ End-to-end test suite validates retry and stop functionality across full workflow
+7201 " 🔵 Test failure in CLI models handler during codex/catalog integration tests
 
-Access 512k tokens of past work via get_observations([IDs]) or mem-search skill.
+Access 639k tokens of past work via get_observations([IDs]) or mem-search skill.
 </claude-mem-context>

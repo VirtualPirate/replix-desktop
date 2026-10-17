@@ -35,7 +35,7 @@ else {
   process.env.REPLIX_CODEX_BIN = bin;
   try {
     assert.equal((await detect("codex"))?.version, "0.162.1");
-    const o: RunOptions = { cwd, folder, model: "gpt-6-astra", effort: "max", prompt: "test", bash: [], logFile: join(cwd, "codex.log") };
+    const o: RunOptions = { agent: "codex", cwd, folder, model: "gpt-6-astra", effort: "max", prompt: "test", bash: [], logFile: join(cwd, "codex.log") };
     const args = codexArgs(o);
     assert.equal(args[0], "exec");
     for (const value of ['model_reasoning_effort="max"', 'approval_policy="never"', "workspace-write", "sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true", "--ignore-user-config", "--ignore-rules"]) assert.ok(args.includes(value), value);

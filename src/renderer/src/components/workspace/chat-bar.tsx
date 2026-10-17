@@ -1,8 +1,9 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, agentLabel, DEFAULT_EFFORT, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
+import { AGENTS, agentLabel, EFFORTS, MODELS, OPTION_KEYS, STYLES, trackLabel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
+import { loadCodexModels } from "@/lib/agent-models";
 import { navigate } from "@/router/navigation";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -328,15 +329,19 @@ const barMenuTrigger =
 
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
-  const current = MODELS.find((m) => m.id === demo.model) ?? MODELS[0];
-  const [agent, setAgent] = useState<Agent>(current.agent);
+  const models = useStore((s) => s.codexModels);
+  const status = useStore((s) => s.modelStatus);
+  const error = useStore((s) => s.modelError);
+  const current = (demo.agent === "codex" ? models : MODELS).find((m) => m.id === demo.model);
+  const selectedLabel = current?.label ?? (demo.model || "Choose model");
+  const [agent, setAgent] = useState<Agent>(demo.agent);
   const cli = useStore((s) => agent === "claude" ? s.cli : s.codex);
   const name = agentLabel(agent);
   return (
     <Menu
-      label={`Model: ${current.label}`}
+      label={`Model: ${selectedLabel}`}
       disabled={disabled}
-      onOpen={() => setAgent(current.agent)}
+      onOpen={() => setAgent(demo.agent)}
       header={<>
         Model
         <div role="radiogroup" aria-label="Agent" className="mt-sm flex gap-2xs rounded-sm bg-surface-sunken p-2xs" onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { arrowKeys(e); e.stopPropagation(); } }}>
@@ -347,30 +352,37 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
           <p className="mt-sm">Install it, run <code>{agent}</code> once to sign in, then check again in Settings.</p>
         </div> : null}
       </>}
-      footer={cli ? `Runs in your ${name}. Settings-only changes don't use it.` : undefined}
+      footer={cli ? <>
+        {agent === "codex" && status === "loading" ? <p role="status">Loading models from Codex…</p> : null}
+        {agent === "codex" && status === "error" ? <p role="alert">{error}</p> : null}
+        {agent === "codex" && status === "ready" && demo.agent === "codex" && demo.model && !current ? <p>This saved model is unavailable. Choose a model to continue.</p> : null}
+        <p>Runs in your {name}. Settings-only changes don’t use it.</p>
+      </> : undefined}
       // Above the model button, flush with the composer's right edge (v6 screen 8).
       align="--composer"
-      className="mt-md w-70"
+      className="mt-md w-80 max-h-[min(70vh,560px)] overflow-y-auto [&_.rx-menu-description]:line-clamp-2"
       triggerClassName={barMenuTrigger}
       trigger={
         <>
-          {current.label}
+          {selectedLabel}
           <CaretDown aria-hidden="true" weight="bold" className="size-3" />
         </>
       }
-      items={cli ? MODELS.filter((m) => m.agent === agent).map((m) => ({
+      items={cli ? [...(agent === "codex" ? models : MODELS).map((m) => ({
         label: m.label,
         description: m.description,
-        checked: m.id === current.id,
-        onSelect: () => setModel(demo.id, m.id),
-      })) : [{ label: "Open Settings", onSelect: () => navigate("/settings") }]}
+        checked: demo.agent === agent && m.id === demo.model,
+        onSelect: () => setModel(demo.id, agent, m.id),
+      })), ...(agent === "codex" && status !== "loading" ? [{ label: status === "error" ? "Retry models" : "Refresh models", onSelect: () => { void loadCodexModels(true); } }] : [])] : [{ label: "Open Settings", onSelect: () => navigate("/settings") }]}
     />
   );
 }
 
 function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setEffort = useStore((s) => s.setEffort);
-  const current = EFFORTS.find((e) => e.id === demo.effort) ?? EFFORTS.find((e) => e.id === DEFAULT_EFFORT)!;
+  const models = useStore((s) => s.codexModels);
+  const efforts = demo.agent === "codex" ? models.find((m) => m.id === demo.model)?.efforts ?? [] : EFFORTS;
+  const current = efforts.find((e) => e.id === demo.effort) ?? { id: demo.effort, label: demo.effort || "Choose", description: "" };
   return (
     <Menu
       // The visible text, so voice control's "click High effort" finds it.
@@ -379,7 +391,7 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       header="Effort"
       // Where the model menu opens: above the buttons, flush with the composer's right edge.
       align="--composer"
-      className="mt-md w-60"
+      className="mt-md w-70 max-h-[min(70vh,560px)] overflow-y-auto [&_.rx-menu-description]:line-clamp-2"
       triggerClassName={barMenuTrigger}
       trigger={
         <>
@@ -387,7 +399,7 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
           <CaretDown aria-hidden="true" weight="bold" className="size-3" />
         </>
       }
-      items={EFFORTS.map((e) => ({
+      items={efforts.map((e) => ({
         label: e.label,
         description: e.description,
         checked: e.id === current.id,
@@ -403,6 +415,8 @@ const drafts = new Map<string, string>();
 function Composer({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
   const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
+  useStore((s) => s.modelStatus);
+  useStore((s) => s.codexModels);
   const can = canSend(demo, text);
   const running = lastCard(demo)?.role === "run";
   const submit = () => {

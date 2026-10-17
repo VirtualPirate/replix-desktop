@@ -20,6 +20,7 @@ const demo: Demo = {
   id: "d1",
   projectId: "p1",
   name: "Launch tour",
+  agent: "claude",
   model: "claude-sonnet-5-5",
   effort: "xhigh",
   style: "polished",
@@ -42,7 +43,7 @@ try {
   // Fresh DB: every migration runs.
   const fresh = join(dir, "fresh.db");
   openDb(fresh);
-  const settings = { codex: null, cli: { version: "2.1.296", path: "/usr/bin/claude" }, model: "claude-haiku-5-5" as const, effort: "low" as const };
+  const settings = { codex: null, agent: null, cli: { version: "2.1.296", path: "/usr/bin/claude" }, model: "claude-haiku-5-5" as const, effort: "low" as const };
   save({ projects: { upsert: [project] }, demos: { upsert: [demo] }, settings });
   assert.deepStrictEqual(load(), { projects: [project], demos: [demo], settings });
 
@@ -51,7 +52,7 @@ try {
   const copy: Demo = { ...demo, id: "d2", createdAt: 1200 };
   save({ demos: { upsert: [edited, copy] }, settings: { cli: null } });
   assert.deepStrictEqual(load().demos, [edited, copy]);
-  assert.deepStrictEqual(load().settings, { cli: null, codex: null, model: "claude-haiku-5-5", effort: "low" });
+  assert.deepStrictEqual(load().settings, { cli: null, codex: null, agent: null, model: "claude-haiku-5-5", effort: "low" });
 
   // A failing batch changes nothing.
   assert.throws(() => save({ projects: { upsert: [{ ...project, name: "Renamed" }] }, demos: { upsert: [{ ...demo, id: "d3", projectId: "missing" }] } }));
@@ -75,7 +76,7 @@ try {
   save({ projects: { remove: ["p1"] } });
   assert.ok(existsSync(demoDir("d5")), "the duplicate still plays p1's files");
   save({ projects: { remove: ["p2"] } });
-  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, model: "claude-haiku-5-5", effort: "low" } });
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, agent: null, model: "claude-haiku-5-5", effort: "low" } });
   assert.ok(!existsSync(join(dir, "projects", "p1")) && !existsSync(join(dir, "projects", "p2")));
   closeDb();
 
@@ -95,7 +96,7 @@ try {
   assert.equal(userVersion(raw), 1);
   raw.close();
   openDb(old);
-  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null } });
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, agent: null, model: null, effort: null } });
   closeDb();
   const upgraded = new DatabaseSync(old);
   assert.equal(userVersion(upgraded), migrations.length);

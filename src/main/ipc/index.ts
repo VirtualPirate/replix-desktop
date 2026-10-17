@@ -7,6 +7,7 @@ import { EFFORTS, MODELS, OPTION_KEYS, STYLES, checkOptions } from "@shared/opti
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
+import { codexModels, invalidateCodexModels } from "../codex-models";
 import * as db from "../db";
 import { allowed, pickFolder, reveal, saveFile } from "../files";
 import * as updates from "../updater";
@@ -36,7 +37,7 @@ function checkChanges(v: unknown): DbChanges {
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "codex" && key !== "model" && key !== "effort") fail("setting");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (key !== "cli" && key !== "codex" && key !== "agent" && key !== "model" && key !== "effort") fail("setting");
   return c as DbChanges;
 }
 
@@ -47,15 +48,18 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   const version = Number.isInteger(i.version) && (i.version as number) >= 1 ? (i.version as number) : fail("version");
   const base = { projectId: id(i.projectId, "projectId"), demoId: id(i.demoId, "demoId"), runId: id(i.runId, "runId"), version, options: checkOptions(i.options) };
   if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
-  const model = MODELS.find((m) => m.id === i.model)?.id ?? fail("model");
-  const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
+  const agent = i.agent === "claude" || i.agent === "codex" ? i.agent : fail("agent");
+  const catalog = agent === "codex" ? await codexModels() : MODELS.map((m) => ({ ...m, efforts: EFFORTS }));
+  const chosen = catalog.find((m) => m.id === i.model) ?? fail("model");
+  const model = chosen.id;
+  const effort = chosen.efforts.find((e) => e.id === i.effort)?.id ?? fail("effort");
   const style = STYLES.find((s) => s.id === i.style)?.id ?? fail("style"); // picks the skill folder
   const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed
   const history = Array.isArray(i.history) && i.history.length <= 5 && i.history.every((h) => typeof h === "string") ? (i.history as string[]) : fail("history");
   const changed = Array.isArray(i.changed) && i.changed.every((k) => OPTION_KEYS.includes(k)) ? (i.changed as OptionKey[]) : fail("changed");
   const folder = typeof i.folder === "string" && isAbsolute(i.folder) ? i.folder : fail("folder"); // make() reports a missing one
   const previous = i.previous === null ? null : await own(i.previous, "previous");
-  return [kind, { ...base, folder, model, effort, style, prompt, history, previous, changed } satisfies MakeInput];
+  return [kind, { ...base, folder, agent, model, effort, style, prompt, history, previous, changed } satisfies MakeInput];
 }
 
 /** Sends to every window (the UI listens; offscreen render windows ignore it). */
@@ -68,7 +72,13 @@ const win = (e: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender);
 export function registerIpc(): void {
   ipcMain.handle("cli:detect", (_e, agent = "claude") => {
     if (agent !== "claude" && agent !== "codex") fail("agent");
+    if (agent === "codex") invalidateCodexModels();
     return detect(agent);
+  });
+
+  ipcMain.handle("cli:models", (_e, refresh = false) => {
+    if (typeof refresh !== "boolean") fail("refresh");
+    return codexModels(refresh);
   });
 
   ipcMain.handle("db:load", () => db.load());

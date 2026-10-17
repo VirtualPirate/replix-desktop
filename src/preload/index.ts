@@ -8,7 +8,7 @@ const invoke =
     ipcRenderer.invoke(channel, ...args);
 
 const api: ReplixApi = {
-  cli: { detect: invoke("cli:detect") as ReplixApi["cli"]["detect"] },
+  cli: { detect: invoke("cli:detect") as ReplixApi["cli"]["detect"], models: invoke("cli:models") as ReplixApi["cli"]["models"] },
   db: {
     load: invoke("db:load") as ReplixApi["db"]["load"],
     save: invoke("db:save") as ReplixApi["db"]["save"],

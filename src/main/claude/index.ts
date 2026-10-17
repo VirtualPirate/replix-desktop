@@ -6,7 +6,7 @@ import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { JobKind, Options } from "@shared/types";
-import { agentLabel, agentOf } from "@shared/options";
+import { agentLabel } from "@shared/options";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { projectDir, resourcesDir, skillDir, versionDir } from "../paths";
 import { renderCommand, renderInChild, validateInChild, shellQuote as q } from "../render";
@@ -170,7 +170,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   } catch {
     throw new JobError("The project folder can't be found. Check that it still exists, then try again.");
   }
-  const agent = agentOf(i.model);
+  const agent = i.agent;
   const project = projectDir(i.projectId);
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
   const start = readFileSync(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
@@ -226,7 +226,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const renderProgress = checks ? join(checks, "render-progress.jsonl") : progress;
   return withSteps(checks ? [progress, renderProgress] : progress, ctx, async () => {
     const prompt = agent === "codex" ? `Read and follow the skill at ${JSON.stringify(join(skill, "SKILL.md"))}. Run that skill for the job at ${JSON.stringify(jobFile)}. The source repository is read-only; only write this version. Do not ask questions.` : `/${basename(skill)} ${jobFile}`;
-    await runAgent({ prompt, model: i.model, effort: i.effort, cwd, logFile: join(dir, `${agent}.log`), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
+    await runAgent({ agent, prompt, model: i.model, effort: i.effort, cwd, logFile: join(dir, `${agent}.log`), signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd] });
     await bridge?.stop();
     const generated = checks ? readRegular(html, 8 * 1024 * 1024) : readFileSync(html);
     if (generated.equals(start)) {

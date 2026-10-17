@@ -11,6 +11,7 @@ import { startDbSync } from "@/lib/db-sync";
 import { startJobsBridge } from "@/lib/jobs";
 import { useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
+import { startModelCatalog } from "@/lib/agent-models";
 import { startUpdates } from "@/lib/updates";
 import RootLayout from "./app/layout";
 
@@ -23,5 +24,6 @@ startDbSync(api, useStore)
 });
 
 startUpdates();
+startModelCatalog();
 
 createRoot(document.getElementById("root")!).render(<RootLayout />);

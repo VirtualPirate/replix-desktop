@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,pills,length,model,codex,fail,stop,style,narrow,download,menus,restart]
+//        [--phases setup,project,rules,v1,v2,pills,length,model,catalog,codex,fail,stop,style,narrow,download,menus,restart]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -47,13 +47,14 @@ const runsLog = join(out, "claude-runs.jsonl");
 const failOnce = join(out, "fail-once");
 const hangOnce = join(out, "hang-once");
 const replyOnce = join(out, "reply-once");
-const ALL = "setup,project,rules,v1,v2,pills,length,model,codex,fail,stop,style,narrow,download,menus,restart";
+const catalogModeFile = join(out, "catalog-mode");
+const ALL = "setup,project,rules,v1,v2,pills,length,model,catalog,codex,fail,stop,style,narrow,download,menus,restart";
 const phases = arg("phases", ALL).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
 const PROMPT2 = "Add a closing screen that shows the finished task list.";
 for (const d of [userData, shots, saves]) mkdirSync(d, { recursive: true });
 // The run log counts Claude runs from setup on: a new run from setup starts it again (phases re-run keep it).
-if (phases.includes("setup")) rmSync(runsLog, { force: true });
+if (phases.includes("setup")) { rmSync(runsLog, { force: true }); writeFileSync(catalogModeFile, "ok"); }
 
 /* ---------------- reporting ---------------- */
 
@@ -83,7 +84,7 @@ let app, page;
 const consoleErrors = [];
 const mainErrors = [];
 async function launch() {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: userData, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce, REPLIX_FAKE_CATALOG_MODE_FILE: catalogModeFile };
   delete env.REPLIX_MODEL;
   if (fake) {
     env.REPLIX_CLAUDE_BIN = join(desktop, "e2e", agents === "codex" || agents === "none" ? "missing-claude" : "fake-claude.mjs");
@@ -97,7 +98,7 @@ async function launch() {
     const lines = (partial + d).split("\n");
     partial = lines.pop();
     // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
-    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)/.test(s) && !/'cli:models': Error: Test catalog unavailable/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -213,9 +214,10 @@ const run = {
     for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom"]) texts.push(await pillText(n));
     check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 60 fps | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
-    check("model menu defaults to an installed agent", (await modelButton().getAttribute("aria-label")) === (agents === "codex" ? "Model: GPT-6-Astra" : "Model: Opus 5.5"));
-    check("effort menu shows High effort, right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High effort"
-      && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === "High effort");
+    check("model menu defaults to an installed agent", (await modelButton().getAttribute("aria-label")) === (agents === "codex" ? "Model: Studio Preview" : "Model: Opus 5.5"));
+    const initialEffort = agents === "codex" ? "Low effort" : "High effort";
+    check("effort menu shows the agent default, right after the model", (await effortButton().getAttribute("aria-label")) === initialEffort && (await effortButton().innerText()).trim() === initialEffort
+      && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === initialEffort);
     check("Tools opens on Audio", (await tools().getByRole("tab", { name: "Audio" }).getAttribute("aria-selected")) === "true");
   },
 
@@ -455,11 +457,57 @@ const run = {
         return true;
       }
     }, i);
-    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high", style: "walkthrough" };
+    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, agent: "claude", folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high", style: "walkthrough" };
     check("jobs:start rejects an unknown model", await start({ ...input, model: "claude-3-opus" }));
     check("jobs:start rejects an unknown effort", await start({ ...input, effort: "ultra" }));
     check("jobs:start rejects an unknown style", await start({ ...input, style: "../x" }));
     await modelButton().click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await effortButton().click();
+    await page.getByRole("menuitemradio", { name: /^High/ }).click();
+  },
+
+  async catalog() {
+    await openDemo();
+    await modelButton().click();
+    await page.getByRole("radio", { name: "Codex", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^Studio Preview/ }).waitFor();
+    check("model picker uses all paginated CLI names", await page.getByRole("menuitemradio").count() === 5);
+    await page.getByRole("menuitemradio", { name: /^Studio Preview/ }).click();
+    await effortButton().click();
+    check("reasoning choices come from the selected CLI model", await page.getByRole("menuitemradio").count() === 3 && await page.getByRole("menuitemradio", { name: /^Ultra/ }).isVisible());
+    await page.getByRole("menuitemradio", { name: /^Ultra/ }).click();
+    await modelButton().click();
+    await page.getByRole("menuitemradio", { name: /^GPT-5.6-Luna/ }).click();
+    check("unsupported effort changes to the CLI model default", (await demo()).effort === "low");
+    writeFileSync(catalogModeFile, "error");
+    await modelButton().click();
+    await page.getByRole("menuitem", { name: "Refresh models" }).click();
+    await modelButton().click();
+    await page.getByRole("alert").filter({ hasText: "Test catalog unavailable" }).waitFor();
+    check("catalog failure keeps the saved selection", (await demo()).model === "gpt-5.6-luna");
+    check("catalog failure shows no hardcoded fallback", await page.getByRole("menuitemradio").count() === 0);
+    await page.keyboard.press("Escape");
+    await composer().fill("Do not run: checking model discovery");
+    check("generation waits for a valid catalog", await sendButton().isDisabled());
+    await composer().fill("");
+    writeFileSync(catalogModeFile, "ok");
+    await modelButton().click();
+    await page.getByRole("menuitem", { name: "Retry models" }).click();
+    await modelButton().click();
+    await page.getByRole("menuitemradio", { name: /^Studio Preview/ }).waitFor();
+    await page.getByRole("menuitemradio", { name: /^Studio Preview/ }).click();
+    const d = await demo();
+    const invalid = async (patch) => page.evaluate(async ({ input, patch }) => {
+      try { await window.replix.jobs.start("make", { ...input, ...patch }); return false; } catch { return true; }
+    }, { input: { projectId: d.projectId, demoId: d.id, runId: "invalid", version: 99, agent: "codex", folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: d.model, effort: d.effort, style: d.style }, patch });
+    check("main rejects an unlisted Codex model", await invalid({ model: "not-in-cli" }));
+    check("main rejects reasoning unsupported by the selected model", await invalid({ effort: "max" }));
+    check("explicit agent prevents arbitrary Codex IDs routing to Claude", await invalid({ agent: "claude" }));
+    const settings = (await db()).settings;
+    check("CLI catalog is transient, not persisted", !("codexModels" in settings) && !("modelStatus" in settings) && settings.agent === "codex");
+    await modelButton().click();
+    await page.getByRole("radio", { name: "Claude Code" }).click();
     await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
     await effortButton().click();
     await page.getByRole("menuitemradio", { name: /^High/ }).click();
@@ -476,19 +524,19 @@ const run = {
     await modelButton().click();
     check("reopening the model menu shows the selected agent", await until(async () => await page.getByRole("radio", { name: "Claude Code" }).getAttribute("aria-checked") === "true", { timeout: 3000, what: "selected agent after reopening" }).catch(() => false));
     await page.getByRole("radio", { name: "Codex", exact: true }).click();
-    await page.getByRole("menuitemradio", { name: /^GPT-6-Astra/ }).click();
+    await page.getByRole("menuitemradio", { name: /^Studio Preview/ }).click();
     await effortButton().click();
-    await page.getByRole("menuitemradio", { name: /^Max/ }).click();
+    await page.getByRole("menuitemradio", { name: /^Ultra/ }).click();
     // Avoid voice inference in this additional CLI integration check.
     await tab("Audio");
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
     const beforeRuns = runs().length;
     await sendAndWait("Make the closing screen say Ready.");
     const r = runs().at(-1);
-    check("Codex model and max effort reach codex exec", r.agent === "codex" && r.model === "gpt-6-astra" && r.effort === "max" && r.argv[0] === "exec");
+    check("CLI-listed arbitrary model and ultra effort reach codex exec", r.agent === "codex" && r.model === "studio-model-2026" && r.effort === "ultra" && r.argv[0] === "exec");
     check("Codex sandbox writes only the version folder", r.cwd === dirname(r.job.out) && r.argv.includes("workspace-write") && !r.argv.includes("--add-dir") && r.argv.includes("sandbox_workspace_write.exclude_slash_tmp=true") && r.argv.includes("--ignore-user-config"));
     check("Codex consumes the same previous HTML and history", !!r.job.previous && r.job.history.length > 0 && runs().length === beforeRuns + 1);
-    check("Codex selection is persisted", (await db()).settings.model === "gpt-6-astra" && (await demo()).model === "gpt-6-astra");
+    check("Codex selection is persisted", (await db()).settings.model === "studio-model-2026" && (await demo()).model === "studio-model-2026");
     await shot("codex-made");
     // Reuse failure, retry and cancellation checks with Codex, then restore Claude for later phases.
     await run.fail();

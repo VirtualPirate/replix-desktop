@@ -4,7 +4,7 @@ import { trackGroup } from "../children";
 import { appendFileSync, closeSync, constants, cpSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import type { Agent, Effort, Model } from "@shared/types";
-import { agentLabel, agentOf } from "@shared/options";
+import { agentLabel } from "@shared/options";
 import { cliPath, shellEnv } from "../cli";
 
 /** An error whose message can be shown in the chat as is. */
@@ -15,6 +15,7 @@ export const isAbort = (e: unknown) => (e as Error)?.name === "AbortError";
 const noCli = (agent: Agent) => `${agentLabel(agent)} isn't installed. Install it in Settings, then try again.`;
 
 export type RunOptions = {
+  agent: Agent;
   prompt: string;
   model: Model;
   effort: Effort;
@@ -85,7 +86,7 @@ type Msg = { type: string; subtype?: string; parent_tool_use_id?: string | null;
 
 export async function runAgent(o: RunOptions): Promise<void> {
   o.signal?.throwIfAborted();
-  const agent = agentOf(o.model);
+  const agent = o.agent;
   const bin = await cliPath(agent);
   if (!bin) throw new JobError(noCli(agent));
   const env = await shellEnv();

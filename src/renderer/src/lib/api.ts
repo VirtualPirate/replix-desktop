@@ -14,7 +14,7 @@ function devStub(): ReplixApi {
     } catch {
       // Unreadable: start empty.
     }
-    return { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null } };
+    return { projects: [], demos: [], settings: { cli: null, codex: null, agent: null, model: null, effort: null } };
   };
   const apply = <T extends { id: string }>(rows: T[], c?: { upsert?: T[]; remove?: string[] }) => {
     if (!c) return rows;
@@ -24,6 +24,7 @@ function devStub(): ReplixApi {
   const stub: Pick<ReplixApi, "cli" | "db"> & { files: Pick<ReplixApi["files"], "url"> } = {
     // `?cli=missing` in the route shows the "not installed" state, like the prototype.
     cli: {
+      models: async () => { throw new Error("Connect the desktop app to load Codex models."); },
       detect: (agent = "claude") =>
         new Promise((done) => setTimeout(() => done(location.hash.includes("cli=missing") ? null : { version: agent === "claude" ? "2.1.296" : "0.162.1", path: `~/.local/bin/${agent}` }), 1200)),
     },

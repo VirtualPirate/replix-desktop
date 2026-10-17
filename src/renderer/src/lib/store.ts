@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE, agentOf } from "@shared/options";
-import type { ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
+import { DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE, legacyAgent, EFFORTS } from "@shared/options";
+import type { Agent, ModelInfo, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -21,6 +21,10 @@ type State = {
   /** The Claude Code CLI found on this computer (no accounts on desktop). */
   cli: Cli | null;
   codex: Cli | null;
+  agent: Agent | null;
+  codexModels: ModelInfo[];
+  modelStatus: "idle" | "loading" | "ready" | "error";
+  modelError: string;
   /** The model new demos start with: the last one picked. */
   model: Model | null;
   /** The effort new demos start with: the last one picked. */
@@ -44,7 +48,7 @@ type State = {
   deleteDemo: (id: Id) => void;
   setTab: (id: Id, tab: ToolsTab) => void;
   /** Also becomes the model of the next new demo. */
-  setModel: (id: Id, model: Model) => void;
+  setModel: (id: Id, agent: Agent, model: Model) => void;
   /** Also becomes the effort of the next new demo. */
   setEffort: (id: Id, effort: Effort) => void;
   /** Only while the demo has no version and no run in progress. New demos always start at the default. */
@@ -98,21 +102,19 @@ export const useStore = create<State>()((set, get) => {
     while (taken.has(n > 1 ? `New demo ${n}` : "New demo")) n++;
     return n > 1 ? `New demo ${n}` : "New demo";
   };
-  const newDemo = (projectId: Id, now = Date.now()): Demo => ({
-    id: uid(),
-    projectId,
-    name: demoName(projectId),
-    model: get().model && (agentOf(get().model!) === "claude" ? get().cli : get().codex) ? get().model! : get().cli ? DEFAULT_MODEL : "gpt-6-astra",
-    effort: get().effort ?? DEFAULT_EFFORT,
-    style: DEFAULT_STYLE,
-    options: DEFAULT_OPTIONS,
-    changed: [],
-    tab: "audio",
-    chat: [],
-    versions: [],
-    createdAt: now,
-    updatedAt: now,
-  });
+  const newDemo = (projectId: Id, now = Date.now()): Demo => {
+    const s = get();
+    const rememberedAgent = s.agent ?? legacyAgent(s.model);
+    const agent = s.model && (rememberedAgent === "claude" ? s.cli : s.codex) ? rememberedAgent : s.cli ? "claude" : "codex";
+    const info = agent === "codex" ? s.codexModels.find((m) => m.id === s.model) ?? s.codexModels.find((m) => m.isDefault) ?? s.codexModels[0] : undefined;
+    const efforts = info?.efforts ?? EFFORTS;
+    return {
+      id: uid(), projectId, name: demoName(projectId), agent,
+      model: agent === "codex" ? info?.id ?? "" : rememberedAgent === "claude" ? s.model ?? DEFAULT_MODEL : DEFAULT_MODEL,
+      effort: s.effort && efforts.some((e) => e.id === s.effort) ? s.effort : info?.defaultEffort ?? DEFAULT_EFFORT,
+      style: DEFAULT_STYLE, options: DEFAULT_OPTIONS, changed: [], tab: "audio", chat: [], versions: [], createdAt: now, updatedAt: now,
+    };
+  };
   // A copy never inherits a run in progress: its job reports to the original.
   // A run in progress stays with the original: the copy shows it interrupted, with Try again.
   const copyDemo = (d: Demo, projectId: Id, name = d.name): Demo => {
@@ -143,6 +145,10 @@ export const useStore = create<State>()((set, get) => {
     demos: [],
     cli: null,
     codex: null,
+    agent: null,
+    codexModels: [],
+    modelStatus: "idle",
+    modelError: "",
     model: null,
     effort: null,
     stopping: [],
@@ -193,9 +199,14 @@ export const useStore = create<State>()((set, get) => {
 
     setTab: (id, tab) => patch(id, (d) => (d.tab === tab ? {} : { tab })),
 
-    setModel: (id, model) => {
-      set({ model });
-      patch(id, () => ({ model }));
+    setModel: (id, agent, model) => {
+      const d = find(id);
+      const info = agent === "codex" ? get().codexModels.find((m) => m.id === model) : undefined;
+      if (agent === "codex" && !info) return;
+      const allowed = info?.efforts ?? EFFORTS;
+      const effort = allowed.some((e) => e.id === d?.effort) ? d!.effort : info?.defaultEffort ?? DEFAULT_EFFORT;
+      set({ agent, model, effort });
+      patch(id, () => ({ agent, model, effort }));
     },
 
     setEffort: (id, effort) => {
@@ -223,7 +234,7 @@ export const useStore = create<State>()((set, get) => {
 
     startRun: (id, kind, version, message) => {
       const runId = uid();
-      patch(id, (d) => ({ chat: [...d.chat, { id: runId, role: "run", kind, agent: agentOf(d.model), version, steps: [], message }] }));
+      patch(id, (d) => ({ chat: [...d.chat, { id: runId, role: "run", kind, agent: d.agent, version, steps: [], message }] }));
       return runId;
     },
 

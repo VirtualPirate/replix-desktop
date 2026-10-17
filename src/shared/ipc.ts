@@ -2,12 +2,12 @@
 // The preload script exposes `window.replix: ReplixApi`; every async method
 // is `ipcRenderer.invoke("<namespace>:<method>", input)` and is handled in
 // src/main/ipc. Events flow main → renderer on the channels in `Events`.
-import type { Agent, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style } from "./types";
+import type { Agent, Cli, Demo, Effort, JobKind, Model, ModelInfo, OptionKey, Options, Project, Step, Style } from "./types";
 
 /* ---------------- db, files ---------------- */
 
 /** `model` and `effort`: what new demos start with (the last one picked). */
-export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null };
+export type Settings = { cli: Cli | null; codex: Cli | null; agent: Agent | null; model: Model | null; effort: Effort | null };
 
 export type DbSnapshot = { projects: Project[]; demos: Demo[]; settings: Settings };
 
@@ -36,6 +36,7 @@ type JobBase = {
 export type MakeInput = JobBase & {
   /** The project's code folder (read-only). */
   folder: string;
+  agent: Agent;
   model: Model;
   effort: Effort;
   /** The demo's style: which skill runs. */
@@ -87,7 +88,7 @@ export type UpdateSnapshot = {
 /* ---------------- the API ---------------- */
 
 export interface ReplixApi {
-  cli: { detect(agent?: Agent): Promise<Cli | null> };
+  cli: { detect(agent?: Agent): Promise<Cli | null>; models(refresh?: boolean): Promise<ModelInfo[]> };
   db: {
     load(): Promise<DbSnapshot>;
     save(changes: DbChanges): Promise<void>;

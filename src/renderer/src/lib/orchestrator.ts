@@ -1,6 +1,7 @@
 // Everything that starts or stops backend work (jobs) from the UI goes through here.
 // Job events are applied to the store in lib/jobs.ts by runId, so a reload
 // never loses a result.
+import { EFFORTS, MODELS } from "@shared/options";
 import type { Demo } from "@shared/types";
 import { api } from "./api";
 import { lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
@@ -15,7 +16,13 @@ const demoOf = (id: string) => st().demos.find((d) => d.id === id);
 const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 /** Never while a run is in progress. Before v1 only with text; after it, with text or a yellow pill. */
-export const canSend = (d: Demo, text: string) => !pendingRun(d) && (!!text.trim() || (d.versions.length > 0 && d.changed.length > 0));
+export const canSend = (d: Demo, text: string) => {
+  const renderOnly = d.versions.length > 0 && !text.trim() && d.changed.length > 0 && !d.changed.includes("length");
+  const model = d.agent === "codex" ? st().codexModels.find((m) => m.id === d.model) : MODELS.find((m) => m.id === d.model);
+  const efforts = d.agent === "codex" ? st().codexModels.find((m) => m.id === d.model)?.efforts : EFFORTS;
+  const ready = d.agent !== "codex" || st().modelStatus === "ready";
+  return !pendingRun(d) && (!!text.trim() || renderOnly || d.versions.length > 0 && d.changed.length > 0) && (renderOnly || ready && !!model && !!efforts?.some((e) => e.id === d.effort));
+};
 
 export function send(demoId: string, text: string): void {
   const d = demoOf(demoId);
@@ -61,7 +68,7 @@ async function run(demoId: string, messageId: string) {
     if (kind === "render" && latest) await api.jobs.start("render", { ...base, previous: latest.html });
     else {
       const history = d.chat.slice(0, at).flatMap((x) => (x.role === "user" && x.text ? [x.text] : [])).slice(-HISTORY);
-      await api.jobs.start("make", { ...base, folder: p.folder, model: d.model, effort: d.effort, style: d.style, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
+      await api.jobs.start("make", { ...base, folder: p.folder, agent: d.agent, model: d.model, effort: d.effort, style: d.style, prompt: m.text, history, previous: latest?.html ?? null, changed: m.changed });
     }
     // A Stop clicked while the job was starting found no job to cancel; it's registered now.
     if (st().stopping.includes(runId)) void api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));

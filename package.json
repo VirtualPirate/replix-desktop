@@ -14,6 +14,7 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "check:models": "esbuild src/main/codex-models.check.ts --bundle --platform=node --tsconfig=tsconfig.node.json --outfile=out/check/codex-models.check.js --log-level=warning && node out/check/codex-models.check.js",
     "check:agents": "esbuild src/main/claude/run.check.ts --bundle --platform=node --tsconfig=tsconfig.node.json --outfile=out/check/run.check.js --log-level=warning && node out/check/run.check.js",
     "check:db": "esbuild src/main/db/db.check.ts --bundle --platform=node --outfile=out/check/db.check.js --log-level=warning && ELECTRON_RUN_AS_NODE=1 electron out/check/db.check.js",
     "dist": "electron-vite build && electron-builder",

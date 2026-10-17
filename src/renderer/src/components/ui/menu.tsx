@@ -108,7 +108,7 @@ export function Menu({
               {item.description ? (
                 <span className="min-w-0">
                   <span className="block">{item.label}</span>
-                  <span className="block text-footnote text-subtle">{item.description}</span>
+                  <span className="rx-menu-description block text-footnote text-subtle">{item.description}</span>
                 </span>
               ) : (
                 item.label

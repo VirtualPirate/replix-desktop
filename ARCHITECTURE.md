@@ -63,7 +63,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | Method | |
 |---|---|
 | `cli.detect(agent = "claude")` | the requested CLI (`claude` or `codex`) (`{ version, path }`) or null |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
+| `cli.models(refresh = false)` | visible Codex models from the installed CLI; transient catalog |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, agent, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
@@ -71,8 +72,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
-`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model and effort (one of
-`MODELS` / `EFFORTS` in `src/shared/options.ts`; nothing else reaches argv), the style (one of `STYLES`: it picks the skill
+`jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the explicit agent, model and effort (Claude uses `MODELS` / `EFFORTS`; Codex uses the current CLI catalog and each model’s supported reasoning levels; nothing else reaches argv), the style (one of `STYLES`: it picks the skill
 folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` inside `<userData>`. `jobs:cancel` checks its runId the same way. `db:save` checks row shapes and that every id
 is such an id (ids name folders).
 
@@ -84,7 +84,7 @@ schema — never edit a shipped one. Migration 2 dropped the old app's tables (a
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, codex, model, effort
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli, codex, agent, model, effort
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -287,7 +287,11 @@ for that version.
 
 ## Codex jobs
 
-`MODELS` owns the model-to-agent mapping. A demo keeps its existing `model` and `effort`; no schema migration or redundant agent preference is needed. Old databases default the new `codex` setting to null. Run cards snapshot the agent so their starting label remains accurate. New demos use the remembered model if its agent is installed, otherwise the installed agent's default.
+Demos and remembered defaults store an explicit `agent`, `model` and `effort`; arbitrary Codex model names cannot be mistaken for Claude models. Legacy demos infer their agent once during hydration and keep their existing model/effort. The key/value settings table needs no SQL schema migration; old databases default the `codex` setting to null. Run cards snapshot the agent.
+
+The Codex model list is discovered from the installed CLI, never hardcoded. `main/codex-models.ts` starts a short-lived `codex app-server --listen stdio:// -c model_provider="openai"`, sends `initialize`, `initialized`, then paginated `model/list` with `includeHidden:false`. No thread is created. `.model` is the executable model ID; display names, descriptions, supported reasoning levels and defaults come from the response. The provider matches isolated Codex exec. Responses are bounded to 2 MB/20 pages/30 seconds, validated, and the process group is terminated on success or failure.
+
+The main catalog cache lasts 60 seconds and is invalidated by detection or explicit refresh. Renderer catalog data is transient, with loading/error/retry states; it never enters the database. New Codex demos use a supported remembered selection or the CLI default; a blank draft created during loading is filled when discovery finishes. Existing saved models absent from the CLI catalog remain saved and show an unavailable notice. Model changes keep a supported effort or use that model's CLI default. Both menus scroll within the viewport. `jobs:start` validates against the main-process catalog before starting a job. `npm run check:models` covers pagination, differing catalog/executable IDs, defaults, malformed responses, timeout and cleanup. The `catalog` E2E phase covers retry, reasoning differences, invalid selection rejection and persistence isolation.
 
 For Codex, the make job installs an adapted bundled skill into `v<N>/.agents/skills/`, uses that version directory as cwd, and sends explicit skill and job paths over stdin. Its copy replaces Claude-only Read/Write/Bash restrictions with Codex shell/apply_patch instructions. `codex exec --json --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check --sandbox workspace-write` uses `approval_policy="never"`, disables sandbox network access and excludes both temporary directory roots from writable paths. The source repo is never an `--add-dir`; overlapping source/output folders are rejected. Model and effort are validated by the existing IPC boundary and passed as `--model` and `model_reasoning_effort`. Authentication still uses the user's Codex login. Requires a current CLI supporting these isolation flags.
 

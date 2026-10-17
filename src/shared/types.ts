@@ -44,9 +44,16 @@ export type Options = CaptionStyle & {
 export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom";
 
 export type Agent = "claude" | "codex";
-export type Model = "gpt-6-astra" | "gpt-5.6-sol" | "gpt-5.6-terra" | "gpt-5.6-luna" | "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5";
-/** CLI reasoning effort. */
-export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export type Model = string;
+export type Effort = string;
+export type ModelInfo = {
+  id: Model;
+  label: string;
+  description: string;
+  efforts: { id: Effort; label: string; description: string }[];
+  defaultEffort: Effort;
+  isDefault: boolean;
+};
 export type ToolsTab = "audio" | "captions" | "video";
 /** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
 export type Style = "walkthrough" | "polished";
@@ -98,6 +105,7 @@ export type Demo = {
   id: string;
   projectId: string;
   name: string;
+  agent: Agent;
   model: Model;
   effort: Effort;
   /** Changeable only while there is no version and no run in progress. */

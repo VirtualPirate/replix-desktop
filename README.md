@@ -27,7 +27,7 @@ a version is right, download it.
 - How it fits together (IPC, DB, files on disk, jobs, render engine, test hooks): [ARCHITECTURE.md](ARCHITECTURE.md)
 - Commands, checks and how to verify a change: [CLAUDE.md](CLAUDE.md)
 
-Requires Node 22+ to build and either Claude Code or Codex CLI signed in to run. Install Codex with `npm install -g @openai/codex`, then run `codex login`. In the model menu next to Send, switch to Codex and pick a model; browsing the switch alone does not change your selection. Settings lists both agents. The
+Requires Node 22+ to build and either Claude Code or Codex CLI signed in to run. Install Codex with `npm install -g @openai/codex`, then run `codex login`. In the model menu next to Send, switch to Codex and pick a model; browsing the switch alone does not change your selection. Settings lists both agents. Codex models and their reasoning options come from your installed CLI; use Refresh models in the model menu after updating it. The
 Kokoro voice model (~90 MB) ships with the app; `npm install` fetches it into `resources/models/`
 (`scripts/fetch-model.mjs`, pinned and hash-checked).
 
