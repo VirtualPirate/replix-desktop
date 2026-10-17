@@ -49,8 +49,9 @@ desktop/
   GPT-5.6-Sol/Terra/Luna for a Codex that can't say. A model not in `CLAUDE_MODELS` is Codex's (`modelAgent`). The
   model menu next to Send has a Claude Code | Codex switch that only picks which list shows (it opens on the current
   model's agent); a row sets the demo's model, so a demo can switch agents between versions. New demos start on the
-  remembered model if its agent is installed, else on Opus 5.5 when Claude Code is, else on Codex's first model. App
-  pages need at least one agent (setup).
+  remembered model if its agent is installed, else on Opus 5.5 when Claude Code is, else on GPT-6-Astra (Codex's
+  first model if it doesn't list it). Those two (`recommendedModel`) carry the menu's Recommended tag. App pages need
+  at least one agent (setup).
 - **Main** owns everything that touches the machine: the SQLite file, the agents' processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.

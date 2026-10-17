@@ -862,8 +862,8 @@ const run = {
     await shot("28-model-menu-claude");
     await agentRadio("Codex").click();
     const names = await rows().allInnerTexts();
-    check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out; the first Recommended) with its footer",
-      (await menu().isVisible()) && names.length === 2 && /^GPT-6-Astra\s+Recommended\s+Frontier intelligence[\s\S]*GPT-6\.1-Sol\s+Latest workhorse/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
+    check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out; GPT-6-Astra Recommended, not the first) with its footer",
+      (await menu().isVisible()) && names.length === 2 && /^GPT-6\.1-Sol\s+Latest workhorse[\s\S]*GPT-6-Astra\s+Recommended\s+Frontier intelligence/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
     check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     await shot("29-model-menu-codex");
     await agentRadio("Codex").focus();
@@ -943,7 +943,7 @@ const run = {
     await menu().getByRole("button", { name: "Open Settings" }).click();
     check("Open Settings goes to Settings", await until(async () => page.url().endsWith("#/settings"), { timeout: 5000 }).catch(() => false), page.url());
 
-    // 6: setup with only Codex: Continue, and new demos start on its first model, GPT-6-Astra; Settings shows both rows.
+    // 6: setup with only Codex: Continue, and new demos start on its recommended model, GPT-6-Astra (not its first); Settings shows both rows.
     const solo = await freshSetup({ REPLIX_CLAUDE_BIN: missing }, "userdata-codex-only");
     check("setup with only Codex: Claude Code is optional, Codex found, Continue is on",
       /Connect an agent .* Claude Code isn.t installed Optional You can add it later in Settings\. Codex 0\.162\.1/.test(solo) && (await page.getByRole("button", { name: "Continue" }).isEnabled()), solo);

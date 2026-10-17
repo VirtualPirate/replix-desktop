@@ -24,9 +24,9 @@ if (argv.includes("--version")) {
 }
 if (codex && argv[0] === "debug" && argv[1] === "models") {
   console.log(JSON.stringify({ models: [
-    { slug: "gpt-6.1-sol", display_name: "GPT-6.1-Sol", description: "Latest workhorse model for coding and everyday work.", visibility: "list", priority: 2, base_instructions: "…" },
+    { slug: "gpt-6.1-sol", display_name: "GPT-6.1-Sol", description: "Latest workhorse model for coding and everyday work.", visibility: "list", priority: 1, base_instructions: "…" },
     { slug: "gpt-reserve", display_name: "GPT-Reserve", description: "Fast and affordable agentic coding model.", visibility: "hide", priority: 0 },
-    { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Frontier intelligence for the most demanding work.", visibility: "list", priority: 1 },
+    { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Frontier intelligence for the most demanding work.", visibility: "list", priority: 2 },
   ] }));
   process.exit(0);
 }

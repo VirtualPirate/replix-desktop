@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_MODEL, DEFAULT_OPTIONS, DEFAULT_STYLE, agentModels, modelAgent } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, modelAgent, recommendedModel } from "@shared/options";
 import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
 
 // One store for the whole app. Projects, demos and settings are saved to the
@@ -104,11 +104,11 @@ export const useStore = create<State>()((set, get) => {
     while (taken.has(n > 1 ? `New demo ${n}` : "New demo")) n++;
     return n > 1 ? `New demo ${n}` : "New demo";
   };
-  /** The remembered model if its agent is installed, else Opus when Claude Code is, else Codex's first model. */
+  /** The remembered model if its agent is installed, else Opus when Claude Code is, else Codex's recommended one. */
   const startModel = (): Model => {
     const s = get();
     if (s.model && agentCli(s, modelAgent(s.model))) return s.model;
-    return s.cli || !s.codex ? DEFAULT_MODEL : agentModels("codex", s.codex)[0].id;
+    return recommendedModel(s.cli || !s.codex ? "claude" : "codex", s.codex);
   };
   const newDemo = (projectId: Id, now = Date.now()): Demo => ({
     id: uid(),

@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, trackLabel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, recommendedModel, trackLabel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -393,12 +393,12 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       }
       items={
         installed
-          ? agentModels(agent.id, codex).map((m, i) => ({
+          ? agentModels(agent.id, codex).map((m) => ({
               label: m.label,
               description: m.description,
               checked: m.id === current.id,
-              // Each agent's first model: where a new demo on it starts (DEFAULT_MODEL for Claude Code).
-              tag: i === 0 ? recommended : undefined,
+              // Where a new demo on this agent starts.
+              tag: m.id === recommendedModel(agent.id, codex) ? recommended : undefined,
               onSelect: () => setModel(demo.id, m.id),
             }))
           : []

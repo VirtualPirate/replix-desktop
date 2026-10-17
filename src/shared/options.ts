@@ -23,8 +23,14 @@ const CODEX_MODELS: ModelInfo[] = [
 ];
 /** The agent's models, in its order: Claude Code's, or the ones the found Codex lists. */
 export const agentModels = (agent: Agent, codex: Cli | null): ModelInfo[] => (agent === "codex" ? (codex?.models ?? CODEX_MODELS) : CLAUDE_MODELS);
-/** New demos start here when Claude Code is installed, else on Codex's first model. */
+/** New demos start here when Claude Code is installed, else on Codex's recommended model. */
 export const DEFAULT_MODEL: Model = "claude-opus-5-5";
+/** The model menu's Recommended row and where a new demo on the agent starts: Opus 5.5, or GPT-6-Astra when the
+ *  found Codex lists it (its catalog puts GPT-6.1-Sol first), else Codex's first model. */
+export const recommendedModel = (agent: Agent, codex: Cli | null): Model => {
+  const models = agentModels(agent, codex);
+  return agent === "claude" ? DEFAULT_MODEL : (models.find((m) => m.id === "gpt-6-astra") ?? models[0]).id;
+};
 /** Not one of Claude Code's: a Codex model. */
 export const modelAgent = (id: Model): Agent => (CLAUDE_MODELS.some((m) => m.id === id) ? "claude" : "codex");
 
