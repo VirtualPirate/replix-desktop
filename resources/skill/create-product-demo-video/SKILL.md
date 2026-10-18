@@ -186,7 +186,7 @@ This is not optional: it is how layout bugs get caught. Report "Checking stills"
    their paths. **Read every PNG** (Codex: open each with `view_image`).
 3. **Check each still:** no oversized icons, nothing clipped at the fold or the stage edge, the pointer lands
    on the element it claims to click, text isn't collapsed onto one line, the caption is readable and doesn't
-   hide what the step is about, no `REPLACE:` text left, no missing fonts or icons.
+   hide what the step is about, no `REPLACE:` text left, no missing fonts, icons, images or logos.
 4. Fix and re-run both until clean.
 
 Finish with one short line: what the video shows and how long it is.
@@ -214,8 +214,16 @@ Finish with one short line: what the video shows and how long it is.
   yours. For anything the backend renders rather than the UI — a notification, an email body, an exported
   file — find the service or template that renders it and match that output, not what the app's own
   components would produce.
-- **Images:** paste the repo's SVGs inline. A raster image (png, jpg) can't be embedded without tools: use an
-  SVG version if the repo has one, otherwise a box of the same size and colour.
+- **Images:** every image the real screen shows is in the demo, where the app puts it and at its size: logos,
+  avatars, illustrations, empty-state art, icons. Follow each `<img>`, `Image`, `background-image`, SVG import
+  and icon component to its file in `repo` (`public/`, `assets/`, …) and paste the SVG inline as it is (same
+  `viewBox`, paths and fills; rename `id`s that clash); an SVG React component becomes the plain SVG it renders.
+  Never draw your own logo, swap in a generic icon or leave an image out. A raster image (png, jpg) can't be
+  embedded without tools: use an SVG version if the repo has one, otherwise a box of the same size and colour.
+- **Fonts:** the text uses the app's own fonts. Find where it sets them (`next/font` imports, `@font-face`,
+  `@fontsource` packages, Tailwind's `fontFamily`, the `font-family` on `body` and headings), load those
+  families and weights in the Google Fonts `<link>`, and set `--font-sans` and `--font-mono` (and a heading
+  font, if the app has one) to the same names. Only a font Google Fonts doesn't have gets its nearest Google font.
 - **Same run every time.** The app plays the page twice (a timing pass, then the capture) on a virtual clock,
   so `play()` must do exactly the same thing both times: no `Math.random`, no `fetch`, no content from
   `new Date()` (write fixed dates).
