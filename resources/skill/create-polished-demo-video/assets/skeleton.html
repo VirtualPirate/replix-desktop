@@ -156,7 +156,7 @@ svg { display: block; }
 .tb-brand { display: flex; align-items: center; gap: 8px; }
 .tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
 .brandmark { display: inline-flex; align-items: center; }
-.brandmark svg { height: 16px; width: auto; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
 .tb-div { height: 16px; width: 1px; background: var(--border); }
 .tb-right { display: flex; align-items: center; gap: 6px; }
 
@@ -341,7 +341,7 @@ svg { display: block; }
 }
 .card-scene .btn { height: 44px; padding: 0 22px; border-radius: 999px; font-size: 16px; background: var(--brand); color: var(--brand-foreground); }
 .lockup { display: inline-flex; align-items: center; gap: 14px; }
-.card-scene .brandmark svg { height: 54px; width: auto; }
+.card-scene .brandmark :is(svg, img) { height: 54px; width: auto; }
 .wordmark { font-size: 32px; font-weight: 700; letter-spacing: -0.025em; color: var(--bd-ink); }
 .hostpill {
   font-family: var(--font-mono); font-size: 14px; color: var(--bd-ink);
@@ -510,7 +510,8 @@ const svg = (d, cls = '') =>
 
 /* Product identity — the only place the name, host and mark are written down.
    Fill all three in from the real app: the mark is its actual logo svg (drop
-   the width/height attributes, the .brandmark rule sizes it), the host is the
+   the width/height attributes, the .brandmark rule sizes it; a png or jpg logo is
+   <img src="assets/…" alt=""> of the file tools.image copied), the host is the
    domain the address bar shows. The title and outro lockups use them too. */
 const PRODUCT = {
   name: 'REPLACE: Product',

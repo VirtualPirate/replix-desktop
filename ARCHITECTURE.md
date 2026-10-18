@@ -126,6 +126,8 @@ original's files). Check: `npm run check:db`.
       job.json  progress.jsonl                   make job only (reply.txt too, when the skill answers instead)
       claude.log | codex.log                     make job: the agent's raw output (stream-json / JSONL) and stderr
       index.html                                 the demo: the agent's transcription of the UI + play() script
+      assets/<name>-<hash>.<ext>                 the repo's images the page shows (`tools.image`; Codex: work/assets/,
+                                                 copied out with the page); a new version starts with the latest one's
       options.json                               what it is rendered with (written before the agent runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
       stills/                                    PNGs the agent rendered to check its work
@@ -149,15 +151,15 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 | Job | When | What |
 |---|---|---|
 | `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
-| `render` | only other pills are yellow | no agent: the latest `index.html` copied to `v<N>/` and rendered with the new options |
+| `render` | only other pills are yellow | no agent: the latest `index.html` and its `assets/` copied to `v<N>/` and rendered with the new options |
 
 A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), `error` (its message) or `stopped`
 (the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`),
-copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version for
-v2+), writes `job.json` and runs the model's agent. A Claude model:
+copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version and
+its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
 
 ```
 claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
@@ -167,7 +169,8 @@ claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbos
 ```
 
 Read/Glob/Grep anywhere; Write/Edit only inside the cwd (deny rules on the project folder); Bash only `ls`, `wc`, the
-render CLI and `progress.mjs`. Env `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`: no CLAUDE.md or rules from anywhere. A Codex
+render CLI, `progress.mjs` and `tools.image` (its rule is the whole prefix: `resources/skill/image.mjs`, the repo and
+the version's `assets/`). Env `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`: no CLAUDE.md or rules from anywhere. A Codex
 model (prompt on stdin):
 
 ```
@@ -200,14 +203,15 @@ the sandbox: `workspace-write` rooted at `v<N>/work` reads anywhere (the user's 
 the temp dirs, where a repo could live; `.agents/` and `.codex/` there stay read-only), with the network off. The user's repo is never `--add-dir` (that would make it writable) and the
 sandbox is never `danger-full-access`. Codex's shell can make links and FIFOs where it writes, so nothing Replix writes
 after it starts lives in `work/`: Replix reads `out` and `reply` from there as plain files only (`O_NOFOLLOW`,
-non-blocking, size-capped; a link or FIFO counts as no page), copies the page to `v<N>/index.html` and renders that.
+non-blocking, size-capped; a link or FIFO counts as no page), copies the page to `v<N>/index.html` and the images in
+`work/assets/` (the same way: image names and types only, ≤ 10 MB each, ≤ 100) to `v<N>/assets/`, and renders that.
 On macOS that sandbox (Seatbelt) also keeps the render CLI from starting: Electron aborts (exit 134; denied
 `mach-lookup` of `com.apple.windowserver.active` and the CoreServices daemons). So a Codex job's `timeline` and
 `frames` run `resources/skill/check.mjs` (node, works there), which asks Replix to run them (`main/claude/checks.ts`):
 it writes `{"tool","args"}` to `work/checks/<uuid>.json` and waits (up to 11 minutes) for `v<N>/checks/<uuid>.json`,
 `{"code","stdout","stderr"}`, then prints that and exits with the code. Replix polls every 200 ms and answers one
 request at a time: `timeline` takes no arguments, `frames` one list of up to 30 times; anything else gets exit code 2
-and a usage line. It copies `out` to `v<N>/index.html`, runs the render CLI on that (stills into `v<N>/stills`, the
+and a usage line. It copies `out` (and its `assets/`) to `v<N>/`, runs the render CLI on that (stills into `v<N>/stills`, the
 user's options) and answers with what it printed, the same output Claude Code gets. A check is stopped after 10 minutes,
 and when the run ends. `work/` and `checks/` are removed when the job ends.
 Codex's `--json` events: `thread.started`, `turn.started`, `item.started`/`item.completed` (`agent_message`,
@@ -239,9 +243,10 @@ new demo and pick <Full name>."; a render option request names the option in the
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl
   "tools": { "progress": "node …/progress.mjs …/progress.jsonl", "timeline": "<render cli> timeline …",
-             "frames": "<render cli> frames … …/stills --options …/options.json" }   // the agent appends the times
+             "frames": "<render cli> frames … …/stills --options …/options.json",   // the agent appends the times
+             "image": "node …/skill/image.mjs <repo> …/v2/assets" }   // + an image's path in repo: prints assets/<name>
   // Codex: "timeline" and "frames" are `node …/check.mjs …/work/checks …/checks timeline|frames` (Replix runs them;
-  // see the security note above), with the same output.
+  // see the security note above), with the same output; "image" writes into …/v2/work/assets.
 }
 ```
 
@@ -292,7 +297,8 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 (default `~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
-  1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe; auto zoom inside
+  1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe whose `<base>` is the
+  page's folder (so `assets/…` loads); auto zoom inside
   the letterbox rect; captions on top in frame coordinates, in the user's style: main resolves it with
   `src/shared/captions.ts` (`k = min(W, H) / 540`, the render's bundled fonts) and passes it to `__frame.setup`.
 - **Deterministic time** (`resources/render/clock.js`, inserted as the first script of `index.html`): a virtual
@@ -317,6 +323,11 @@ SKILL.md                 what the agent does with a job.json: map the flow, read
 assets/skeleton.html     placeholder shell + token scale + the playback engine that records window.__timeline
 scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 ```
+
+Both use `resources/skill/image.mjs` (`tools.image`): it copies an image (png, jpg, gif, webp, avif, svg, ≤ 10 MB)
+from inside the repo (after links are followed) into the page's `assets/` as `<name>-<sha256 prefix>.<ext>` and
+prints `assets/<that name>`, the URL the page uses. Codex's `tools.timeline` and `tools.frames` go through
+`resources/skill/check.mjs` (see above).
 
 Every screen is a transcription of the real UI, read from the source files the prompted flow needs. v2 and later
 edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on screen at least 1.2 s + 0.45 s per word, so the Kokoro voice fits at 1× even when Voice is Off.

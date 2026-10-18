@@ -29,11 +29,11 @@ You get the path of a `job.json` (after `/create-product-demo-video`, or after a
 | `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
-| `tools` | Shell commands: `progress`, `timeline`, `frames`. Run each exactly as given and append your arguments. |
+| `tools` | Shell commands: `progress`, `timeline`, `frames`, `image`. Run each exactly as given and append your arguments. |
 
 **Reference images.** Read every file in `images` before you plan: the prompt says what they are for (a screen to
 start from, a moment to recreate, a brand, colours or a look to match). They add to the source and never replace
-it: screens are still transcribed from `repo`. They can't go in the page (no `file://`, no raster embeds), so carry
+it: screens are still transcribed from `repo`. They can't go in the page (`tools.image` copies only from `repo`), so carry
 over what you see in them instead.
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
@@ -47,7 +47,7 @@ style can't change. To get a polished walkthrough of the same flow, start a new 
 For a render option, name the option in the Tools panel that does it.
 
 What you can do:
-- Change only `out`, and write `reply` only in the case above. `tools.frames` writes stills into its own
+- Change only `out` (and its `assets/`, through `tools.image`), and write `reply` only in the case above. `tools.frames` writes stills into its own
   folder. Never touch `previous`, another `v<N>` folder, or anything in `repo` (writes there are denied).
 - Your tools depend on the agent running you:
   - Read, Glob, Grep, Write and Edit (Claude Code): Bash runs only `ls`, `wc` and the `tools` commands. Everything
@@ -60,7 +60,8 @@ What you can do:
 - Nobody answers questions: the run is headless. If the prompt is vague ("show off the product"), pick the
   narrowest complete flow that ends in visible value and build it.
 - The page is self-contained: inline CSS, JS and SVG, no external URL except Google Fonts. No `file://` or repo
-  paths: the app re-renders the page later, maybe after the repo has moved.
+  paths: the app re-renders the page later, maybe after the repo has moved. The only files it loads are the
+  images `tools.image` copied into `assets/` next to it (`assets/<name>`), which move with it to every version.
 
 ## Report progress
 
@@ -93,7 +94,7 @@ period, and say what you are doing for the user: no file names, no jargon.
    | In `out` | Replace with |
    |---|---|
    | `<title>` | Product name and the flow |
-   | `PRODUCT` | The app's name, the host its address bar shows, and its real logo svg |
+   | `PRODUCT` | The app's name, the host its address bar shows, and its real logo (its svg, or an `<img>` of the file `tools.image` copied) |
    | `NAV` | The sidebar transcribed from the real nav — same sections, same order, same labels |
    | `TOPBAR` | The real topbar; delete controls the app doesn't have |
    | `:root` tokens | The `:root` block from the app's stylesheet, so colour/radius/type match |
@@ -216,10 +217,11 @@ Finish with one short line: what the video shows and how long it is.
   components would produce.
 - **Images:** every image the real screen shows is in the demo, where the app puts it and at its size: logos,
   avatars, illustrations, empty-state art, icons. Follow each `<img>`, `Image`, `background-image`, SVG import
-  and icon component to its file in `repo` (`public/`, `assets/`, …) and paste the SVG inline as it is (same
-  `viewBox`, paths and fills; rename `id`s that clash); an SVG React component becomes the plain SVG it renders.
-  Never draw your own logo, swap in a generic icon or leave an image out. A raster image (png, jpg) can't be
-  embedded without tools: use an SVG version if the repo has one, otherwise a box of the same size and colour.
+  and icon component to its file in `repo` (`public/`, `assets/`, …). Copy an image file (png, jpg, gif, webp,
+  avif, svg) with `<tools.image> <its path in repo>`: it prints the URL to use, `assets/<name>`, in an `<img src>`
+  or a `url()`. An SVG the app inlines, colours with CSS (`currentColor`) or renders from a React component is
+  pasted inline instead, as it is (same `viewBox`, paths and fills; rename `id`s that clash). Never draw your own
+  logo, swap in a generic icon or leave an image out.
 - **Fonts:** the text uses the app's own fonts. Find where it sets them (`next/font` imports, `@font-face`,
   `@fontsource` packages, Tailwind's `fontFamily`, the `font-family` on `body` and headings), load those
   families and weights in the Google Fonts `<link>`, and set `--font-sans` and `--font-mono` (and a heading

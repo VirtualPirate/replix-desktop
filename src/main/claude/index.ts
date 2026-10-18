@@ -3,13 +3,13 @@
 // whose step lines become the run card's steps.
 import { randomUUID } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Agent, JobKind, Options } from "@shared/types";
 import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { agentOf, modelAgent } from "@shared/options";
 import { projectDir, resourcesDir, skillDir, versionDir } from "../paths";
 import { renderCommand, renderInChild, shellQuote as q } from "../render";
-import { readRegular, serveChecks } from "./checks";
+import { readAssets, readRegular, serveChecks, writeAssets } from "./checks";
 import { JobError, installSkill, isAbort, runClaude, type RunOptions } from "./run";
 import { runCodex } from "./codex";
 
@@ -187,6 +187,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const runner = RUNNERS[agent];
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
   const start = readFileSync(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
+  const startAssets = i.previous ? readAssets(i.previous) : [];
   const dir = freshDir(i);
   // A sandboxed agent can write anywhere in its cwd, links included: it gets work/, so nothing Replix writes after
   // it (index.html, the video, the render's steps, the stills) can be a link it planted. Claude Code's rules let it
@@ -197,6 +198,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const html = join(dir, "index.html");
   const out = work ? join(work, "index.html") : html;
   writeFileSync(out, start);
+  writeAssets(out, startAssets);
   const progress = join(dir, "progress.jsonl");
   const agentProgress = work ? join(work, "progress.jsonl") : progress;
   // The stills the agent checks are composed with the user's options (format, captions, zoom).
@@ -205,6 +207,9 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const stills = join(dir, "stills");
   const cli = renderCommand();
   const progressCmd = `node ${q(join(skill, "scripts", "progress.mjs"))}`;
+  // Whole, repo and folder included: Claude Code's Bash rule allows this exact prefix, so it can copy only from the
+  // repo and only into the page's assets/.
+  const imageCmd = `node ${q(join(resourcesDir(), "skill", "image.mjs"))} ${q(i.folder)} ${q(join(dirname(out), "assets"))}`;
   const checks = work ? { requests: join(work, "checks"), answers: join(dir, "checks"), page: out, html, stills, options: optionsFile } : null;
   const checkCmd = checks ? `node ${q(join(resourcesDir(), "skill", "check.mjs"))} ${q(checks.requests)} ${q(checks.answers)}` : null;
   const jobFile = join(dir, "job.json");
@@ -230,6 +235,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
           progress: `${progressCmd} ${q(agentProgress)}`,
           timeline: checkCmd ? `${checkCmd} timeline` : `${cli} timeline ${q(html)}`,
           frames: checkCmd ? `${checkCmd} frames` : `${cli} frames ${q(html)} ${q(stills)} --options ${q(optionsFile)}`,
+          image: imageCmd,
         },
       },
       null,
@@ -247,7 +253,7 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   return withSteps([...new Set([agentProgress, progress])], ctx, async () => {
     const served = checks ? serveChecks(checks, ctx.signal) : null;
     try {
-      await runner.run({ model: i.model, effort: i.effort, cwd, signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd], prompt: runner.prompt(skill, jobFile), logFile: join(dir, runner.log) });
+      await runner.run({ model: i.model, effort: i.effort, cwd, signal: ctx.signal, folder: i.folder, bash: [cli, progressCmd, imageCmd], prompt: runner.prompt(skill, jobFile), logFile: join(dir, runner.log) });
     } finally {
       await served?.stop();
     }
@@ -256,10 +262,13 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
       const said = read(reply, 64 << 10)?.toString("utf8").trim().slice(0, 400); // none: it just stopped
       throw new JobError(said || `${agentOf(agent).name} stopped before it wrote index.html.`);
     }
-    if (work) writeFileSync(html, page);
+    if (work) {
+      writeFileSync(html, page);
+      writeAssets(html, readAssets(out));
+    }
     return record(dir, i.options, progress, ctx.signal);
   }).finally(() => {
-    // The version keeps what a Claude Code one has (index.html, stills, logs); work/ was the agent's scratch.
+    // The version keeps what a Claude Code one has (index.html, assets, stills, logs); work/ was the agent's scratch.
     if (checks) for (const f of [work!, checks.answers]) rmSync(f, { recursive: true, force: true });
   });
 }
@@ -268,8 +277,10 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
 
 async function render(i: RenderInput, ctx: Ctx): Promise<RenderResult> {
   const start = readFileSync(i.previous);
+  const assets = readAssets(i.previous);
   const dir = freshDir(i);
   writeFileSync(join(dir, "index.html"), start);
+  writeAssets(join(dir, "index.html"), assets);
   const progress = join(dir, "progress.jsonl");
   return withSteps([progress], ctx, () => record(dir, i.options, progress, ctx.signal));
 }

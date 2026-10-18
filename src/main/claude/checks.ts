@@ -1,11 +1,11 @@
 // The render checks (`tools.timeline`, `tools.frames`) of an agent whose sandbox can't start the render engine
 // (Codex: on macOS, Electron aborts under its Seatbelt profile). resources/skill/check.mjs, run in the sandbox, drops a
 // request in `requests` (in the agent's work/ folder) and waits for its answer in `answers` (Replix's, read-only to the
-// agent). Replix copies the page to `html` and answers with what the render CLI printed for it, the same output the
-// command gives Claude Code.
+// agent). Replix copies the page (and its assets/) to `html` and answers with what the render CLI printed for it, the
+// same output the command gives Claude Code.
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runRenderCli } from "../render";
 
 /** A file a sandboxed agent wrote, read without following a link it planted or blocking on a FIFO (main would hang). */
@@ -19,6 +19,36 @@ export function readRegular(file: string, limit: number): Buffer {
   } finally {
     closeSync(fd);
   }
+}
+
+// The images `tools.image` (resources/skill/image.mjs) copies into assets/ next to a page: same types and size.
+const ASSET = /^[\w.-]+\.(png|jpe?g|gif|webp|avif|svg)$/i;
+
+/** The images in a page's `assets/` folder: plain files only (a sandboxed agent's may hold links or FIFOs), none
+ *  when it has no such folder. */
+// ponytail: read whole into memory; at most 100 × 10 MB, stream the copy if pages ever carry that much.
+export function readAssets(page: string): [string, Buffer][] {
+  const dir = join(dirname(page), "assets");
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((n) => ASSET.test(n)).slice(0, 100);
+  } catch {
+    return [];
+  }
+  return names.flatMap((n): [string, Buffer][] => {
+    try {
+      return [[n, readRegular(join(dir, n), 10 << 20)]];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Writes them into the `assets/` folder next to `page`. */
+export function writeAssets(page: string, files: [string, Buffer][]) {
+  const dir = join(dirname(page), "assets");
+  if (files.length) mkdirSync(dir, { recursive: true });
+  for (const [n, b] of files) writeFileSync(join(dir, n), b);
 }
 
 type Paths = { requests: string; answers: string; page: string; html: string; stills: string; options: string };
@@ -46,6 +76,7 @@ export function serveChecks(p: Paths, signal: AbortSignal) {
     try {
       const args = argv(JSON.parse(readRegular(file, 4096).toString("utf8")), p);
       writeFileSync(p.html, readRegular(p.page, 64 << 20));
+      writeAssets(p.html, readAssets(p.page));
       answer = await runRenderCli(args, AbortSignal.any([done, AbortSignal.timeout(10 * 60_000)]));
     } catch (e) {
       if (done.aborted) return; // the run is over: nobody waits for the answer

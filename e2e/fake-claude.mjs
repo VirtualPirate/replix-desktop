@@ -6,6 +6,7 @@
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
 // `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).
+// When the repo has public/logo.png it copies it with tools.image and shows it on the first screen.
 // After writing job.out it runs tools.timeline and tools.frames (Replix runs them outside the sandbox) and a frames
 // call with extra arguments, which Replix must refuse; a check that goes the other way fails the run.
 // Env:
@@ -15,6 +16,7 @@
 //   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 const argv = process.argv.slice(2);
 const codex = /fake-codex\.mjs$/.test(process.argv[1] ?? "");
@@ -114,6 +116,20 @@ for (const [k, label] of steps.entries()) {
   if (hang && k === 1) await new Promise(() => setInterval(() => {}, 60_000));
 }
 
+// tools.image: a repo with public/logo.png (e2e's fake target) gets it in the first scene; a file outside the repo
+// and a non-image must be refused.
+let logo = "";
+if (!nowrite && job.tools.image && existsSync(join(job.repo, "public", "logo.png")))
+  for (const [file, ok] of [["public/logo.png", true], ["/etc/hosts", false], ["src/App.tsx", false]]) {
+    const command = `${job.tools.image} ${file}`;
+    tool("Bash", { command });
+    let printed = null;
+    try {
+      printed = execSync(command, { stdio: "pipe" }).toString().trim();
+    } catch { /* refused */ }
+    if (!!printed !== ok) fail(`${command}: ${ok ? "failed" : "wasn't refused"}`);
+    if (ok) logo = printed;
+  }
 tool("Write", { file_path: job.out, content: "…" });
 if (!nowrite) writeFileSync(job.out, demo(readFileSync(job.out, "utf8")));
 if (codex && !nowrite)
@@ -147,7 +163,7 @@ function demo(html) {
   const TAP = 900 + 80 + 130 + 220; // tap(sel, 900): moveTo (ms + 80) + click (130 + 220)
   const total = (job.length ?? 12) * 1000;
   const shots = [
-    { title: `Fake demo v${v}`, body: `<p>${esc((job.prompt || `Length: ${job.length ? `${job.length}s` : "Auto"}`).slice(0, 160))}</p>`, caption: `Version ${v}.` },
+    { title: `Fake demo v${v}`, body: `${logo ? `<img id="fake-logo" src="${logo}" alt="" width="48" height="48">` : ""}<p>${esc((job.prompt || `Length: ${job.length ? `${job.length}s` : "Auto"}`).slice(0, 160))}</p>`, caption: `Version ${v}.` },
     { title: "Step one", body: '<button class="btn" id="fake-continue">Continue</button>', caption: "Click Continue.", tap: "#fake-continue" },
     { title: "Step two", body: '<button class="btn" id="fake-finish">Finish</button>', caption: "Click Finish.", tap: "#fake-finish" },
   ].slice(0, Math.min(3, Math.floor(total / 2100)));

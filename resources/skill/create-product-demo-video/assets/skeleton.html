@@ -114,8 +114,8 @@ svg { display: block; }
 .tb-brand { display: flex; align-items: center; gap: 8px; }
 .tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
 .brandmark { display: inline-flex; align-items: center; }
-.brandmark svg { height: 16px; width: auto; }
-.card-scene .brandmark svg { height: 46px; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.card-scene .brandmark :is(svg, img) { height: 46px; }
 .tb-div { height: 16px; width: 1px; background: var(--border); }
 .tb-right { display: flex; align-items: center; gap: 6px; }
 
@@ -505,7 +505,8 @@ const svg = (d, cls = '') =>
 
 /* Product identity — the only place the name, host and mark are written down.
    Fill all three in from the real app: the mark is its actual logo svg (drop
-   the width/height attributes, the .brandmark rule sizes it), the host is the
+   the width/height attributes, the .brandmark rule sizes it; a png or jpg logo is
+   <img src="assets/…" alt=""> of the file tools.image copied), the host is the
    domain the address bar shows. */
 const PRODUCT = {
   name: 'REPLACE: Product',

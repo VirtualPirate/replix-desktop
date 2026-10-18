@@ -39,6 +39,13 @@ if (fake && !existsSync(target)) {
   mkdirSync(join(target, "src"), { recursive: true });
   writeFileSync(join(target, "src", "App.tsx"), "export default function App() {\n  return <button>New task</button>;\n}\n");
 }
+// The logo the fake agents copy with tools.image (a target made before it existed gets it too): a 1×1 png.
+if (fake && !existsSync(join(target, "public", "logo.png"))) {
+  mkdirSync(join(target, "public"), { recursive: true });
+  writeFileSync(join(target, "public", "logo.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
+}
+/** The images a version's page shows from its assets/ folder that are there: [src, exists]. */
+const pageAssets = (html) => [...readFileSync(html, "utf8").matchAll(/src="(assets\/[\w.-]+)"/g)].map((m) => [m[1], existsSync(join(dirname(html), m[1]))]);
 const shots = join(out, "shots");
 const saves = join(out, "saves");
 const runsLog = join(out, "claude-runs.jsonl");
@@ -285,6 +292,8 @@ const run = {
     const sent = d.chat.find((m) => m.role === "user");
     check("the sent message carries all options and the changed ones", sent && sent.options.music === "soft-focus" && sent.changed.includes("music"), JSON.stringify(sent?.changed));
     check("v1 saved with mp4, thumb, frame", existsSync(v.video) && existsSync(v.thumb) && existsSync(v.frame), v.video);
+    check("v1 shows the repo's logo from its assets/ (tools.image; a file outside the repo and a non-image refused)",
+      pageAssets(v.html).length === 1 && pageAssets(v.html)[0][1] && /^assets\/logo-[0-9a-f]{8}\.png$/.test(pageAssets(v.html)[0][0]), JSON.stringify(pageAssets(v.html)));
     const p = ffprobe(v.video);
     const vs = p.streams.find((s) => s.codec_type === "video");
     check("v1 is 1920×1080 with an audio track", vs.width === 1920 && vs.height === 1080 && p.streams.some((s) => s.codec_type === "audio"), JSON.stringify(p.streams.map((s) => `${s.codec_type}:${s.width ?? ""}`)));
@@ -409,6 +418,7 @@ const run = {
     check("the 9:16 version is 1080×1920", vs.width === 1080 && vs.height === 1920, `${vs.width}×${vs.height}`);
     check("the 30 fps version is 30 fps", vs.r_frame_rate === "30/1", vs.r_frame_rate);
     check("the render reused the latest index.html", readFileSync(v.html, "utf8") === readFileSync(latest(before).html, "utf8"));
+    check("the render carried its assets/", pageAssets(v.html).length === 1 && pageAssets(v.html).every(([, ok]) => ok), JSON.stringify(pageAssets(v.html)));
     check("Send cleared the yellow pills; pills stay", !(await yellow("Captions")) && !(await yellow("Format")) && (await pillText("Format")) === "Format 9:16");
     const sent = d.chat.filter((m) => m.role === "user").at(-1);
     check("the pills-only message has no text and the changed pills", sent.text === "" && sent.changed.includes("format") && sent.changed.includes("captions") && sent.changed.includes("fps"), JSON.stringify(sent.changed));
@@ -898,9 +908,11 @@ const run = {
         && a.some((x) => x.startsWith("skills.config=[") && x.includes(JSON.stringify(join(codexHome, "skills", "mine", "SKILL.md")))), JSON.stringify(a));
     check("Codex gets [$<skill>](<v<N>/work>/.agents/skills/<skill>/SKILL.md) <job.json>",
       r.skill === "create-product-demo-video" && r.skillPath === join(vdir, "work", ".agents", "skills", "create-product-demo-video", "SKILL.md") && !!r.job, r.prompt);
-    check("a Codex job.json: out, reply and progress in work/; timeline and frames through Replix (check.mjs)",
-      Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames" && ["out", "reply", "progress"].every((k) => dirname(r.job[k]) === join(vdir, "work"))
-        && /check\.mjs'? .* timeline$/.test(r.job.tools.timeline) && /check\.mjs'? .* frames$/.test(r.job.tools.frames), JSON.stringify(r.job?.tools));
+    check("a Codex job.json: out, reply and progress in work/; timeline and frames through Replix (check.mjs); image into work/assets",
+      Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames,image" && ["out", "reply", "progress"].every((k) => dirname(r.job[k]) === join(vdir, "work"))
+        && /check\.mjs'? .* timeline$/.test(r.job.tools.timeline) && /check\.mjs'? .* frames$/.test(r.job.tools.frames)
+        && r.job.tools.image.replace(/'/g, "").endsWith(` ${join(vdir, "work", "assets")}`), JSON.stringify(r.job?.tools));
+    check("the Codex version's logo was copied out of work/assets", pageAssets(v.html).length === 1 && pageAssets(v.html)[0][1], JSON.stringify(pageAssets(v.html)));
     check("the Codex version is made, logged to codex.log", v.number === latest(d0).number + 1 && existsSync(v.video) && existsSync(join(vdir, "codex.log")) && !existsSync(join(vdir, "claude.log")));
     // The fake fails its run if a check fails or its frames call with extra arguments isn't refused.
     check("Codex's checks ran in Replix (stills in v<N>/stills, a bad request refused); work/ and checks/ are gone",
@@ -924,7 +936,10 @@ const run = {
     check("a job start clears .claude but its skills; Claude Code runs with CLAUDE.md loading off",
       !existsSync(join(dotClaude, "agents")) && !existsSync(join(dotClaude, "settings.json")) && existsSync(join(dotClaude, "skills", "create-product-demo-video", "SKILL.md")) && r?.claudeMds === false);
     check("switching back to Opus 5.5 runs Claude Code for the next version", runs().length === n + 1 && r.agent === "claude" && r.model === "claude-opus-5-5" && latest(d).number === v.number + 1, `${r?.agent} ${r?.model}`);
-    check("a Claude job.json's tools: progress, timeline and frames", Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames", JSON.stringify(Object.keys(r.job?.tools ?? {})));
+    const allowed = r.argv[r.argv.indexOf("--allowedTools") + 1] ?? "";
+    check("a Claude job.json's tools: progress, timeline, frames and image (into v<N>/assets, allowed only as its whole prefix)",
+      Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames,image" && r.job.tools.image.replace(/'/g, "").endsWith(` ${join(dirname(r.job.out), "assets")}`)
+        && allowed.split(",").includes(`Bash(${r.job.tools.image} *)`), JSON.stringify({ tools: r.job?.tools, allowed }));
 
     // 5: Codex not installed (found missing by Check again): Settings says so, the menu's Codex side is the panel.
     await close();
