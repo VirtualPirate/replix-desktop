@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
+import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow, User } from "@phosphor-icons/react/ssr";
+import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
 import { download, stop } from "@/lib/orchestrator";
@@ -12,6 +13,7 @@ import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } fr
 import { Logo } from "@/components/Logo";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { VerifyEmailDialog } from "@/components/workspace/verify-email";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
 
@@ -19,7 +21,7 @@ import { isOpenRoute } from "./setup-gate";
 // over the detail, on Projects, a project and Settings. Onboarding, setup
 // and the demo workspace (which has its own split: chat | preview | tools)
 // render without it. The frame also owns the app's
-// commands (the menu bar, see lib/commands.ts) and the command menu.
+// commands (the menu bar, see lib/commands.ts), the command menu and the verify-email dialog.
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
@@ -105,7 +107,13 @@ function SidebarNav() {
         ]}
       />
       <NavSection title="Library" items={[{ href: "/music", label: "Music", icon: <MusicNotes aria-hidden="true" weight="bold" className={icon} />, count: tracks, current: path === "/music" }]} />
-      <NavSection title="Settings" items={[{ href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
+      <NavSection
+        title="Settings"
+        items={[
+          { href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" },
+          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ href: "/settings/account", label: "Account", icon: <User aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings/account" }] : []),
+        ]}
+      />
     </nav>
   );
 }
@@ -293,6 +301,7 @@ function AppCommands() {
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
           { id: "go.agents", menu: "Go", label: "Agents", run: () => navigate("/settings") },
+          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ id: "go.account", menu: "Go", label: "Account", run: () => navigate("/settings/account") } satisfies Command] : []),
         ] satisfies Command[])
       : []),
   ];
@@ -309,6 +318,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <>
       <AppCommands />
+      {/* Download's verify dialog: from the preview, the menu bar and ⌘K alike, and Settings › Account. */}
+      <VerifyEmailDialog />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
       {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && agent ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}

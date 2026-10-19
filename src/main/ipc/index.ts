@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
-import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, USER_TRACK, checkOptions, isMusic, isUserTrack } from "@shared/options";
+import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, USER_TRACK, VERIFY_EMAIL_TO_DOWNLOAD, checkOptions, isMusic, isUserTrack } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
@@ -12,6 +12,7 @@ import * as db from "../db";
 import { addImage, allowed, pickFolder, reveal, saveFile } from "../files";
 import { addMusic, removeMusic, renameMusic } from "../music";
 import * as updates from "../updater";
+import { checkLink, sendLink, verifiedEmail } from "../verify";
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
@@ -22,6 +23,8 @@ const id = (v: unknown, what: string) => (typeof v === "string" && /^[A-Za-z0-9_
 const arr = (v: unknown, what: string) => (v === undefined || Array.isArray(v) ? ((v ?? []) as unknown[]) : fail(what));
 /** A user track's id (it names its file). */
 const trackId = (v: unknown) => (typeof v === "string" && USER_TRACK.test(v) ? v : fail("track id"));
+/** An email for the verify calls: trimmed and lower-cased, ≤ 254 characters (the server checks the rest). */
+const email = (v: unknown) => (typeof v === "string" && v.trim().length <= 254 ? v.trim().toLowerCase() : fail("email"));
 /** An existing file under <userData> (an earlier version's index.html). */
 const own = async (v: unknown, what: string) => ((await allowed(str(v, what))) ? (v as string) : fail(what));
 
@@ -86,6 +89,8 @@ export function registerIpc(): void {
 
   ipcMain.handle("files:pickFolder", (e) => pickFolder(win(e)));
   ipcMain.handle("files:save", (e, input) => {
+    // The renderer opens the verify dialog first; this is the backstop.
+    if (VERIFY_EMAIL_TO_DOWNLOAD && !verifiedEmail()) throw new Error("Verify your email to download.");
     const i = obj(input, "save input");
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
@@ -106,6 +111,10 @@ export function registerIpc(): void {
   });
   ipcMain.handle("music:rename", (_e, id, name) => renameMusic(trackId(id), typeof name === "string" ? name : fail("name")));
   ipcMain.handle("music:remove", (_e, id) => removeMusic(trackId(id)));
+
+  ipcMain.handle("verify:status", () => verifiedEmail());
+  ipcMain.handle("verify:send", (_e, v) => sendLink(email(v)));
+  ipcMain.handle("verify:check", (_e, v) => checkLink(email(v)));
 
   ipcMain.handle("jobs:start", async (_e, kind, input) => {
     const [k, i] = await checkJob(kind, input);

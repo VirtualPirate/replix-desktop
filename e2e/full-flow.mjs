@@ -6,13 +6,15 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,menus,restart,codex]
+//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
+// The email-verification backend is a node:http fake (REPLIX_API_URL): e2e never calls api.replix.pro.
 // The fakes log every run to <out>/claude-runs.jsonl (REPLIX_FAKE_LOG, `agent` says which): the checks read it and job.json.
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,7 +61,24 @@ if (fake) {
   writeFileSync(join(codexHome, "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a user skill\n---\n");
   writeFileSync(join(codexHome, "config.toml"), 'cli_auth_credentials_store = "keyring" # sign-in\nmodel = "o3"\n\n[model_providers.corp]\nbase_url = "https://llm.example.com/v1"\n\n[mcp_servers.x]\ncommand = "x"\n');
 }
-const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,menus,restart,codex";
+// The fake email-verification backend: POST sends the link (counted), which counts as clicked 2 s later (GET says verified).
+let linkSentAt = 0;
+let linkPosts = 0;
+const verifyApi = createServer((req, res) => {
+  const post = req.method === "POST";
+  if (post) {
+    linkSentAt = Date.now();
+    linkPosts++;
+  }
+  const email = new URL(req.url, "http://x").searchParams.get("email");
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(post ? { data: null, message: "Check your email", success: true } : { data: { email, verified: !!linkSentAt && Date.now() - linkSentAt >= 2000 }, message: "", success: true }));
+});
+await new Promise((r) => verifyApi.listen(0, "127.0.0.1", r));
+verifyApi.unref();
+/** VERIFY_EMAIL_TO_DOWNLOAD as built (src/shared/options.ts): off, Download saves with no dialog. */
+const verifyOn = /VERIFY_EMAIL_TO_DOWNLOAD = true;/.test(readFileSync(join(desktop, "src", "shared", "options.ts"), "utf8"));
+const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex";
 // --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
 const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
@@ -97,7 +116,7 @@ const consoleErrors = [];
 const mainErrors = [];
 /** `extra`: env on top (e.g. a CLI that isn't there); `dir`: another profile. */
 async function launch(extra = {}, dir = userData) {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: dir, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: dir, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce, REPLIX_API_URL: `http://127.0.0.1:${verifyApi.address().port}` };
   delete env.REPLIX_MODEL;
   // Both fakes: a --fake run must never reach the real `codex` this machine may have.
   if (fake) Object.assign(env, { REPLIX_CLAUDE_BIN: join(desktop, "e2e", "fake-claude.mjs"), REPLIX_CODEX_BIN: join(desktop, "e2e", "fake-codex.mjs"), CODEX_HOME: codexHome });
@@ -903,9 +922,83 @@ const run = {
 
   async download() {
     const d = await openDemo();
-    await preview().getByRole("button", { name: "Download" }).click();
-    const file = await until(async () => readdirSync(saves).find((f) => f.endsWith(`-v${latest(d).number}.mp4`)), { timeout: 15_000, what: "saved mp4" });
-    check("Download saves the latest version's mp4", !!file, file);
+    const mp4 = (f) => f.endsWith(`-v${latest(d).number}.mp4`);
+    const dialog = () => page.getByRole("dialog");
+    /** Clicks Download and waits for its mp4 in saves/ (an earlier one is removed first). */
+    const download = async () => {
+      for (const f of readdirSync(saves).filter(mp4)) rmSync(join(saves, f));
+      await preview().getByRole("button", { name: "Download" }).click();
+      return until(async () => readdirSync(saves).find(mp4), { timeout: 15_000, what: "saved mp4" }).catch(() => null);
+    };
+    // The account phase may have verified an email already: then Download never shows the dialog.
+    const verified = verifyOn && (await page.evaluate(() => window.replix.verify.status()));
+    if (verified) log(`already verified (${verified}): no verify dialog`);
+    else if (verifyOn) {
+      const saved = download();
+      await dialog().getByRole("heading", { name: "Verify your email to download" }).waitFor({ timeout: 5000 });
+      check("Download, not verified: the Verify your email dialog", true);
+      await shot("35-verify-email");
+      await dialog().getByLabel("Email").fill("e2e@replix.test");
+      await dialog().getByRole("button", { name: "Send link" }).click();
+      await dialog().getByRole("heading", { name: "Check your inbox" }).waitFor({ timeout: 10_000 });
+      check("Send link: Check your inbox", true);
+      await shot("36-verify-inbox");
+      const file = await saved;
+      check("the link clicked: the dialog closes and the mp4 saves", !!file && !(await dialog().isVisible()), file);
+    }
+    const file = await download();
+    check("Download saves the latest version's mp4 with no dialog", !!file && !(await dialog().isVisible()), file);
+  },
+
+  // Settings › Account: the verify dialog with Settings wording (Verify email, Change email); nothing downloads.
+  async account() {
+    const sidebar = () => page.getByRole("navigation", { name: "Sidebar" });
+    const main = () => page.getByRole("main");
+    const dialog = () => page.getByRole("dialog");
+    const status = () => page.evaluate(() => window.replix.verify.status());
+    const text = async (l) => (await l.innerText()).replace(/\s+/g, " ");
+    const closed = () => dialog().waitFor({ state: "hidden", timeout: 15_000 }).then(() => true, () => false);
+    const savesLine = "The video saves when you do.";
+    await page.evaluate(() => (location.hash = "#/"));
+    await sleep(500);
+    const link = sidebar().getByRole("link", { name: "Account", exact: true });
+    if (!verifyOn) return void check("VERIFY_EMAIL_TO_DOWNLOAD off: no Account link in the sidebar", (await link.count()) === 0 && (await sidebar().getByRole("link", { name: "Agents" }).isVisible()));
+    await link.click();
+    await main().getByRole("heading", { name: "Account", exact: true }).waitFor({ timeout: 5000 });
+    check("the sidebar's Account link: the Account page", true);
+    if (!(await status())) {
+      await main().getByText("No email yet").waitFor({ timeout: 5000 });
+      check("not verified: No email yet", true);
+      await shot("37-account-unverified");
+      const mp4s = readdirSync(saves).filter((f) => f.endsWith(".mp4")).length;
+      await main().getByRole("button", { name: "Verify email" }).click();
+      await dialog().getByRole("heading", { name: "Verify your email", exact: true }).waitFor({ timeout: 5000 });
+      check("Verify email: the Verify your email dialog, without Download's line", (await dialog().getByText(savesLine).count()) === 0);
+      await dialog().getByLabel("Email").fill("settings@replix.test");
+      await dialog().getByRole("button", { name: "Send link" }).click();
+      await dialog().getByRole("heading", { name: "Check your inbox" }).waitFor({ timeout: 10_000 });
+      check("Send link: Check your inbox, without Download's line", (await dialog().getByText(savesLine).count()) === 0);
+      const shut = await closed();
+      await sleep(1000); // a Download would have saved by now
+      check("the link clicked: the dialog closes, the card shows the email and Change email, nothing saves",
+        shut && (await main().getByText("settings@replix.test").isVisible()) && (await main().getByRole("button", { name: "Change email" }).isVisible()) && readdirSync(saves).filter((f) => f.endsWith(".mp4")).length === mp4s,
+        await text(main()));
+    }
+    const current = await status();
+    await shot("38-account-verified");
+    await main().getByRole("button", { name: "Change email" }).click();
+    await dialog().getByRole("heading", { name: "Change your email" }).waitFor({ timeout: 5000 });
+    check("Change email: the Change your email dialog, empty, names the current email",
+      (await dialog().innerText()).includes(current) && (await dialog().getByLabel("Email").inputValue()) === "", await text(dialog()));
+    await shot("39-account-change");
+    await dialog().getByLabel("Email").fill("new@replix.test");
+    await dialog().getByRole("button", { name: "Send link" }).click();
+    check("the new email verified: the card shows it", (await closed()) && (await main().getByText("new@replix.test").isVisible()), await text(main()));
+    const posts = linkPosts;
+    await main().getByRole("button", { name: "Change email" }).click();
+    await dialog().getByLabel("Email").fill("new@replix.test");
+    await dialog().getByRole("button", { name: "Send link" }).click();
+    check("Change email to the current one: the dialog closes, nothing is sent", (await closed()) && linkPosts === posts, `${linkPosts - posts} sent`);
   },
 
   async menus() {

@@ -77,13 +77,14 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
-| `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
+| `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>`. With `VERIFY_EMAIL_TO_DOWNLOAD` on and no verified email it throws `Verify your email to download.` (a backstop: the renderer's Download opens the verify dialog first) |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
 | `music.list()` | the user's tracks (`UserTrack`), removed ones too (a demo may still pick one), in the order added |
 | `music.add({ name, data })` | a picked or dropped file (`name`: its file name, ≤ 255 characters, extension mp3, wav, m4a, ogg or flac in any case; `data` ≤ 200 MB) copied to `<userData>/music/<id>.<ext>` (`id` = `u-` + a UUID), then one async ffmpeg run reads its `Duration:` and ebur128 integrated loudness. A bad extension, an ffmpeg failure, no duration or a silent file (≤ -70 LUFS) deletes the copy and throws `Couldn't read this file. Use an MP3, WAV, M4A, OGG or FLAC file.`; returns the new `UserTrack` |
 | `music.rename(id, name)` | trimmed, 1–120 characters, else `Invalid name`; returns the `UserTrack` |
 | `music.remove(id)` | marks it `removed`, then the music GC (below) |
+| `verify.status()` / `send(email)` / `check(email)` | Verify email to download (`VERIFY_EMAIL_TO_DOWNLOAD` in `src/shared/options.ts`; `main/verify.ts`, the renderer's dialog `components/workspace/verify-email.tsx`, which Download opens and Settings › Account (`app/settings/account/page.tsx`) opens too: Verify email, Change email). Main calls the backend at `REPLIX_API_URL` (default `https://api.replix.pro`), 10 s timeout. `status`: this computer's verified email or null (the renderer asks once). `send`: `POST /api/email-verification` `{ email }` (a magic link); throws the dialog's line: offline/timeout, 400 (bad address), 429 (`Too many tries. Try again in …`, from `details.retryAfterSeconds`), else send failed. `check`: `GET /api/email-verification?email=`, its `data.verified`, false on any failure; true saves the email (settings key `verifiedEmail`). `email`: a string ≤ 254 characters, trimmed and lower-cased by main |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (deleting a demo or project stops its jobs, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
@@ -108,7 +109,7 @@ migration 3 added `music`.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic; verifiedEmail (main writes it: verify.check; not in db.load, refused by db.save)
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -385,6 +386,7 @@ for that version.
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
+| `REPLIX_API_URL=<url>` | The email-verification backend (`verify.*`) instead of `https://api.replix.pro`; e2e points it at its `node:http` fake |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
 | `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json` and `codex debug models`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |

@@ -73,6 +73,16 @@ export function load(): DbSnapshot {
   };
 }
 
+/* ---------------- the verified email (main writes it: verify:*; not in load(), refused by db:save) ---------------- */
+
+export function verifiedEmail(): string | null {
+  const r = conn().prepare("SELECT value FROM settings WHERE key = 'verifiedEmail'").get() as Row | undefined;
+  return r ? JSON.parse(r.value) : null;
+}
+
+export const setVerifiedEmail = (email: string) =>
+  void conn().prepare("INSERT INTO settings (key, value) VALUES ('verifiedEmail', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(email));
+
 /* ---------------- music (main writes these rows: music:*) ---------------- */
 
 /** Every track, removed ones too, in the order they were added. */

@@ -50,6 +50,9 @@ export const STYLES: { id: Style; label: string; short: string; description: str
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
+/** Download needs an email verified on this computer (a magic link: main/verify.ts, components/workspace/verify-email.tsx). */
+export const VERIFY_EMAIL_TO_DOWNLOAD = true;
+
 /** Pictures the chat takes as reference (the ones Claude Code's Read shows as images) → their file extension. */
 export const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 
