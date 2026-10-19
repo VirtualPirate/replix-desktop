@@ -8,6 +8,7 @@ const invoke =
     ipcRenderer.invoke(channel, ...args);
 
 const api: ReplixApi = {
+  e2e: process.env.REPLIX_E2E === "1",
   cli: { detect: invoke("cli:detect") as ReplixApi["cli"]["detect"] },
   db: {
     load: invoke("db:load") as ReplixApi["db"]["load"],

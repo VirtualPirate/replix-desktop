@@ -4,10 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
-    <!-- Local files come through rx-file:// (main/files.ts); ws: is Vite's dev server. -->
+    <!-- Local files come through rx-file:// (main/files.ts); ws: is Vite's dev server. OpenReplay: its blob: worker
+         and api.openreplay.com. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: rx-file:; media-src 'self' blob: rx-file:; font-src 'self' data:; connect-src 'self' rx-file: ws://localhost:*"
+      content="default-src 'self'; script-src 'self'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: rx-file:; media-src 'self' blob: rx-file:; font-src 'self' data:; connect-src 'self' rx-file: ws://localhost:* https://api.openreplay.com"
     />
     <title>Replix</title>
   </head>
