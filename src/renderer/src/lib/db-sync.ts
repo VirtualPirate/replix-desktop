@@ -1,13 +1,14 @@
 // Keeps the SQLite database (main process) in step with the store: loads it on
 // launch, then sends every project/demo whose object changed (store updates are
-// immutable, so a new reference = a changed row), debounced. Pure on purpose
-// (no runtime imports) so db-sync.check.mjs can run it in plain Node.
+// immutable, so a new reference = a changed row), debounced. The user's tracks
+// load here too (main saves those itself). Pure on purpose (no runtime imports)
+// so db-sync.check.mjs can run it in plain Node.
 import type { DbChanges, ReplixApi } from "@shared/ipc";
 import type { Demo, Options } from "@shared/types";
 import type { useStore } from "./store";
 
 type Store = typeof useStore;
-type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "codex" | "model" | "effort">;
+type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "codex" | "model" | "effort" | "defaultMusic">;
 
 const DEBOUNCE_MS = 300;
 
@@ -26,13 +27,13 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
   const demos = diffRows(prev.demos, next.demos);
   if (projects) changes.projects = projects;
   if (demos) changes.demos = demos;
-  if (prev.cli !== next.cli || prev.codex !== next.codex || prev.model !== next.model || prev.effort !== next.effort)
-    changes.settings = { cli: next.cli, codex: next.codex, model: next.model, effort: next.effort };
+  if (prev.cli !== next.cli || prev.codex !== next.codex || prev.model !== next.model || prev.effort !== next.effort || prev.defaultMusic !== next.defaultMusic)
+    changes.settings = { cli: next.cli, codex: next.codex, model: next.model, effort: next.effort, defaultMusic: next.defaultMusic };
   return Object.keys(changes).length ? changes : null;
 }
 
 export async function startDbSync(api: ReplixApi, store: Store) {
-  const db = await api.db.load();
+  const [db, tracks] = await Promise.all([api.db.load(), api.music.list()]);
   // Demos saved before effort existed run at High (DEFAULT_EFFORT; this file has no runtime imports); before style
   // existed, every demo was a walkthrough (DEFAULT_STYLE).
   // Options saved before the frame rate existed were rendered at 30 fps (new demos start at 60).
@@ -47,11 +48,12 @@ export async function startDbSync(api: ReplixApi, store: Store) {
         versions: d.versions.map(fps),
       }),
   );
-  store.setState({ projects: db.projects, demos, cli: db.settings.cli, codex: db.settings.codex, model: db.settings.model, effort: db.settings.effort, hydrated: true });
+  const { cli, codex, model, effort, defaultMusic = null } = db.settings; // none in the dev stub's older data
+  store.setState({ projects: db.projects, demos, cli, codex, model, effort, defaultMusic, tracks, hydrated: true });
 
   const current = (): Saved => {
-    const { projects, demos, cli, codex, model, effort } = store.getState();
-    return { projects, demos, cli, codex, model, effort };
+    const { projects, demos, cli, codex, model, effort, defaultMusic } = store.getState();
+    return { projects, demos, cli, codex, model, effort, defaultMusic };
   };
   let saved = current();
   let timer: ReturnType<typeof setTimeout> | undefined;

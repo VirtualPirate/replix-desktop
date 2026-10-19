@@ -2,12 +2,13 @@
 // The preload script exposes `window.replix: ReplixApi`; every async method
 // is `ipcRenderer.invoke("<namespace>:<method>", input)` and is handled in
 // src/main/ipc. Events flow main → renderer on the channels in `Events`.
-import type { Agent, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style } from "./types";
+import type { Agent, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, UserTrack } from "./types";
 
 /* ---------------- db, files ---------------- */
 
-/** `cli`: Claude Code, `codex`: Codex, as last detected. `model` and `effort`: what new demos start with (the last one picked). */
-export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null };
+/** `cli`: Claude Code, `codex`: Codex, as last detected. `model` and `effort`: what new demos start with (the last one picked).
+ *  `defaultMusic`: the track new demos start with (Music page › Make default); null = DEFAULT_OPTIONS.music. */
+export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null; defaultMusic: Music | null };
 
 export type DbSnapshot = { projects: Project[]; demos: Demo[]; settings: Settings };
 
@@ -107,6 +108,18 @@ export interface ReplixApi {
     addImage(input: { projectId: string; demoId: string; type: string; data: ArrayBuffer }): Promise<string>;
     /** URL the renderer can use in <img>/<video> for a local file (rx-file:// protocol, synchronous). */
     url(path: string): string;
+  };
+  /** The user's own tracks (the Music page). Main writes their rows and files; the renderer never saves them. */
+  music: {
+    /** Every track, removed ones too (a demo may still use one), in the order they were added. */
+    list(): Promise<UserTrack[]>;
+    /** Copies a picked or dropped file (`name`: its file name) into <userData>/music and measures it. Throws
+     *  "Couldn't read this file. …" when it isn't audio ffmpeg can read. */
+    add(input: { name: string; data: ArrayBuffer }): Promise<UserTrack>;
+    /** Trimmed, 1–120 characters. */
+    rename(id: string, name: string): Promise<UserTrack>;
+    /** Leaves the library; its file stays while a demo uses it. */
+    remove(id: string): Promise<void>;
   };
   jobs: {
     start<K extends JobKind>(kind: K, input: JobInputs[K]): Promise<{ jobId: string }>;

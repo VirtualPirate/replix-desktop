@@ -1,13 +1,13 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, recommendedModel, trackLabel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, retry, send, stop } from "@/lib/orchestrator";
-import { agentCli, formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
+import { agentCli, formatTime, lastCard, musicName, pendingRun, useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { navigate } from "@/router/navigation";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,8 @@ import { cn } from "@/components/ui/cn";
 /** Each option's pill: its name, the Tools tab it opens and its value as the pill reads it. */
 const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options) => string }> = {
   voice: { name: "Voice", tab: "audio", value: (o) => voiceName(o.voice) },
-  music: { name: "Music", tab: "audio", value: (o) => trackLabel(o.music) },
+  // A user track by its name. Names change only on the Music page, which this page isn't mounted with.
+  music: { name: "Music", tab: "audio", value: (o) => musicName(o.music, useStore.getState().tracks) },
   captions: { name: "Captions", tab: "captions", value: (o) => (o.captions ? (captionPresets.find((p) => p.value === o.captionPreset)?.label ?? "Custom") : "Off") },
   length: { name: "Length", tab: "video", value: (o) => (o.length ? `${o.length}s` : "Auto") },
   format: { name: "Format", tab: "video", value: (o) => o.format },

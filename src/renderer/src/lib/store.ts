@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, modelAgent, recommendedModel } from "@shared/options";
-import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, Options, Project, Step, Style, ToolsTab } from "@shared/types";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
+import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserTrack } from "@shared/types";
+import { api } from "./api";
 
 // One store for the whole app. Projects, demos and settings are saved to the
 // SQLite database in the main process by lib/db-sync.ts (domain types: @shared/types).
@@ -10,6 +11,8 @@ import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, 
 // runs and lib/jobs.ts applies their events, both through the run actions here.
 
 export type UserMessage = Extract<ChatMessage, { role: "user" }>;
+/** A file being added to the user's music (music.add), or one that failed (`error`) until dismissed. Not saved. */
+export type MusicImport = { key: string; name: string; error: string | null };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -28,6 +31,12 @@ type State = {
   effort: Effort | null;
   /** Runs (runIds) being stopped: from the Stop click until the run ends in any way. Not saved. */
   stopping: Id[];
+  /** The user's tracks (music.list; main saves them), removed ones too: a demo may still pick one. */
+  tracks: UserTrack[];
+  /** Files being added to the user's music, and failed ones until dismissed. Not saved. */
+  imports: MusicImport[];
+  /** The track new demos start with (Make default); null = DEFAULT_OPTIONS.music. See defaultMusic(). */
+  defaultMusic: Music | null;
   /** What a detect found. Neither (Settings › Check again): the setup gate shows again. */
   connectCli: (found: Record<Agent, Cli | null>) => void;
 
@@ -66,6 +75,16 @@ type State = {
   setStopping: (runId: Id, on: boolean) => void;
   /** The user stopped the run: as failRun, with the stopped card. Nothing is saved. */
   stopRun: (id: Id, runId: Id) => void;
+
+  // The user's music (main writes the rows; these call it and keep the store in step)
+  /** One music.add per file, in order; each shows as an import until it's added or has failed. */
+  addMusic: (files: File[]) => Promise<void>;
+  dismissImport: (key: string) => void;
+  /** An empty name keeps the old one. */
+  renameMusic: (id: Id, name: string) => Promise<void>;
+  /** Removing the default track sets the default back to null. */
+  removeMusic: (id: Id) => Promise<void>;
+  setDefaultMusic: (music: Music) => void;
 };
 
 /** The latest run, version or error card. A run card there is the run in progress. */
@@ -78,6 +97,18 @@ export const interrupted = (run: { kind: JobKind; version: number }) => `${run.k
 export const agentCli = (s: Pick<State, "cli" | "codex">, agent: Agent) => (agent === "codex" ? s.codex : s.cli);
 /** Some agent is connected: app pages open (SetupGate) and the shell shows. */
 export const hasAgent = (s: Pick<State, "cli" | "codex">) => AGENTS.some((a) => !!agentCli(s, a.id));
+
+/** The track new demos start with: the default unless it names a removed (or gone) track, then DEFAULT_OPTIONS.music. */
+export const defaultMusic = (s: Pick<State, "defaultMusic" | "tracks">): Music => {
+  const m = s.defaultMusic;
+  return m && (!isUserTrack(m) || s.tracks.some((t) => t.id === m && !t.removed)) ? m : DEFAULT_OPTIONS.music;
+};
+
+/** A track's name: a bundled one's label, or the user's name for one of theirs. */
+export const musicName = (m: Music, tracks: UserTrack[]) => (isUserTrack(m) ? (tracks.find((t) => t.id === m)?.name ?? "Removed track") : trackLabel(m));
+
+/** "Error invoking remote method 'music:add': Error: Couldn't read…" → "Couldn't read…" */
+const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 export const pendingRun = (d: Pick<Demo, "chat">) => {
   const c = lastCard(d);
@@ -117,7 +148,7 @@ export const useStore = create<State>()((set, get) => {
     model: startModel(),
     effort: get().effort ?? DEFAULT_EFFORT,
     style: DEFAULT_STYLE,
-    options: DEFAULT_OPTIONS,
+    options: { ...DEFAULT_OPTIONS, music: defaultMusic(get()) },
     changed: [],
     tab: "audio",
     chat: [],
@@ -158,6 +189,9 @@ export const useStore = create<State>()((set, get) => {
     model: null,
     effort: null,
     stopping: [],
+    tracks: [],
+    imports: [],
+    defaultMusic: null,
     connectCli: (found) => set({ cli: found.claude, codex: found.codex }),
 
     createProject: (folder) => {
@@ -268,6 +302,38 @@ export const useStore = create<State>()((set, get) => {
         const latest = d.versions.at(-1);
         return { text: latest ? `Nothing was saved. v${latest.number} is still the latest.` : "Nothing was saved.", stopped: true };
       }),
+
+    addMusic: async (files) => {
+      const items = files.map((f): MusicImport => ({ key: uid(), name: f.name, error: null }));
+      set((s) => ({ imports: [...s.imports, ...items] }));
+      for (const [i, f] of files.entries()) {
+        const { key } = items[i];
+        try {
+          const t = await api.music.add({ name: f.name, data: await f.arrayBuffer() });
+          set((s) => ({ tracks: [...s.tracks, t], imports: s.imports.filter((x) => x.key !== key) }));
+        } catch (e) {
+          const error = reason(e);
+          set((s) => ({ imports: s.imports.map((x) => (x.key === key ? { ...x, error } : x)) }));
+        }
+      }
+    },
+
+    dismissImport: (key) => set((s) => ({ imports: s.imports.filter((x) => x.key !== key) })),
+
+    renameMusic: async (id, name) => {
+      if (!name.trim()) return;
+      const t = await api.music.rename(id, name);
+      set((s) => ({ tracks: s.tracks.map((x) => (x.id === id ? t : x)) }));
+    },
+
+    removeMusic: async (id) => {
+      await api.music.remove(id);
+      // Main may have deleted the row too (no demo picks it).
+      const tracks = await api.music.list();
+      set((s) => ({ tracks, defaultMusic: s.defaultMusic === id ? null : s.defaultMusic }));
+    },
+
+    setDefaultMusic: (music) => set({ defaultMusic: music }),
   };
 });
 

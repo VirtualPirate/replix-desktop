@@ -1,6 +1,7 @@
 // Headless render CLI: `<electron> <app> --replix-render <cmd> …`.
-//   video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl]
+//   video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl] [--music <file> --music-lufs <n>]
 //       writes video.mp4 + thumb.jpg + frame.jpg; prints {"video","thumb","frame","duration","caption"}
+//       --music, --music-lufs: the user track a `u-…` music option names (this process can't read the app's DB)
 //   frames <index.html> <outDir> <t1,t2,…> [--options options.json]
 //       composed PNG stills (letterbox, zoom, captions) at those times
 //   timeline <index.html>
@@ -10,12 +11,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { Options } from "@shared/types";
-import { checkOptions, DEFAULT_OPTIONS } from "@shared/options";
+import { checkOptions, DEFAULT_OPTIONS, isUserTrack } from "@shared/options";
+import { bundledMusic, type MusicBed } from "./audio";
 import { probeTimeline, renderFrames, renderVideo } from "./index";
 
 export const isRenderMode = (argv: string[]) => argv.includes("--replix-render");
 
-const USAGE = `usage: --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress progress.jsonl]
+const USAGE = `usage: --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress progress.jsonl] [--music <file> --music-lufs <n>]
        --replix-render frames <index.html> <outDir> <t1,t2,...> [--options options.json]
        --replix-render timeline <index.html>`;
 
@@ -25,7 +27,7 @@ function parse(argv: string[]) {
   const opt: Record<string, string> = {};
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (["--options", "--out", "--progress"].includes(a)) opt[a.slice(2)] = rest[++i] ?? "";
+    if (["--options", "--out", "--progress", "--music", "--music-lufs"].includes(a)) opt[a.slice(2)] = rest[++i] ?? "";
     else if (!a.startsWith("--")) pos.push(a); // other --switches are Chromium's (e.g. --no-sandbox)
   }
   return { cmd: pos[0], args: pos.slice(1), opt };
@@ -38,6 +40,16 @@ function readOptions(file: string | undefined): Options {
   } catch (e) {
     throw new Error(`${file}: ${(e as Error).message}`);
   }
+}
+
+/** The bed for options.music: a bundled id through TRACKS, a user track's (`u-…`) through --music and --music-lufs. */
+function musicBed(options: Options, opt: Record<string, string>): MusicBed | null {
+  if (options.music === "off") return null;
+  if (!isUserTrack(options.music)) return bundledMusic(options.music);
+  if (!opt.music) throw new Error("music file not given");
+  const lufs = parseFloat(opt["music-lufs"] ?? "");
+  if (!Number.isFinite(lufs)) throw new Error("music loudness not given (--music-lufs)");
+  return { file: resolve(opt.music), lufs };
 }
 
 const alive = (pid: number) => {
@@ -82,7 +94,8 @@ export async function runRenderCli(argv: string[]): Promise<void> {
     const print = (v: unknown) => process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
     if (cmd === "video" && args.length === 1) {
       const html = resolve(args[0]);
-      const r = await renderVideo({ html, options: readOptions(opt.options), out: resolve(opt.out ?? join(dirname(html), "video.mp4")), progress: opt.progress, signal: ac.signal });
+      const options = readOptions(opt.options);
+      const r = await renderVideo({ html, options, out: resolve(opt.out ?? join(dirname(html), "video.mp4")), progress: opt.progress, signal: ac.signal }, musicBed(options, opt));
       process.stdout.write(`${JSON.stringify(r)}\n`); // one line: the app parses the last line
     } else if (cmd === "frames" && args.length === 3) {
       const times = args[2].split(",").map(Number).filter((t) => Number.isFinite(t));

@@ -22,6 +22,12 @@ const api: ReplixApi = {
     // rx-file://local/<absolute path, each segment URL-encoded>
     url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
   },
+  music: {
+    list: invoke("music:list") as ReplixApi["music"]["list"],
+    add: invoke("music:add") as ReplixApi["music"]["add"],
+    rename: invoke("music:rename") as ReplixApi["music"]["rename"],
+    remove: invoke("music:remove") as ReplixApi["music"]["remove"],
+  },
   jobs: {
     start: invoke("jobs:start") as ReplixApi["jobs"]["start"],
     list: invoke("jobs:list") as ReplixApi["jobs"]["list"],

@@ -11,6 +11,7 @@ import { Gone } from "@/components/app/gone";
 import { UpdateBanner } from "@/components/app/update-banner";
 import { ToastHost } from "@/components/ui/toast";
 import Home from "./projects-home";
+import MusicPage from "./music/page";
 import NewProject from "./new/page";
 import ProjectPage from "./p/[id]/page";
 import Workspace from "./p/[id]/d/[demoId]/page";
@@ -21,6 +22,7 @@ import { WelcomeScreen } from "./welcome/welcome-screen";
 const routes: [RegExp, ComponentType, string?][] = [
   [/^\/$/, Home, "Projects"],
   [/^\/new$/, NewProject, "New project"],
+  [/^\/music$/, MusicPage, "Music"],
   [/^\/settings$/, Settings, "Settings"],
   [/^\/setup$/, SetupScreen, "Connect an agent"],
   [/^\/welcome$/, WelcomeScreen, "Welcome"],

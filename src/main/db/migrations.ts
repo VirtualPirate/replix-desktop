@@ -95,4 +95,7 @@ export const migrations: string[] = [
   );
   CREATE INDEX demos_project ON demos(project_id);
   `,
+  /* 3: the user's music. `data` is the JSON UserTrack; main writes these rows (music:*), never db.save. */ `
+  CREATE TABLE music (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  `,
 ];

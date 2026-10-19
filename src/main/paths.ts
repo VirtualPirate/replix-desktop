@@ -11,6 +11,8 @@ const demoDir = (projectId: string, demoId: string) => join(projectDir(projectId
 export const versionDir = (projectId: string, demoId: string, version: number) => join(demoDir(projectId, demoId), `v${version}`);
 /** Reference pictures dropped on the demo's chat (files.addImage). */
 export const imagesDir = (projectId: string, demoId: string) => join(demoDir(projectId, demoId), "images");
+/** The user's own tracks: <id>.<ext> (music.add). */
+export const musicUserDir = () => join(userData(), "music");
 
 /** resources/ in dev (repo) and in a packaged app (process.resourcesPath). */
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));

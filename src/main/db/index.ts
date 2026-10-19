@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { DbChanges, DbSnapshot } from "@shared/ipc";
-import type { Demo } from "@shared/types";
+import type { Demo, UserTrack } from "@shared/types";
 import { migrations } from "./migrations";
 
 // Loaded at runtime: the bundler's builtin list (from the build machine's Node) may not know node:sqlite.
@@ -63,8 +63,34 @@ export function load(): DbSnapshot {
   return {
     projects: rows("SELECT data FROM projects ORDER BY rowid"),
     demos: rows("SELECT data FROM demos ORDER BY rowid"),
-    settings: { cli: settings.get("cli") ?? null, codex: settings.get("codex") ?? null, model: settings.get("model") ?? null, effort: settings.get("effort") ?? null },
+    settings: {
+      cli: settings.get("cli") ?? null,
+      codex: settings.get("codex") ?? null,
+      model: settings.get("model") ?? null,
+      effort: settings.get("effort") ?? null,
+      defaultMusic: settings.get("defaultMusic") ?? null,
+    },
   };
+}
+
+/* ---------------- music (main writes these rows: music:*) ---------------- */
+
+/** Every track, removed ones too, in the order they were added. */
+export const listMusic = (): UserTrack[] => (conn().prepare("SELECT data FROM music ORDER BY rowid").all() as Row[]).map((r) => JSON.parse(r.data));
+
+export function getMusic(id: string): UserTrack | null {
+  const r = conn().prepare("SELECT data FROM music WHERE id = ?").get(id) as Row | undefined;
+  return r ? JSON.parse(r.data) : null;
+}
+
+export const putMusic = (t: UserTrack) => void conn().prepare("INSERT INTO music (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").run(t.id, JSON.stringify(t));
+
+/** Deletes the rows of removed tracks no demo picks (its options.music) and returns them: their files go next. */
+export function dropUnusedMusic(): UserTrack[] {
+  const rows = conn()
+    .prepare("DELETE FROM music WHERE json_extract(data, '$.removed') AND NOT EXISTS (SELECT 1 FROM demos WHERE json_extract(demos.data, '$.options.music') = music.id) RETURNING data")
+    .all() as Row[];
+  return rows.map((r) => JSON.parse(r.data));
 }
 
 /** A demo's folder, and the folders its versions' files are in (a duplicate's point at the original's). */

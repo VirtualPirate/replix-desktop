@@ -1,15 +1,16 @@
 import type { ReactNode } from "react";
-import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
+import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
 import { download, stop } from "@/lib/orchestrator";
+import { pickMusic } from "@/lib/music";
 import { useLayout } from "@/lib/layout";
 import { checkForUpdates, useUpdates } from "@/lib/updates";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { keepFocus } from "@/lib/focus";
 import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
-import { ButtonLink, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
@@ -88,6 +89,7 @@ function SidebarNav() {
   const path = usePathname();
   const params = useSearchParams();
   const projects = useStore((s) => s.projects);
+  const tracks = useStore((s) => s.tracks.filter((t) => !t.removed).length);
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = projects.find((p) => p.id === projectId);
   const archivedView = path === "/" ? params.get("view") === "archived" : !!project?.archived;
@@ -102,6 +104,7 @@ function SidebarNav() {
           { href: "/?view=archived", label: "Archived", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => p.archived).length, current: onProjects && archivedView },
         ]}
       />
+      <NavSection title="Library" items={[{ href: "/music", label: "Music", icon: <MusicNotes aria-hidden="true" weight="bold" className={icon} />, count: tracks, current: path === "/music" }]} />
       <NavSection title="Settings" items={[{ href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
     </nav>
   );
@@ -139,7 +142,15 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
   const path = usePathname();
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
-  const crumb = project ? { href: `/p/${project.id}`, label: project.name } : path.startsWith("/settings") ? { href: "/settings", label: "Settings" } : path === "/new" ? { href: "/new", label: "New project" } : { href: "/", label: "Projects" };
+  const crumb = project
+    ? { href: `/p/${project.id}`, label: project.name }
+    : path.startsWith("/settings")
+      ? { href: "/settings", label: "Settings" }
+      : path === "/new"
+        ? { href: "/new", label: "New project" }
+        : path === "/music"
+          ? { href: "/music", label: "Music" }
+          : { href: "/", label: "Projects" };
   // macOS: the traffic lights sit over the sidebar while it's open, else over the toolbar.
   const mac = isApple();
   return (
@@ -180,6 +191,11 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
           <ButtonLink href="/new" data-cmd="new-project" icon={<Plus aria-hidden="true" weight="bold" className="size-3.5" />}>
             New project
           </ButtonLink>
+        ) : null}
+        {path === "/music" ? (
+          <Button icon={<Plus aria-hidden="true" weight="bold" className="size-3.5" />} onClick={pickMusic}>
+            Add music
+          </Button>
         ) : null}
         <CommandButton />
       </div>
