@@ -85,7 +85,8 @@ export type Version = {
   caption: string | null;
 };
 
-export type JobKind = "make" | "render";
+/** `export`: Export… › 4K, a version rendered again at twice its size and saved where the user picked. */
+export type JobKind = "make" | "render" | "export";
 
 export type ChatMessage =
   /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send.
@@ -96,7 +97,10 @@ export type ChatMessage =
   | { id: string; role: "run"; kind: JobKind; version: number; steps: Step[]; message: string }
   | { id: string; role: "version"; version: number }
   /** A failed run, or one the user stopped (`stopped`). Try again re-sends `message`. */
-  | { id: string; role: "error"; version: number; text: string; message: string; stopped?: true };
+  | { id: string; role: "error"; version: number; text: string; message: string; stopped?: true }
+  /** Export… › 4K of `version`, at the end of the chat. Not a run: it never turns Send off. `path`: the saved file
+   *  (saved); `text`: why it failed (error). */
+  | { id: string; role: "export"; version: number; status: "running" | "saved" | "stopped" | "error"; steps: Step[]; path?: string; text?: string };
 
 export type Demo = {
   id: string;

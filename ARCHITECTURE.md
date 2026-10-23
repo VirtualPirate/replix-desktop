@@ -63,6 +63,13 @@ desktop/
   `jobs.cancel`: the job is aborted (its process groups get SIGTERM, then SIGKILL if they linger); once they are gone
   it sends `stopped` and the run card becomes a stopped card (an `error` message with `stopped: true`) with
   **Try again**. Nothing is saved; the next run makes the same version.
+- Export… (the preview header's button, Video › Export…) opens a dialog for the latest version: HD saves its mp4
+  (`files.save`); 4K asks where first (`files.pickSave`), then runs an `export` job, followed by an **export card**
+  (`role: "export"`, appended at the end of the chat: `running` with the render's steps and Stop, then `saved`,
+  `stopped` or `error`, the last two with **Try again**, which asks where again and adds a new card). It is not a
+  run: `lastCard`/`pendingRun` skip it, so it never turns Send off or blocks a run. A running export card with no
+  job on launch, or in a duplicate, becomes an error: "Exporting v<N> in 4K was interrupted." A 4K made once is
+  kept (`v<N>/4k/`): the dialog shows it Ready, and it saves like HD.
 
 ## IPC
 
@@ -75,17 +82,20 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
-| `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>` |
+| `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>` |
+| `files.pickSave({ defaultName })` | Export… › 4K: the save dialog only (Downloads by default), the picked path or null. Main remembers each path it returns; `jobs:start` takes an export's `to` only if remembered, once |
+| `files.exportInfo({ video, html })` | the Export… dialog's sizes: `{ hdBytes, fourK }`, the version's mp4 and its kept `4k/video.mp4` (`{ path, bytes }` or null); both paths under `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
-| `jobs.start(kind, input)` / `list` / `onEvent` | `make` and `render` jobs (deleting a demo or project stops its jobs, quitting kills them) |
-| `jobs.cancel(runId)` | Stop: aborts that run's job, which ends with a `stopped` event; an unknown runId does nothing |
+| `jobs.start(kind, input)` / `list` / `onEvent` | `make`, `render` and `export` jobs (deleting a demo or project stops its jobs, quitting kills them) |
+| `jobs.cancel(runId)` | Stop: aborts that run's (or export card's) job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (a plain id,
 `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: Codex's list comes from its CLI) and effort (one of `EFFORTS` in
 `src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
-folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` and every `images` path inside `<userData>`. `files:addImage` checks the ids
+folder), every option (`checkOptions`), history ≤ 5 prompts, `previous`, every `images` path and an export's `html` inside `<userData>`,
+an export's `to` one that `files.pickSave` returned (once). `files:addImage` checks the ids
 and that `type` is one of `IMAGE_TYPES` (png, jpeg, gif, webp: it picks the extension). `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
 is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model` or `effort`.
 
@@ -131,6 +141,10 @@ original's files). Check: `npm run check:db`.
       options.json                               what it is rendered with (written before the agent runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
       stills/                                    PNGs the agent rendered to check its work
+      4k/video.mp4                               Export… › 4K's render (with its options.json, thumb.jpg, frame.jpg, progress.jsonl),
+                                                 made by the version's first export, copied by the later ones; without
+                                                 a whole video.mp4 the folder is removed before and after a render
+                                                 (a Stop or a quit leaves its temp folder there)
       work/                                      Codex job only, while it runs: Codex's cwd and all it can write (out,
                                                  reply.txt, its progress.jsonl, .agents/skills/<skill>/ the way Codex
                                                  finds project skills, checks/ requests); removed when the job ends
@@ -152,9 +166,11 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 |---|---|---|
 | `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
 | `render` | only other pills are yellow | no agent: the latest `index.html` and its `assets/` copied to `v<N>/` and rendered with the new options |
+| `export` | Export… › 4K | the version's `index.html` rendered at twice its size into `v<N>/4k/` (once per version), copied to the picked file |
 
-A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), `error` (its message) or `stopped`
-(the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
+A job's `JobEvent`s: `steps` (the full list), then one of `done` (make and render: the version), `exported` (export:
+the saved file), `error` (its message) or `stopped` (the user's Stop; a timeout is an `error`: 60 minutes for make,
+30 for render, 90 for export). A job stopped by deleting its demo or project, or by quitting, sends none.
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`),
@@ -282,7 +298,7 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 `main/index.ts`; its own temp userData, no DB, no window, no single-instance lock):
 
 ```
-<electron> <app> --no-sandbox --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl]
+<electron> <app> --no-sandbox --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl] [--scale 2]
 <electron> <app> --no-sandbox --replix-render frames <index.html> <outDir> <t1,t2,…> [--options options.json]
 <electron> <app> --no-sandbox --replix-render timeline <index.html>
 ```
@@ -290,7 +306,8 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
 `process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
 `{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, frame rate,
-captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`). The app runs `video` as a child process (the UI
+captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`); `--scale 2` renders at twice the format's size
+each way (4K: 3840×2160 for 16:9, the stage rasterized at that size, not upscaled; about 3× the time). The app runs `video` as a child process (the UI
 stays responsive, TTS stays out of the app process). The voice model (Kokoro-82M q8, `resources/models`, pinned
 and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never downloaded at runtime. TTS clips
 (`kokoro-js` `generate` + `save`, one wav per caption) and the click sound are cached in `$XDG_CACHE_HOME/replix`
@@ -359,7 +376,7 @@ for that version.
 | `REPLIX_E2E=1` | Test mode: no single-instance lock |
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
-| `REPLIX_SAVE_DIR=<dir>` | `files.save` writes into this dir without a dialog |
+| `REPLIX_SAVE_DIR=<dir>` | `files.save` and `files.pickSave` answer `<dir>/<defaultName>` without a dialog |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
 | `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json` and `codex debug models`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |

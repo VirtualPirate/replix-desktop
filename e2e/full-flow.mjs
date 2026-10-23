@@ -300,7 +300,7 @@ const run = {
     check("v1 is 60 fps", vs.r_frame_rate === "60/1", vs.r_frame_rate);
     check("toolbar reads v1", /\bv1\b/.test(await toolbarTag()));
     check("thread has the version card", /v1 is ready/.test(await chat().innerText()));
-    check("preview header: Download", await preview().getByRole("button", { name: "Download" }).isEnabled());
+    check("preview header: Export…", await preview().getByRole("button", { name: "Export…" }).isEnabled());
     // The dock: filmstrip frames, volume, mute and the playhead's keys.
     const tiles = () => preview().locator("canvas").evaluateAll((cs) => ({ n: cs.length, loading: cs.filter((c) => c.classList.contains("shimmer")).length }));
     const strip = await until(async () => {
@@ -768,9 +768,39 @@ const run = {
 
   async download() {
     const d = await openDemo();
-    await preview().getByRole("button", { name: "Download" }).click();
-    const file = await until(async () => readdirSync(saves).find((f) => f.endsWith(`-v${latest(d).number}.mp4`)), { timeout: 15_000, what: "saved mp4" });
-    check("Download saves the latest version's mp4", !!file, file);
+    const v = latest(d);
+    const dialog = () => page.getByRole("dialog", { name: `Export v${v.number}` });
+    const radio = (name) => dialog().getByRole("radiogroup", { name: "Resolution" }).getByRole("radio", { name, exact: true });
+    const exportButton = () => preview().getByRole("button", { name: "Export…" });
+    // 1: HD, checked every time the dialog opens, saves the mp4.
+    await exportButton().click();
+    check("Export… opens Export v<N> with HD checked", (await dialog().isVisible()) && (await radio("HD").getAttribute("aria-checked")) === "true");
+    await shot("14b-export-dialog");
+    await dialog().getByRole("button", { name: "Save…" }).click();
+    const file = await until(async () => readdirSync(saves).find((f) => f.endsWith(`-v${v.number}.mp4`)), { timeout: 15_000, what: "saved mp4" });
+    check("Export… › HD saves the latest version's mp4", !!file, file);
+    // 2: 4K, followed as a card in the chat; Send stays on meanwhile.
+    await exportButton().click();
+    await radio("4K").click();
+    await dialog().getByRole("button", { name: "Save…" }).click();
+    check("Export… › 4K: the chat shows Exporting v<N> in 4K", await until(async () => (await chat().innerText()).includes(`Exporting v${v.number} in 4K`), { timeout: 10_000, what: "export card" }).catch(() => false));
+    await shot("14c-exporting-4k");
+    await composer().fill("x");
+    check("while exporting: Send is on", await sendButton().isEnabled());
+    await composer().fill("");
+    const saved = await until(async () => (await chat().innerText()).includes(`v${v.number} in 4K is saved.`), { timeout: 5 * 60_000, every: 1000, what: "4K saved" }).catch(() => false);
+    check("the export card reads saved", saved);
+    const k = readdirSync(saves).find((f) => f.endsWith(`-v${v.number}-4k.mp4`));
+    const vs = k ? ffprobe(join(saves, k)).streams.find((s) => s.codec_type === "video") : {};
+    const [w, h] = { "16:9": [3840, 2160], "9:16": [2160, 3840], "1:1": [2160, 2160] }[v.options.format];
+    check("Export… › 4K saves the version at twice its size", vs.width === w && vs.height === h, `${k} ${vs.width}×${vs.height}`);
+    check("the 4K render is kept in v<N>/4k/ for the next one", existsSync(join(dirname(v.html), "4k", "video.mp4")));
+    // 3: made once, it's Ready; Cancel closes.
+    await exportButton().click();
+    check("Export… again: the 4K radio shows Ready", await until(async () => /Ready/.test(await radio("4K").innerText()), { timeout: 5000, what: "Ready" }).catch(() => false), await radio("4K").innerText());
+    await shot("14d-export-ready");
+    await dialog().getByRole("button", { name: "Cancel" }).click();
+    check("Cancel closes the dialog", await until(async () => (await dialog().count()) === 0, { timeout: 5000, what: "dialog closed" }).catch(() => false));
   },
 
   async menus() {

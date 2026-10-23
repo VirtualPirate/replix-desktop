@@ -2,13 +2,13 @@
 // Inputs come from the renderer: shapes are checked here, at the trust boundary.
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
-import { Events, type DbChanges, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
+import { Events, type DbChanges, type ExportInput, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
 import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
-import { addImage, allowed, pickFolder, reveal, saveFile } from "../files";
+import { addImage, allowed, exportInfo, pickFolder, pickSave, reveal, saveFile, takePicked } from "../files";
 import * as updates from "../updater";
 
 function fail(what: string): never {
@@ -40,13 +40,15 @@ function checkChanges(v: unknown): DbChanges {
   return c as DbChanges;
 }
 
-/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model (it picks the agent) and effort reach argv, the style a path. */
+/** Rebuilds a job input from known keys only. Ids and the version become folder names; the model (it picks the agent) and effort reach argv, the style a path, an export's `to` a file it writes. */
 async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInputs[JobKind]]> {
-  if (kind !== "make" && kind !== "render") fail("job kind");
+  if (kind !== "make" && kind !== "render" && kind !== "export") fail("job kind");
   const i = obj(input, "job input");
   const version = Number.isInteger(i.version) && (i.version as number) >= 1 ? (i.version as number) : fail("version");
   const base = { projectId: id(i.projectId, "projectId"), demoId: id(i.demoId, "demoId"), runId: id(i.runId, "runId"), version, options: checkOptions(i.options) };
   if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
+  // `to` (what the copy overwrites) only as files.pickSave returned it, once.
+  if (kind === "export") return [kind, { ...base, html: await own(i.html, "html"), to: typeof i.to === "string" && takePicked(i.to) ? i.to : fail("to") } satisfies ExportInput];
   // Any plain id: Codex's models come from its CLI (one it doesn't know fails the run); not Claude Code's is Codex's.
   const model = typeof i.model === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(i.model) ? i.model : fail("model");
   const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
@@ -81,6 +83,11 @@ export function registerIpc(): void {
   ipcMain.handle("files:save", (e, input) => {
     const i = obj(input, "save input");
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
+  });
+  ipcMain.handle("files:pickSave", (e, input) => pickSave(win(e), { defaultName: str(obj(input, "save input").defaultName, "defaultName") }));
+  ipcMain.handle("files:exportInfo", (_e, input) => {
+    const i = obj(input, "export info input");
+    return exportInfo({ video: str(i.video, "video"), html: str(i.html, "html") });
   });
   ipcMain.handle("files:reveal", (_e, path) => reveal(str(path, "path")));
   ipcMain.handle("files:addImage", (_e, input) => {

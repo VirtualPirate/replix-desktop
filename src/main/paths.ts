@@ -1,6 +1,6 @@
 // Where things live on disk. Every module asks here instead of joining paths itself.
 import { app } from "electron";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Style } from "@shared/types";
 
 /** <userData>, overridable with REPLIX_USER_DATA (set before app ready, see app.ts). */
@@ -11,6 +11,8 @@ const demoDir = (projectId: string, demoId: string) => join(projectDir(projectId
 export const versionDir = (projectId: string, demoId: string, version: number) => join(demoDir(projectId, demoId), `v${version}`);
 /** Reference pictures dropped on the demo's chat (files.addImage). */
 export const imagesDir = (projectId: string, demoId: string) => join(demoDir(projectId, demoId), "images");
+/** A version's 4K video (Export… › 4K), next to its index.html: a duplicate demo's versions share the original's. */
+export const export4kFile = (html: string) => join(dirname(html), "4k", "video.mp4");
 
 /** resources/ in dev (repo) and in a packaged app (process.resourcesPath). */
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));

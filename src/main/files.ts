@@ -5,8 +5,8 @@ import { randomUUID } from "node:crypto";
 import { promises as fs, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { FolderInfo } from "@shared/ipc";
-import { imagesDir, userData } from "./paths";
+import type { ExportInfo, FolderInfo } from "@shared/ipc";
+import { export4kFile, imagesDir, userData } from "./paths";
 import { sampleFile } from "./render/audio";
 
 export async function pickFolder(win: BrowserWindow | null): Promise<FolderInfo | null> {
@@ -15,22 +15,43 @@ export async function pickFolder(win: BrowserWindow | null): Promise<FolderInfo 
   return path ? { path, name: basename(path) } : null;
 }
 
-/** Save dialog (Downloads by default; REPLIX_SAVE_DIR skips it) that copies `from`. */
-export async function saveFile(win: BrowserWindow | null, input: { defaultName: string; from: string }): Promise<string | null> {
-  const name = basename(String(input.defaultName || "replix-export")) || "replix-export";
-  if (!(await allowed(input.from))) throw new Error("File is outside Replix's folder");
-  let dest: string | undefined;
+/** Save dialog (Downloads by default; REPLIX_SAVE_DIR skips it with <dir>/<defaultName>): the picked path or null. */
+async function savePath(win: BrowserWindow | null, defaultName: string): Promise<string | null> {
+  const name = basename(String(defaultName || "replix-export")) || "replix-export";
   if (process.env.REPLIX_SAVE_DIR) {
     await fs.mkdir(process.env.REPLIX_SAVE_DIR, { recursive: true });
-    dest = join(process.env.REPLIX_SAVE_DIR, name);
-  } else {
-    const opts = { defaultPath: join(app.getPath("downloads"), name) };
-    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-    if (r.canceled || !r.filePath) return null;
-    dest = r.filePath;
+    return join(process.env.REPLIX_SAVE_DIR, name);
   }
-  await fs.copyFile(input.from, dest);
+  const opts = { defaultPath: join(app.getPath("downloads"), name) };
+  const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+  return r.canceled || !r.filePath ? null : r.filePath;
+}
+
+/** Save dialog that copies `from`. */
+export async function saveFile(win: BrowserWindow | null, input: { defaultName: string; from: string }): Promise<string | null> {
+  if (!(await allowed(input.from))) throw new Error("File is outside Replix's folder");
+  const dest = await savePath(win, input.defaultName);
+  if (dest) await fs.copyFile(input.from, dest);
   return dest;
+}
+
+/** Paths pickSave returned that no export has written yet: the renderer can't name what an export overwrites. */
+const picked = new Set<string>();
+/** Whether pickSave returned `path`; it counts once. */
+export const takePicked = (path: string) => picked.delete(path);
+
+/** Save dialog only: where an export job will copy its file (jobs:start takes only a path from here). */
+export async function pickSave(win: BrowserWindow | null, input: { defaultName: string }): Promise<string | null> {
+  const dest = await savePath(win, input.defaultName);
+  if (dest) picked.add(dest);
+  return dest;
+}
+
+/** The size of a version's mp4 and of its kept 4K file (export4kFile), if one was made. */
+export async function exportInfo(input: { video: string; html: string }): Promise<ExportInfo> {
+  if (!(await allowed(input.video)) || !(await allowed(input.html))) throw new Error("File is outside Replix's folder");
+  const path = export4kFile(input.html);
+  return { hdBytes: (await fs.stat(input.video)).size, fourK: (await allowed(path)) ? { path, bytes: (await fs.stat(path)).size } : null };
 }
 
 export const reveal = (path: string) => shell.showItemInFolder(resolve(path));

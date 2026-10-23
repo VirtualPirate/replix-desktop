@@ -10,6 +10,7 @@ import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, OptionKey, 
 // runs and lib/jobs.ts applies their events, both through the run actions here.
 
 export type UserMessage = Extract<ChatMessage, { role: "user" }>;
+type ExportCard = Extract<ChatMessage, { role: "export" }>;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -26,7 +27,7 @@ type State = {
   model: Model | null;
   /** The effort new demos start with: the last one picked. */
   effort: Effort | null;
-  /** Runs (runIds) being stopped: from the Stop click until the run ends in any way. Not saved. */
+  /** Runs and exports (runIds) being stopped: from the Stop click until it ends in any way. Not saved. */
   stopping: Id[];
   /** What a detect found. Neither (Settings › Check again): the setup gate shows again. */
   connectCli: (found: Record<Agent, Cli | null>) => void;
@@ -66,18 +67,28 @@ type State = {
   setStopping: (runId: Id, on: boolean) => void;
   /** The user stopped the run: as failRun, with the stopped card. Nothing is saved. */
   stopRun: (id: Id, runId: Id) => void;
+
+  /** Export… › 4K: a running export card (no steps yet) at the end of the chat. Not a run. Returns its id, the job's runId. */
+  startExport: (id: Id, version: number) => Id;
+  setExportSteps: (id: Id, runId: Id, steps: Step[]) => void;
+  /** The export's end: saved, failed or stopped. Only a running export card changes. */
+  endExport: (id: Id, runId: Id, end: { status: "saved"; path: string } | { status: "error"; text: string } | { status: "stopped" }) => void;
 };
 
 /** The latest run, version or error card. A run card there is the run in progress. */
 export const lastCard = (d: Pick<Demo, "chat">) => d.chat.findLast((m) => m.role === "run" || m.role === "version" || m.role === "error");
 
-/** The error text of a run whose job is gone (the app quit, or the demo was copied mid-run). */
-export const interrupted = (run: { kind: JobKind; version: number }) => `${run.kind === "make" ? "Making" : "Rendering"} v${run.version} was interrupted.`;
+/** The error text of a run or export whose job is gone (the app quit, or the demo was copied mid-run). */
+export const interrupted = (job: { kind: JobKind; version: number }) =>
+  `${job.kind === "export" ? `Exporting v${job.version} in 4K` : `${job.kind === "make" ? "Making" : "Rendering"} v${job.version}`} was interrupted.`;
 
 /** The agent's CLI as last detected (Claude Code is `cli`, the saved key it always had). */
 export const agentCli = (s: Pick<State, "cli" | "codex">, agent: Agent) => (agent === "codex" ? s.codex : s.cli);
 /** Some agent is connected: app pages open (SetupGate) and the shell shows. */
 export const hasAgent = (s: Pick<State, "cli" | "codex">) => AGENTS.some((a) => !!agentCli(s, a.id));
+
+/** A running export card of `version`: its 4K can't be exported again until it ends. */
+export const exportingNow = (d: Pick<Demo, "chat">, version: number) => d.chat.some((m) => m.role === "export" && m.status === "running" && m.version === version);
 
 export const pendingRun = (d: Pick<Demo, "chat">) => {
   const c = lastCard(d);
@@ -125,13 +136,14 @@ export const useStore = create<State>()((set, get) => {
     createdAt: now,
     updatedAt: now,
   });
-  // A copy never inherits a run in progress: its job reports to the original.
-  // A run in progress stays with the original: the copy shows it interrupted, with Try again.
+  // A copy never inherits a run or an export in progress: its job reports to the original.
+  // A run in progress stays with the original: the copy shows it interrupted, with Try again. So does an export.
   const copyDemo = (d: Demo, projectId: Id, name = d.name): Demo => {
     const run = pendingRun(d);
+    const ended = d.chat.map((m): ChatMessage => (m.role === "export" && m.status === "running" ? { ...m, status: "error", text: interrupted({ kind: "export", version: m.version }) } : m));
     const chat: ChatMessage[] = run
-      ? [...d.chat.map((m) => (m === run ? { ...run, steps: run.steps.filter((x) => x.done) } : m)), { id: uid(), role: "error", version: run.version, text: interrupted(run), message: run.message }]
-      : d.chat;
+      ? [...ended.map((m) => (m === run ? { ...run, steps: run.steps.filter((x) => x.done) } : m)), { id: uid(), role: "error", version: run.version, text: interrupted(run), message: run.message }]
+      : ended;
     return { ...structuredClone({ ...d, chat }), id: uid(), projectId, name, createdAt: Date.now(), updatedAt: Date.now() };
   };
   /** Ends the demo's pending run `runId` with an error card; the steps done so far stay. */
@@ -148,6 +160,11 @@ export const useStore = create<State>()((set, get) => {
     });
     get().setStopping(runId, false);
   };
+  /** Changes the demo's export card `runId` while it's running; an ended one stays as it is. */
+  const patchExport = (id: Id, runId: Id, change: Partial<ExportCard>) =>
+    patch(id, (d) =>
+      d.chat.some((m) => m.id === runId && m.role === "export" && m.status === "running") ? { chat: d.chat.map((m) => (m.id === runId && m.role === "export" ? { ...m, ...change } : m)) } : {},
+    );
 
   return {
     hydrated: false,
@@ -268,6 +285,19 @@ export const useStore = create<State>()((set, get) => {
         const latest = d.versions.at(-1);
         return { text: latest ? `Nothing was saved. v${latest.number} is still the latest.` : "Nothing was saved.", stopped: true };
       }),
+
+    startExport: (id, version) => {
+      const runId = uid();
+      patch(id, (d) => ({ chat: [...d.chat, { id: runId, role: "export", version, status: "running", steps: [] }] }));
+      return runId;
+    },
+
+    setExportSteps: (id, runId, steps) => patchExport(id, runId, { steps }),
+
+    endExport: (id, runId, end) => {
+      patchExport(id, runId, end);
+      get().setStopping(runId, false);
+    },
   };
 });
 

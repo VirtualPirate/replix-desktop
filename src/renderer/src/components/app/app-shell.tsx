@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
-import { download, stop } from "@/lib/orchestrator";
+import { stop } from "@/lib/orchestrator";
 import { useLayout } from "@/lib/layout";
 import { checkForUpdates, useUpdates } from "@/lib/updates";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -263,7 +263,17 @@ function AppCommands() {
               requestAnimationFrame(() => clickTarget("play"));
             },
           },
-          { id: "video.download", menu: "Video", label: "Download", when: () => !!demo?.versions.length, run: () => demo && void download(demo.id) },
+          // The preview header's Export… (below 1000px, the Preview pane shows first): its dialog.
+          {
+            id: "video.export",
+            menu: "Video",
+            label: "Export…",
+            when: () => !!demo?.versions.length,
+            run: () => {
+              if (!target("export")) layout.show("preview");
+              requestAnimationFrame(() => clickTarget("export"));
+            },
+          },
           // The open demo's run in progress, from any pane: what its Stop button does, without the focus move.
           {
             id: "video.stop",

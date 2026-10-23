@@ -1,13 +1,14 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, agentModels, agentOf, modelAgent, recommendedModel, trackLabel, voiceName } from "@shared/options";
-import type { Agent, ChatMessage, Demo, OptionKey, Options, Style, ToolsTab } from "@shared/types";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, SIZES, STYLES, agentModels, agentOf, modelAgent, recommendedModel, trackLabel, voiceName } from "@shared/options";
+import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
+import { isApple } from "@/lib/commands";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
-import { canSend, retry, send, stop } from "@/lib/orchestrator";
-import { agentCli, formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
+import { canSend, export4k, retry, send, stop, stopExport } from "@/lib/orchestrator";
+import { agentCli, exportingNow, formatTime, lastCard, pendingRun, useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { navigate } from "@/router/navigation";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
 
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
-// with the settings they were sent with, progress (Stop while live), version and error cards,
+// with the settings they were sent with, progress (Stop while live), version, error and export cards,
 // then the composer: one pill per option (yellow once set since the last
 // Send), the reference images, the prompt, the model, the effort and Send.
 // Images dropped anywhere on the chat (or pasted) go with the next prompt.
@@ -98,22 +99,27 @@ function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
         {live ? <StopButton demo={demo} run={run} /> : null}
       </div>
       {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, no agent runs.</p> : null}
-      {steps.length ? (
-        <ul className="mt-sm flex flex-col gap-sm rounded-md border border-border bg-surface p-md text-subheadline text-muted">
-          {steps.map((s, i) => (
-            <li key={i} className={cn("flex min-w-0 items-center gap-sm", !s.done && "text-text")}>
-              <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded-pill bg-surface-sunken text-text">
-                {s.done ? <Check weight="bold" className="size-2.5" /> : <CircleNotch weight="bold" className="size-3 animate-spin" />}
-              </span>
-              <span className="min-w-0 truncate">
-                {s.label}
-                <span className="sr-only">{s.done ? ", done" : ", in progress"}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {steps.length ? <StepList steps={steps} /> : null}
     </div>
+  );
+}
+
+/** A run's or an export's steps: the done ones checked, the current one spinning. */
+function StepList({ steps }: { steps: Step[] }) {
+  return (
+    <ul className="mt-sm flex flex-col gap-sm rounded-md border border-border bg-surface p-md text-subheadline text-muted">
+      {steps.map((s, i) => (
+        <li key={i} className={cn("flex min-w-0 items-center gap-sm", !s.done && "text-text")}>
+          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center rounded-pill bg-surface-sunken text-text">
+            {s.done ? <Check weight="bold" className="size-2.5" /> : <CircleNotch weight="bold" className="size-3 animate-spin" />}
+          </span>
+          <span className="min-w-0 truncate">
+            {s.label}
+            <span className="sr-only">{s.done ? ", done" : ", in progress"}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -175,6 +181,84 @@ function ErrorCard({ demo, m, retryable }: { demo: Demo; m: Extract<ChatMessage,
   );
 }
 
+/** Export… › 4K of a version: its render's steps with Stop, then one line once saved; stopped or failed, Try again
+ *  picks the file again and adds a new card (this one stays). Not a run: Send stays on while it runs. */
+function ExportCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: "export" }> }) {
+  const stopping = useStore((s) => s.stopping.includes(m.id));
+  const v = demo.versions.find((x) => x.number === m.version);
+  if (m.status === "running") {
+    const [w, h] = v ? SIZES[v.options.format] : [0, 0];
+    return (
+      <div>
+        <div className="flex min-h-(--rx-control-md) items-center justify-between gap-sm">
+          <p className="text-subheadline font-semibold text-text">
+            Exporting v{m.version} in 4K{" "}
+            {v ? (
+              <span className="font-mono text-footnote font-normal text-subtle">
+                · {w * 2}×{h * 2}
+              </span>
+            ) : null}
+          </p>
+          <Button
+            variant="ghost"
+            size="regular"
+            aria-label={`Stop the 4K export of v${m.version}`}
+            icon={<Stop aria-hidden="true" weight="fill" className="size-2.5" />}
+            loading={stopping}
+            loadingText="Stopping…"
+            className="border border-border-strong hover:bg-surface-sunken"
+            onClick={() => {
+              void stopExport(demo.id, m.id);
+              // The button goes away with the running card.
+              document.getElementById("composer")?.focus();
+            }}
+          >
+            Stop
+          </Button>
+        </div>
+        {/* Until the first step arrives, a placeholder spins. */}
+        <StepList steps={m.steps.length ? m.steps : [{ label: "Starting", done: false }]} />
+      </div>
+    );
+  }
+  if (m.status === "saved")
+    return (
+      <p className="flex flex-wrap items-center gap-sm text-body text-text">
+        <Check aria-hidden="true" weight="bold" className="size-4 shrink-0" />
+        v{m.version} in 4K is saved.
+        <button type="button" onClick={() => m.path && void api.files.reveal(m.path)} className="font-medium text-text underline underline-offset-3">
+          {isApple() ? "Show in Finder" : "Show in folder"}
+        </button>
+      </p>
+    );
+  return (
+    <div className="flex flex-col items-start gap-sm">
+      <p className="flex items-center gap-sm text-body text-text">
+        {/* A stop isn't a failure: a neutral square, not the red X. */}
+        {m.status === "stopped" ? (
+          <>
+            <Stop aria-hidden="true" weight="fill" className="size-3 shrink-0 text-subtle" />
+            You stopped the 4K export of v{m.version}.
+          </>
+        ) : (
+          <>
+            <X aria-hidden="true" weight="bold" className="size-4 shrink-0 text-danger" />
+            Couldn&rsquo;t export v{m.version} in 4K.
+          </>
+        )}
+      </p>
+      <p className="whitespace-pre-wrap text-footnote text-subtle">{m.status === "stopped" ? "Nothing was saved." : m.text}</p>
+      {/* On every stopped or failed export card, but not while this version exports again: the resolution is known,
+          so straight to the save dialog. */}
+      {exportingNow(demo, m.version) ? null : (
+        <Button variant="secondary" size="regular" onClick={() => void export4k(demo.id, m.version)}>
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean }) {
   switch (m.role) {
     case "user":
@@ -221,6 +305,8 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
     case "error":
       // Only the latest error can be retried, and not while a run is in progress (its run card would be the latest).
       return <ErrorCard demo={demo} m={m} retryable={last} />;
+    case "export":
+      return <ExportCard demo={demo} m={m} />;
   }
 }
 

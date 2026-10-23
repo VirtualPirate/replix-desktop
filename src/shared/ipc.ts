@@ -20,6 +20,9 @@ export type DbChanges = {
 
 export type FolderInfo = { path: string; name: string };
 
+/** The Export… dialog's sizes: the version's mp4, and its 4K file when an earlier export made it. */
+export type ExportInfo = { hdBytes: number; fourK: { path: string; bytes: number } | null };
+
 /* ---------------- jobs ---------------- */
 
 type JobBase = {
@@ -54,7 +57,11 @@ export type MakeInput = JobBase & {
 /** No agent: the latest index.html rendered again with new options. */
 export type RenderInput = JobBase & { previous: string };
 
-export type JobInputs = { make: MakeInput; render: RenderInput };
+/** Export… › 4K: the version's index.html rendered at twice its size into v<N>/4k/ (once per version), then copied
+ *  to `to`, a path files.pickSave returned. `runId` is the export card's id. */
+export type ExportInput = JobBase & { html: string; to: string };
+
+export type JobInputs = { make: MakeInput; render: RenderInput; export: ExportInput };
 
 export type RenderResult = { html: string; video: string; thumb: string; frame: string; duration: number; caption: string | null };
 
@@ -63,7 +70,8 @@ export type JobInfo = { jobId: string; kind: JobKind; projectId: string; demoId:
 export type JobEvent = JobInfo &
   (
     | { type: "steps"; steps: Step[] } // the full list, replaces the previous one
-    | { type: "done"; result: RenderResult }
+    | { type: "done"; result: RenderResult } // make and render
+    | { type: "exported"; path: string } // an export's end: the saved file
     | { type: "error"; message: string }
     | { type: "stopped" } // the user stopped it (jobs.cancel)
   );
@@ -102,6 +110,11 @@ export interface ReplixApi {
     pickFolder(): Promise<FolderInfo | null>;
     /** Save dialog (REPLIX_SAVE_DIR answers it in tests) that copies `from`. Returns the saved path. */
     save(input: { defaultName: string; from: string }): Promise<string | null>;
+    /** The save dialog only (REPLIX_SAVE_DIR answers it with <dir>/<defaultName>): where an export job may write. Main
+     *  remembers the path; jobs.start("export") takes only a remembered one, once. */
+    pickSave(input: { defaultName: string }): Promise<string | null>;
+    /** The size of a version's mp4 and of its kept 4K file, if any. Both paths under <userData>. */
+    exportInfo(input: { video: string; html: string }): Promise<ExportInfo>;
     reveal(path: string): Promise<void>;
     /** Saves a picture dropped on the chat into the demo's images/ folder (`type`: one of IMAGE_TYPES). Returns its path. */
     addImage(input: { projectId: string; demoId: string; type: string; data: ArrayBuffer }): Promise<string>;
@@ -111,7 +124,7 @@ export interface ReplixApi {
   jobs: {
     start<K extends JobKind>(kind: K, input: JobInputs[K]): Promise<{ jobId: string }>;
     list(): Promise<JobInfo[]>;
-    /** Stop: aborts the job of run card `runId`, which then ends with a `stopped` event. An unknown runId does nothing. */
+    /** Stop: aborts the job of run (or export) card `runId`, which then ends with a `stopped` event. An unknown runId does nothing. */
     cancel(runId: string): Promise<void>;
     onEvent(cb: (e: JobEvent) => void): () => void;
   };

@@ -3,7 +3,7 @@
 // never loses a result.
 import type { Demo } from "@shared/types";
 import { api } from "./api";
-import { lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
+import { exportingNow, lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
 import { useToast } from "./toast";
 
 /** Earlier prompts the agent gets with a new one. */
@@ -81,4 +81,57 @@ export async function download(demoId: string): Promise<void> {
   } catch (e) {
     useToast.getState().show(`Couldn't save the video: ${reason(e)}`);
   }
+}
+
+/** "acme-launch-video-v2-4k.mp4" */
+const fourKName = (demoId: string, version: number) => {
+  const d = demoOf(demoId);
+  const p = st().projects.find((x) => x.id === d?.projectId);
+  return d && p ? videoFileName(p.name, d.name, version).replace(/\.mp4$/, "-4k.mp4") : null;
+};
+
+/** Export… › 4K of the latest version when an earlier export made it (`from`, its v<N>/4k/video.mp4): saved like HD. */
+export async function saveReady4k(demoId: string, from: string): Promise<void> {
+  const v = demoOf(demoId)?.versions.at(-1);
+  const defaultName = v && fourKName(demoId, v.number);
+  if (!defaultName) return;
+  try {
+    await api.files.save({ defaultName, from });
+  } catch (e) {
+    useToast.getState().show(`Couldn't save the video: ${reason(e)}`);
+  }
+}
+
+/** Export… › 4K (and Try again on an export card): the save dialog first, then an export card at the end of the chat
+ *  while the job renders the version at twice its size (once per version) and copies it there. Not a run: Send stays on. */
+export async function export4k(demoId: string, version: number): Promise<void> {
+  const d = demoOf(demoId);
+  const v = d?.versions.find((x) => x.number === version);
+  const defaultName = v && fourKName(demoId, version);
+  // Once per version at a time: not while an export of it runs (the dialog's 4K is off then too).
+  if (!d || !v || !defaultName || exportingNow(d, version)) return;
+  let to: string | null;
+  try {
+    to = await api.files.pickSave({ defaultName });
+  } catch (e) {
+    return useToast.getState().show(`Couldn't save the video: ${reason(e)}`);
+  }
+  // The demo may have gone while the dialog was open.
+  if (!to || !demoOf(demoId)) return;
+  const runId = st().startExport(demoId, version);
+  try {
+    await api.jobs.start("export", { projectId: d.projectId, demoId, runId, version, options: v.options, html: v.html, to });
+    // A Stop clicked while the job was starting found no job to cancel; it's registered now.
+    if (st().stopping.includes(runId)) void api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));
+  } catch (e) {
+    st().endExport(demoId, runId, { status: "error", text: `Replix couldn't start this: ${reason(e)}` });
+  }
+}
+
+/** Stop on a running export card: it ends stopped (lib/jobs.ts). Once per export; a failed stop says why. */
+export async function stopExport(demoId: string, runId: string): Promise<void> {
+  const card = demoOf(demoId)?.chat.find((m) => m.id === runId);
+  if (card?.role !== "export" || card.status !== "running" || st().stopping.includes(runId)) return;
+  st().setStopping(runId, true);
+  await api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));
 }

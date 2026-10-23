@@ -88,10 +88,10 @@ type Demo = Probe & {
   view(i: number): View;
 };
 
-/** Opens the compositor on a demo and probes it (plays it to the end): its timeline. */
-async function openDemo(file: string, options: Options): Promise<Demo> {
+/** Opens the compositor on a demo and probes it (plays it to the end): its timeline. `scale` 2: 4K. */
+async function openDemo(file: string, options: Options, scale = 1): Promise<Demo> {
   const html = demoHtml(resolve(file));
-  const [W, H] = SIZES[options.format];
+  const [W, H] = SIZES[options.format].map((x) => x * scale);
   const win = new BrowserWindow({
     show: false,
     width: W,
@@ -213,7 +213,8 @@ export async function renderFrames(file: string, outDir: string, times: number[]
 /* ---------------- index.html → mp4 ---------------- */
 
 export type VideoResult = { video: string; thumb: string; frame: string; duration: number; caption: string | null };
-export type VideoOptions = { html: string; options: Options; out: string; progress?: string; signal?: AbortSignal };
+/** `scale` 2: twice the format's size each way (4K: 3840×2160 for 16:9). */
+export type VideoOptions = { html: string; options: Options; out: string; scale?: number; progress?: string; signal?: AbortSignal };
 
 /** Renders a demo to an mp4, with thumb.jpg and frame.jpg next to it (in this process: the render CLI). */
 export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
@@ -227,7 +228,7 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
     const label = labels.find((l) => l.startsWith(prefix));
     if (label && o.progress) appendFileSync(o.progress, `${JSON.stringify({ t: "step", label })}\n`);
   };
-  const d = await openDemo(o.html, options);
+  const d = await openDemo(o.html, options, o.scale);
   mkdirSync(dir, { recursive: true });
   const tmp = mkdtempSync(join(dir, ".render-"));
   let ff: ReturnType<typeof spawn> | null = null;
@@ -382,6 +383,7 @@ export async function renderInChild(o: VideoOptions): Promise<VideoResult> {
   writeFileSync(optionsFile, JSON.stringify(o.options, null, 2));
   const args = ["video", resolve(o.html), "--options", optionsFile, "--out", out];
   if (o.progress) args.push("--progress", resolve(o.progress));
+  if (o.scale) args.push("--scale", String(o.scale));
   const { code, stdout, stderr } = await runRenderCli(args, o.signal);
   const last = stdout.trim().split("\n").pop() ?? "";
   if (code === 0) {

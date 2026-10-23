@@ -1,14 +1,16 @@
 // The job manager. A make job runs the model's agent, Claude Code or Codex (the skill writes index.html),
 // and renders it; a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
-// whose step lines become the run card's steps.
+// whose step lines become the run card's steps. An export job renders a version at twice its size into v<N>/4k/
+// (its own progress.jsonl: the export card's steps) and copies it where the user picked.
 import { randomUUID } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Agent, JobKind, Options } from "@shared/types";
-import type { JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
+import type { ExportInput, JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
 import { agentOf, modelAgent } from "@shared/options";
-import { projectDir, resourcesDir, skillDir, versionDir } from "../paths";
-import { renderCommand, renderInChild, shellQuote as q } from "../render";
+import { export4kFile, projectDir, resourcesDir, skillDir, versionDir } from "../paths";
+import { renderCommand, renderInChild, shellQuote as q, type VideoOptions, type VideoResult } from "../render";
 import { readAssets, readRegular, serveChecks, writeAssets } from "./checks";
 import { JobError, installSkill, isAbort, runClaude, type RunOptions } from "./run";
 import { runCodex } from "./codex";
@@ -30,7 +32,7 @@ type Ctx = { send: (e: Body) => void; signal: AbortSignal };
 
 /** `stopped`: aborted by the user's Stop (cancelJob), not by a deletion or quitting. */
 const jobs = new Map<string, { info: JobInfo; ctrl: AbortController; stopped: boolean }>();
-const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30 };
+const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30, export: 90 };
 
 export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: Emit): { jobId: string } {
   const jobId = randomUUID();
@@ -49,10 +51,13 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
     emit({ ...info, ...e } as JobEvent);
   };
   const run = (kind === "make" ? make : render) as (i: JobInputs[K], c: Ctx) => Promise<RenderResult>;
+  // An export ends with the file it saved, make and render with the version.
+  const work = (c: Ctx): Promise<Body> =>
+    kind === "export" ? exportVideo(input as ExportInput, c).then((path) => ({ type: "exported", path })) : run(input, c).then((result) => ({ type: "done", result }));
   // setImmediate: the caller gets its jobId before the first event.
   setImmediate(() =>
-    run(input, { send, signal: ctrl.signal })
-      .then((result) => send({ type: "done", result }))
+    work({ send, signal: ctrl.signal })
+      .then(send)
       .catch((err) => {
         if (timedOut) return send({ type: "error", message: `This took longer than ${limit} minutes, so Replix stopped it. Try again.` });
         if (job.stopped) return send({ type: "stopped" });
@@ -162,17 +167,22 @@ async function withSteps<T>(progress: string[], ctx: Ctx, work: () => Promise<T>
   }
 }
 
-/** Renders v<N>/index.html into v<N>/video.mp4 (the render CLI appends its steps to `progress`). */
-async function record(dir: string, options: Options, progress: string, signal: AbortSignal): Promise<RenderResult> {
-  const html = join(dir, "index.html");
+/** renderInChild; a failed render is the job's error ("Rendering failed: …"). */
+async function rendered(o: VideoOptions & { signal: AbortSignal }): Promise<VideoResult> {
   try {
-    const r = await renderInChild({ html, options, out: join(dir, "video.mp4"), progress, signal });
-    return { html, video: r.video, thumb: r.thumb, frame: r.frame, duration: r.duration, caption: r.caption };
+    return await renderInChild(o);
   } catch (e) {
-    if (isAbort(e) || signal.aborted) throw e;
+    if (isAbort(e) || o.signal.aborted) throw e;
     const msg = String((e as Error)?.message ?? e);
     throw new JobError(/^Rendering failed/.test(msg) ? msg : `Rendering failed: ${msg}`);
   }
+}
+
+/** Renders v<N>/index.html into v<N>/video.mp4 (the render CLI appends its steps to `progress`). */
+async function record(dir: string, options: Options, progress: string, signal: AbortSignal): Promise<RenderResult> {
+  const html = join(dir, "index.html");
+  const r = await rendered({ html, options, out: join(dir, "video.mp4"), progress, signal });
+  return { html, video: r.video, thumb: r.thumb, frame: r.frame, duration: r.duration, caption: r.caption };
 }
 
 /* ---------------- make ---------------- */
@@ -283,4 +293,28 @@ async function render(i: RenderInput, ctx: Ctx): Promise<RenderResult> {
   writeAssets(join(dir, "index.html"), assets);
   const progress = join(dir, "progress.jsonl");
   return withSteps([progress], ctx, () => record(dir, i.options, progress, ctx.signal));
+}
+
+/* ---------------- export ---------------- */
+
+/** The version in 4K, rendered into v<N>/4k/ the first time (the render renames its mp4 into place at the end, so it
+ *  is there only whole), then copied to `to`. Returns `to`. */
+async function exportVideo(i: ExportInput, ctx: Ctx): Promise<string> {
+  const out = export4kFile(i.html);
+  const dir = dirname(out);
+  if (!existsSync(out)) {
+    // Without a whole video, 4k/ holds only what a stopped or quit render left (Stop kills the render's process
+    // group mid-frame, before it removes its temp folder): it goes, before and after a render that doesn't finish.
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const progress = join(dir, "progress.jsonl");
+    try {
+      await withSteps([progress], ctx, () => rendered({ html: i.html, options: i.options, out, scale: 2, progress, signal: ctx.signal }));
+    } catch (e) {
+      rmSync(dir, { recursive: true, force: true });
+      throw e;
+    }
+  }
+  await copyFile(out, i.to);
+  return i.to;
 }

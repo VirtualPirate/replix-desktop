@@ -3,14 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { SIZES } from "@shared/options";
 import type { Demo, VideoFormat, Version } from "@shared/types";
 import { api } from "@/lib/api";
-import { download } from "@/lib/orchestrator";
 import { formatTime, pendingRun } from "@/lib/store";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { StopButton } from "./chat-bar";
+import { ExportDialog } from "./export-dialog";
 
 // The preview pane always shows the latest version: an empty frame before v1
-// (with Stop while v1 is being made), then its mp4 with a header (Download)
+// (with Stop while v1 is being made), then its mp4 with a header (Export…)
 // and a dock: transport and volume, a ruler over a filmstrip of the video's
 // frames, and a playhead. No version switcher.
 
@@ -301,6 +301,7 @@ function Player({ v }: { v: Version }) {
 export function Preview({ demo }: { demo: Demo }) {
   const v = demo.versions.at(-1);
   const making = !v && pendingRun(demo);
+  const [exportOpen, setExportOpen] = useState(false);
   return (
     <div className="flex size-full min-h-0 flex-col">
       {v ? (
@@ -315,9 +316,10 @@ export function Preview({ demo }: { demo: Demo }) {
             <span className="tabular ml-auto rounded-pill border border-border bg-surface px-md py-2xs font-mono text-caption text-muted">
               {formatTime(v.duration)} · {v.options.format}
             </span>
-            <Button variant="cta" size="regular" data-cmd="download" icon={<DownloadSimple aria-hidden="true" weight="bold" className="size-3.5" />} onClick={() => void download(demo.id)}>
-              Download
+            <Button variant="cta" size="regular" data-cmd="export" icon={<DownloadSimple aria-hidden="true" weight="bold" className="size-3.5" />} onClick={() => setExportOpen(true)}>
+              Export…
             </Button>
+            {exportOpen ? <ExportDialog demo={demo} v={v} onClose={() => setExportOpen(false)} /> : null}
           </div>
           {/* A new version is a new video: the player starts fresh. */}
           <Player key={v.number} v={v} />

@@ -1,6 +1,6 @@
 // Headless render CLI: `<electron> <app> --replix-render <cmd> …`.
-//   video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl]
-//       writes video.mp4 + thumb.jpg + frame.jpg; prints {"video","thumb","frame","duration","caption"}
+//   video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl] [--scale 2]
+//       writes video.mp4 + thumb.jpg + frame.jpg; prints {"video","thumb","frame","duration","caption"}; --scale 2: 4K
 //   frames <index.html> <outDir> <t1,t2,…> [--options options.json]
 //       composed PNG stills (letterbox, zoom, captions) at those times
 //   timeline <index.html>
@@ -15,7 +15,7 @@ import { probeTimeline, renderFrames, renderVideo } from "./index";
 
 export const isRenderMode = (argv: string[]) => argv.includes("--replix-render");
 
-const USAGE = `usage: --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress progress.jsonl]
+const USAGE = `usage: --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress progress.jsonl] [--scale 2]
        --replix-render frames <index.html> <outDir> <t1,t2,...> [--options options.json]
        --replix-render timeline <index.html>`;
 
@@ -25,7 +25,7 @@ function parse(argv: string[]) {
   const opt: Record<string, string> = {};
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (["--options", "--out", "--progress"].includes(a)) opt[a.slice(2)] = rest[++i] ?? "";
+    if (["--options", "--out", "--progress", "--scale"].includes(a)) opt[a.slice(2)] = rest[++i] ?? "";
     else if (!a.startsWith("--")) pos.push(a); // other --switches are Chromium's (e.g. --no-sandbox)
   }
   return { cmd: pos[0], args: pos.slice(1), opt };
@@ -82,7 +82,7 @@ export async function runRenderCli(argv: string[]): Promise<void> {
     const print = (v: unknown) => process.stdout.write(`${JSON.stringify(v, null, 2)}\n`);
     if (cmd === "video" && args.length === 1) {
       const html = resolve(args[0]);
-      const r = await renderVideo({ html, options: readOptions(opt.options), out: resolve(opt.out ?? join(dirname(html), "video.mp4")), progress: opt.progress, signal: ac.signal });
+      const r = await renderVideo({ html, options: readOptions(opt.options), out: resolve(opt.out ?? join(dirname(html), "video.mp4")), scale: opt.scale === "2" ? 2 : 1, progress: opt.progress, signal: ac.signal });
       process.stdout.write(`${JSON.stringify(r)}\n`); // one line: the app parses the last line
     } else if (cmd === "frames" && args.length === 3) {
       const times = args[2].split(",").map(Number).filter((t) => Number.isFinite(t));
