@@ -16,7 +16,7 @@ function devStub(): ReplixApi {
     } catch {
       // Unreadable: start empty.
     }
-    return { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null, defaultMusic: null } };
+    return { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null, defaultMusic: null, favoriteStyles: [] } };
   };
   const tracks = (): UserTrack[] => {
     try {

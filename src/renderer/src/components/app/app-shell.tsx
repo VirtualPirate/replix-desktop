@@ -39,6 +39,8 @@ export const DRAG_REGION = "[-webkit-app-region:drag] [&_a,&_button,&_input,&_se
 
 export const sidebarKeys = { key: "s", mod: true, ctrl: true } as const;
 export const toolsKeys = { key: "i", mod: true } as const;
+/** Browse Styles: the style browser (workspace/style-picker.tsx). */
+export const stylesKeys = { key: "/", mod: true } as const;
 const commandKeys = { key: "k", mod: true } as const;
 
 /** Leading toolbar item: show/hide the sidebar (in the workspace: the chat). */
@@ -276,6 +278,8 @@ function AppCommands() {
             run: () => clickTarget(workspace ? "toggle-chat" : "toggle-sidebar"),
           },
           { ...mirror("view.inspector", "View", (wide ? layout.inspector : layout.pane === "tools") ? "Hide Tools" : "Show Tools", "toggle-tools", toolsKeys), global: true },
+          // While the thread's Browse button is on screen: not during a run, after v1, or on the Preview pane below 1000px.
+          { ...mirror("video.styles", "Video", "Browse Styles…", "browse-styles", stylesKeys), global: true },
           // A demo with a version: from any pane (below 1000px, Play/Pause shows the Preview pane first).
           {
             id: "video.play",

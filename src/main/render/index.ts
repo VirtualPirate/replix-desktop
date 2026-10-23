@@ -22,7 +22,7 @@ import { isUserTrack, renderSteps, SIZES } from "@shared/options";
 import { getMusic } from "../db";
 import { resourcesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
-import { mixAudio, prepareVoice, type Clip, type MusicBed } from "./audio";
+import { mixAudio, prepareVoice, SFX, type Clip, type MusicBed } from "./audio";
 import { FULL, zoomRect } from "./zoom";
 
 const LIMIT_S = 330; // a demo that plays longer than this never finished
@@ -113,7 +113,7 @@ async function openDemo(file: string, options: Options): Promise<Demo> {
     const box = await call<Box>(win, `__frame.setup(${W}, ${H}, ${JSON.stringify(options)}, ${JSON.stringify(caption)})`);
     await call(win, `__frame.load(${JSON.stringify(html)})`);
     const probe = await call<Probe>(win, `__frame.probe(${LIMIT_S * 1000})`);
-    const { captions, pointer } = probe.timeline;
+    const { captions, pointer, camera } = probe.timeline;
 
     const wc = win.webContents;
     wc.setFrameRate(240);
@@ -150,7 +150,7 @@ async function openDemo(file: string, options: Options): Promise<Demo> {
       const t = i / options.fps;
       const c = options.captions ? captions.find((c) => t >= c.start && t < c.end) : undefined;
       return {
-        rect: options.autoZoom ? zoomRect(pointer, t) : FULL,
+        rect: options.autoZoom && !camera ? zoomRect(pointer, t) : FULL,
         cap: c ? { text: c.text, alpha: Math.min(1, (t - c.start) / FADE_S, (c.end - t) / FADE_S) } : null,
       };
     };
@@ -172,6 +172,7 @@ function warnings(d: Probe): string[] {
     const held = c.end - c.start;
     if (held < need - 1e-6) w.push(`caption ${i + 1} ("${c.text}") is on screen ${held.toFixed(2)} s; ${words} words need ${need.toFixed(1)} s`);
   });
+  for (const s of d.timeline.sfx ?? []) if (!(s.type in SFX)) w.push(`sfx at ${s.time} s: there is no sound "${s.type}" (${Object.keys(SFX).join(", ")})`);
   for (const p of d.timeline.pointer) {
     const b = p.box;
     if (!(b.w > 0 && b.h > 0) || b.x + b.w <= 0 || b.y + b.h <= 0 || b.x >= 1280 || b.y >= 800) w.push(`${p.type} at ${p.time} s: its target is not on the stage (${JSON.stringify(b)})`);
@@ -303,7 +304,8 @@ export async function renderVideo(o: VideoOptions, music: MusicBed | null): Prom
     }
     signal?.throwIfAborted();
     const clicks = tl.pointer.filter((p) => p.type === "click").map((p) => p.time);
-    const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, music, signal, onMusic: () => step("Adding music") });
+    const sfx = (tl.sfx ?? []).filter((s) => s.type in SFX);
+    const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, sfx, music, signal, onMusic: () => step("Adding music") });
     if (audio) {
       const muxed = join(tmp, "muxed.mp4");
       await runFfmpeg(["-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-t", D.toFixed(3), "-movflags", "+faststart", muxed], signal);

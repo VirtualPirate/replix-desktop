@@ -37,6 +37,8 @@ type State = {
   imports: MusicImport[];
   /** The track new demos start with (Make default); null = DEFAULT_OPTIONS.music. See defaultMusic(). */
   defaultMusic: Music | null;
+  /** The styles starred in the style browser: at the top of the Style menu. */
+  favoriteStyles: Style[];
   /** What a detect found. Neither (Settings › Check again): the setup gate shows again. */
   connectCli: (found: Record<Agent, Cli | null>) => void;
 
@@ -85,6 +87,7 @@ type State = {
   /** Removing the default track sets the default back to null. */
   removeMusic: (id: Id) => Promise<void>;
   setDefaultMusic: (music: Music) => void;
+  toggleFavoriteStyle: (style: Style) => void;
 };
 
 /** The latest run, version or error card. A run card there is the run in progress. */
@@ -103,6 +106,16 @@ export const defaultMusic = (s: Pick<State, "defaultMusic" | "tracks">): Music =
   const m = s.defaultMusic;
   return m && (!isUserTrack(m) || s.tracks.some((t) => t.id === m && !t.removed)) ? m : DEFAULT_OPTIONS.music;
 };
+
+/** The styles of demos with a version, by their latest version's time, newest first, each once. */
+export const recentStyles = (demos: Demo[]): Style[] => [
+  ...new Set(
+    demos
+      .filter((d) => d.versions.length)
+      .sort((a, b) => b.versions.at(-1)!.createdAt - a.versions.at(-1)!.createdAt)
+      .map((d) => d.style),
+  ),
+];
 
 /** A track's name: a bundled one's label, or the user's name for one of theirs. */
 export const musicName = (m: Music, tracks: UserTrack[]) => (isUserTrack(m) ? (tracks.find((t) => t.id === m)?.name ?? "Removed track") : trackLabel(m));
@@ -192,6 +205,7 @@ export const useStore = create<State>()((set, get) => {
     tracks: [],
     imports: [],
     defaultMusic: null,
+    favoriteStyles: [],
     connectCli: (found) => set({ cli: found.claude, codex: found.codex }),
 
     createProject: (folder) => {
@@ -334,6 +348,9 @@ export const useStore = create<State>()((set, get) => {
     },
 
     setDefaultMusic: (music) => set({ defaultMusic: music }),
+
+    toggleFavoriteStyle: (style) =>
+      set((s) => ({ favoriteStyles: s.favoriteStyles.includes(style) ? s.favoriteStyles.filter((x) => x !== style) : [...s.favoriteStyles, style] })),
   };
 });
 

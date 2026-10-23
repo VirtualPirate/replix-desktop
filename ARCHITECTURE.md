@@ -36,13 +36,13 @@ desktop/
 
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
   versions), the agents' CLIs (`cli`: Claude Code, `codex`), the remembered model and effort, the default track
-  (`defaultMusic`) and the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
+  (`defaultMusic`), the starred styles (`favoriteStyles`) and the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
   saved). It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
 - **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
-  or `polished`, one skill each. It can change only while the demo has no version and no run in progress
+  `polished` or `launch`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
@@ -75,7 +75,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | Method | |
 |---|---|
 | `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic }` |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic, favoriteStyles }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Download: save dialog that copies a file from `<userData>`. With `VERIFY_EMAIL_TO_DOWNLOAD` on and no verified email it throws `Verify your email to download.` (a backstop: the renderer's Download opens the verify dialog first) |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
@@ -94,8 +94,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 `src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
 folder), every option (`checkOptions`), history ≤ 5 prompts, `previous` and every `images` path inside `<userData>`. `files:addImage` checks the ids
 and that `type` is one of `IMAGE_TYPES` (png, jpeg, gif, webp: it picks the extension). `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
-is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model`, `effort` or `defaultMusic` (null or
-a valid `music` option). A `music` option is a `TRACKS` id or a user track's id, `/^u-[A-Za-z0-9-]{1,64}$/` (shape only:
+is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model`, `effort`, `defaultMusic` (null or
+a valid `music` option) or `favoriteStyles` (an array of `STYLES` ids, each once). A `music` option is a `TRACKS` id or a user track's id, `/^u-[A-Za-z0-9-]{1,64}$/` (shape only:
 the render CLI can't see the library). `jobs:start` also needs a user track's row and its file (removed from the
 library is fine), else it throws `This track was removed from your music. Pick another in Audio.`. `music:rename` and
 `music:remove` check the id's shape.
@@ -109,7 +109,7 @@ migration 3 added `music`.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic; verifiedEmail (main writes it: verify.check; not in db.load, refused by db.save)
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic, favoriteStyles; verifiedEmail (main writes it: verify.check; not in db.load, refused by db.save)
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -122,6 +122,8 @@ CREATE TABLE music (id TEXT PRIMARY KEY, data TEXT NOT NULL);             -- JSO
 commit: `projects/<projectId>/demos/<demoId>/` for a demo (and the folders its versions' files are in), and
 `projects/<projectId>/` for a project, each unless a remaining demo still points into it (Duplicate shares the
 original's files). Check: `npm run check:db`.
+
+`favoriteStyles` are the styles starred in the style browser (none: `[]`); they head the composer's Style menu.
 
 `defaultMusic` is the track new demos start with (Music page › Make default); null, or a removed track, means
 `DEFAULT_OPTIONS.music` (Soft focus); removing the default track sets it to null. **Music GC** (`main/music.ts`): a
@@ -178,7 +180,7 @@ A job's `JobEvent`s: `steps` (the full list), then one of `done` (the version), 
 (the user's Stop; a timeout is an `error`). A job stopped by deleting its demo or project, or by quitting, sends none.
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
-`create-product-demo-video`, `polished` → `create-polished-demo-video`),
+`create-product-demo-video`, `polished` → `create-polished-demo-video`, `launch` → `create-launch-demo-video`),
 copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version and
 its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
 
@@ -251,7 +253,7 @@ new demo and pick <Full name>."; a render option request names the option in the
 
 ```jsonc
 {
-  "style": "walkthrough",                                     // walkthrough | polished: the skill running
+  "style": "walkthrough",                                     // walkthrough | polished | launch: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
@@ -291,11 +293,15 @@ start of `play()`, boxes in stage px of the 1280×800 stage):
 ```js
 { started: true, duration: 41.2,
   captions: [{ text: "Pick the Classic template.", start: 2.8, end: 6.1 }],     // say() … hush() / next say() / end
-  pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }] }
+  pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }],
+  camera: true,                                   // optional: the page moves its own camera (launch), so no auto zoom
+  sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch): swish whoosh pop press chime sparkle ting
 ```
 
 The app reads it without the agent (`timeline` command, and pass 1 of every render) and uses it for the voice, the
-caption overlay, the caption preview and auto zoom.
+caption overlay, the caption preview, auto zoom (skipped when `camera` is set) and the sound effects (`SFX` in
+`render/audio.ts`: each synthesized once with ffmpeg into the cache, `sfx/<type>-v1.wav`, and mixed at its cue with
+its own gain, its peak on the cue; an unknown type is a `timeline` warning).
 
 ## The render engine (`main/render`) and its CLI
 
@@ -322,7 +328,8 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 (default `~/.cache/replix`; macOS `~/Library/Caches/replix`). ffmpeg is `REPLIX_FFMPEG` or the bundled `ffmpeg-static`.
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
-  1280×800 stage scaled to fit and centred with black bars, in a same-origin `srcdoc` iframe whose `<base>` is the
+  1280×800 stage scaled to fit and centred with black bars (or the colour of the page's
+  `<meta name="replix-letterbox" content="<css colour>">`, which the launch skeleton sets to its background), in a same-origin `srcdoc` iframe whose `<base>` is the
   page's folder (so `assets/…` loads); auto zoom inside
   the letterbox rect; captions on top in frame coordinates, in the user's style: main resolves it with
   `src/shared/captions.ts` (`k = min(W, H) / 540`, the render's bundled fonts) and passes it to `__frame.setup`.
@@ -333,7 +340,7 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
   at the options' frame rate (`fps`: 30 or 60, default 60), applies zoom and captions, captures each frame
   (marker row → `paint` bitmap) into ffmpeg (H.264, yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
   Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
-  read from the wav header), the music bed with ducking under the voice, click sounds; mixed and muxed. Voice is
+  read from the wav header), the music bed with ducking under the voice, click sounds and the page's `sfx` cues; mixed and muxed. Voice is
   normalised to -16 LUFS (measured per render); music to -18 LUFS alone / -22 under the voice from the per-track
   loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes), or a user track's,
   measured when it was added (`--music-lufs`).
@@ -341,8 +348,10 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 
 ## The skills (`resources/skill/<name>`)
 
-One per style: `create-product-demo-video` (walkthrough) and `create-polished-demo-video` (polished).
-Each has the same layout and job contract:
+One per style: `create-product-demo-video` (walkthrough), `create-polished-demo-video` (polished) and
+`create-launch-demo-video` (launch: a promo film of kinetic headlines and the real screens in 3D, its own engine:
+`words`, `scene`, `isolate`, `tunnel`, `progress`, `success`, `cta`, `sparkle`, `tagline`, `logo`; it sets the
+timeline's `camera` and `sfx` and the `replix-letterbox` meta). Each has the same layout and job contract:
 
 ```
 SKILL.md                 what the agent does with a job.json: map the flow, read the source, write/edit index.html, verify stills
@@ -350,7 +359,7 @@ assets/skeleton.html     placeholder shell + token scale + the playback engine t
 scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 ```
 
-Both use `resources/skill/image.mjs` (`tools.image`): it copies an image (png, jpg, gif, webp, avif, svg, ≤ 10 MB)
+All use `resources/skill/image.mjs` (`tools.image`): it copies an image (png, jpg, gif, webp, avif, svg, ≤ 10 MB)
 from inside the repo (after links are followed) into the page's `assets/` as `<name>-<sha256 prefix>.<ext>` and
 prints `assets/<that name>`, the URL the page uses. Codex's `tools.timeline` and `tools.frames` go through
 `resources/skill/check.mjs` (see above).

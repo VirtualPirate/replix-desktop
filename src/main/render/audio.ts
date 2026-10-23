@@ -1,5 +1,5 @@
 // The video's audio track: the voice (Kokoro TTS, one clip per caption), a music bed (bundled, or one of the
-// user's tracks), click sounds. Mixed with ffmpeg.
+// user's tracks), click sounds and the sound effects a page cues (SFX). Mixed with ffmpeg.
 //
 // TTS: kokoro-js (Kokoro-82M, ONNX q8) runs in this process (render mode). The model (~90 MB) ships
 // in resources/models (scripts/fetch-model.mjs) and is never downloaded; synthesized clips are cached
@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import type { Music, Timeline, Voice } from "@shared/types";
+import type { Music, Sfx, Timeline, Voice } from "@shared/types";
 import { modelsDir, musicDir, voiceSamplesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
 
@@ -144,13 +144,64 @@ export function probeAudio(file: string): Promise<{ duration: number; lufs: numb
   });
 }
 
-/** A short soft click, generated once. */
-async function clickWav(): Promise<string> {
-  const file = join(cacheDir(), "sfx", "click-v1.wav");
+/** A sound, synthesized once with ffmpeg (no samples to license) and cached: the ffmpeg input and filter args. */
+type Synth = { args: string[]; gain: number; lead?: number };
+const tone = (expr: string, d: number, af: string): string[] => ["-f", "lavfi", "-i", `aevalsrc='${expr}':s=48000:d=${d}`, "-af", af];
+const CLICK: Synth = {
+  gain: -6,
+  args: tone("0.5*exp(-t*170)*sin(2*PI*1250*t)+0.22*exp(-t*650)*sin(2*PI*3200*t)+0.12*exp(-t*900)*(2*random(0)-1)", 0.09, "afade=t=in:d=0.002,highpass=f=250,afade=t=out:st=0.06:d=0.03"),
+};
+// A band-pass swept 0.5 → 9 kHz over 0.28 s, in 10 ms steps.
+const sweep = Array.from({ length: 31 }, (_, i) => `${(i / 100).toFixed(2)} bandpass@bp f ${Math.round(500 * 18 ** Math.min(1, i / 28))}`).join(";");
+const sparkle = [[0, 4700, 0.3, 0.35], [0.04, 9150, 0.18, 0.2], [0.08, 11290, 0.22, 0.25], [0.13, 8460, 0.25, 0.18], [0.19, 6400, 0.4, 0.15], [0.26, 10390, 0.45, 0.16], [0.33, 9010, 0.4, 0.14], [0.42, 5980, 0.3, 0.12]]
+  .map(([at, f, tau, a]) => `${a}*gte(t,${at})*sin(2*PI*${f}*(t-${at}))*exp(-(t-${at})/${tau})`)
+  .concat("0.10*gte(t,0.30)*lt(t,0.70)*sin(2*PI*(9000*(t-0.30)+720*(1-exp(-(t-0.30)/0.12))))*exp(-(t-0.30)/0.2)")
+  .join("+");
+/**
+ * The sound effects a page can cue (`window.__timeline.sfx`), modelled on a launch ad's: high, short and quiet, so they
+ * sit above the music rather than over it. `gain`: dB in the mix (music alone is -18 LUFS); `lead`: seconds from the
+ * file's start to its peak, which lands on the cue.
+ */
+export const SFX: Record<Sfx, Synth> = {
+  // A word lands: 7–15 kHz noise with an 8 kHz band, 0.26 s.
+  swish: {
+    gain: -17,
+    args: ["-f", "lavfi", "-i", "anoisesrc=d=0.26:c=white:r=48000:a=0.9:s=11", "-filter_complex",
+      "[0]asplit[a][b];[a]highpass=f=7000,highpass=f=7000,highpass=f=7000,lowpass=f=15000,afade=t=in:d=0.004,afade=t=out:st=0.07:d=0.13:curve=exp[hi];" +
+      "[b]bandpass=f=8200:width_type=h:w=1800,highpass=f=5500,highpass=f=5500,afade=t=in:d=0.010,afade=t=out:st=0.04:d=0.22:curve=exp,volume=3[mid];" +
+      "[hi][mid]amix=inputs=2:normalize=0,volume=-3dB,alimiter=limit=0.7:level=false"],
+  },
+  // A whip or a big move: pink noise swelling through the sweep, peak at 0.29 s.
+  whoosh: {
+    gain: -13,
+    lead: 0.29,
+    args: ["-f", "lavfi", "-i", "anoisesrc=d=0.36:c=pink:r=48000:a=1:s=5", "-af",
+      `asendcmd=c='${sweep}',bandpass@bp=f=500:width_type=q:w=1.2,highpass=f=300,afade=t=in:d=0.28:curve=exp,afade=t=out:st=0.29:d=0.07,volume=12dB,alimiter=limit=0.7:level=false`],
+  },
+  // Something small pops in: a tone gliding 1.4 → 0.6 kHz.
+  pop: { gain: -18, args: tone("0.6*sin(2*PI*(600*t+16*(1-exp(-t/0.02))))*exp(-t/0.025)", 0.12, "afade=t=in:d=0.001,highpass=f=200") },
+  // A button press: four short partials and a tick.
+  press: {
+    gain: -17,
+    args: tone("(0.30*sin(2*PI*1700*t)+0.22*sin(2*PI*2200*t)+0.16*sin(2*PI*2900*t)+0.12*sin(2*PI*4100*t))*exp(-t/0.035)+0.25*exp(-t/0.0015)*(2*random(0)-1)", 0.12, "afade=t=in:d=0.001,highpass=f=300,afade=t=out:st=0.09:d=0.03"),
+  },
+  // Success: a bell (2681 + 7063 + 12100 Hz).
+  chime: { gain: -21, args: tone("0.45*sin(2*PI*2681*t)*exp(-t/0.40)+0.20*sin(2*PI*7063*t)*exp(-t/0.06)+0.08*sin(2*PI*12100*t)*exp(-t/0.05)", 1.4, "afade=t=in:d=0.002,afade=t=out:st=1.1:d=0.3") },
+  // A magic moment: eight high tings and a falling glissando, with an echo.
+  sparkle: { gain: -16, args: tone(sparkle, 1.3, "highpass=f=3500,aecho=0.8:0.6:45|83:0.35|0.22,afade=t=in:d=0.003,afade=t=out:st=1.0:d=0.3,volume=-2dB") },
+  // One sparkle lands: a 10.55 kHz ring.
+  ting: {
+    gain: -18,
+    args: tone("0.35*sin(2*PI*10550*t)*exp(-t/0.16)+0.15*sin(2*PI*9012*t)*exp(-t/0.14)+0.10*sin(2*PI*5717*t)*exp(-t/0.12)+0.10*sin(2*PI*8215*t)*exp(-t/0.10)+0.2*exp(-t/0.004)*(2*random(0)-1)", 0.6, "highpass=f=3000,afade=t=in:d=0.002,afade=t=out:st=0.45:d=0.15"),
+  },
+};
+
+/** The sound's wav, generated once. Bump the version in the name when its args change. */
+async function synthWav(name: string, s: Synth): Promise<string> {
+  const file = join(cacheDir(), "sfx", `${name}-v1.wav`);
   if (existsSync(file)) return file;
   mkdirSync(join(cacheDir(), "sfx"), { recursive: true });
-  const expr = "0.5*exp(-t*170)*sin(2*PI*1250*t)+0.22*exp(-t*650)*sin(2*PI*3200*t)+0.12*exp(-t*900)*(2*random(0)-1)";
-  await runFfmpeg(["-f", "lavfi", "-i", `aevalsrc='${expr}':s=48000:d=0.09`, "-af", "afade=t=in:d=0.002,highpass=f=250,afade=t=out:st=0.06:d=0.03", "-ac", "1", `${file}.tmp.wav`]);
+  await runFfmpeg([...s.args, "-ac", "1", "-ar", "48000", `${file}.tmp.wav`]);
   renameSync(`${file}.tmp.wav`, file);
   return file;
 }
@@ -160,7 +211,7 @@ const silence = (d: number, layout: "mono" | "stereo") => `anullsrc=r=48000:cl=$
 const n3 = (v: number) => v.toFixed(3);
 
 /**
- * Mixes voice clips, music and clicks into one track for a `duration`-second video.
+ * Mixes voice clips, music, clicks and sound effects into one track for a `duration`-second video.
  * Returns an .m4a in `dir`, or null when the video is silent.
  */
 export async function mixAudio(o: {
@@ -168,13 +219,18 @@ export async function mixAudio(o: {
   duration: number;
   clips: Clip[];
   clicks: number[];
+  sfx: { type: Sfx; time: number }[];
   music: MusicBed | null;
   signal?: AbortSignal;
   /** Called when the music goes in. */
   onMusic?: () => void;
 }): Promise<string | null> {
   const D = o.duration;
-  const clicks = o.clicks.filter((t) => t >= 0 && t < D - 0.05);
+  // Each one-shot sound at its time: clicks and cued effects (an effect's peak lands on its cue).
+  const cues = [
+    ...o.clicks.map((time) => ({ name: "click", s: CLICK, time })),
+    ...o.sfx.map(({ type, time }) => ({ name: type, s: SFX[type], time: time - (SFX[type].lead ?? 0) })),
+  ].filter((c) => c.time >= -0.5 && c.time < D - 0.05);
 
   // 1. Voice bus: clips placed on the timeline (sped up ≤1.35× or trimmed to fit before the next caption).
   let narr: string | null = null;
@@ -203,7 +259,7 @@ export async function mixAudio(o: {
     o.onMusic?.();
     if (!existsSync(music)) throw new Error(`music file not found: ${music}`);
   }
-  if (!narr && !music && !clicks.length) return null;
+  if (!narr && !music && !cues.length) return null;
 
   // 2. Final mix. Levels: voice -16 LUFS, music bed -18 LUFS alone / -22 under the voice; music ducks
   //    under speech; a limiter guards peaks.
@@ -228,13 +284,15 @@ export async function mixAudio(o: {
     graph.push(`${f},afade=t=in:st=0:d=1.5,afade=t=out:st=${n3(Math.max(0, D - 2.5))}:d=2.5[mus]`);
     buses.push("[mus]");
   }
-  if (clicks.length) {
-    args.push("-i", await clickWav());
+  for (const name of new Set(cues.map((c) => c.name))) {
+    const mine = cues.filter((c) => c.name === name);
+    args.push("-i", await synthWav(name, mine[0].s));
     const k = idx++;
-    const outs = clicks.map((_, i) => `[c${i}]`);
-    graph.push(`[${k}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=-6dB${clicks.length > 1 ? `,asplit=${clicks.length}${outs.join("")}` : "[c0]"}`);
-    clicks.forEach((t, i) => graph.push(`[c${i}]adelay=${Math.round(t * 1000)}:all=1[cd${i}]`));
-    buses.push(...clicks.map((_, i) => `[cd${i}]`));
+    const outs = mine.map((_, i) => `[${name}${i}]`);
+    graph.push(`[${k}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${mine[0].s.gain}dB${mine.length > 1 ? `,asplit=${mine.length}${outs.join("")}` : outs[0]}`);
+    // A cue before 0 s (a peak early in the video) starts the sound part-way through.
+    mine.forEach((c, i) => graph.push(`${outs[i]}${c.time < 0 ? `atrim=start=${n3(-c.time)},asetpts=PTS-STARTPTS` : `adelay=${Math.round(c.time * 1000)}:all=1`}[${name}d${i}]`));
+    buses.push(...mine.map((_, i) => `[${name}d${i}]`));
   }
   graph.push(`${silence(D, "stereo")}[sil]`);
   graph.push(`[sil]${buses.join("")}amix=inputs=${buses.length + 1}:duration=first:normalize=0:dropout_transition=0,atrim=0:${n3(D)},alimiter=limit=0.9:level=false[out]`);

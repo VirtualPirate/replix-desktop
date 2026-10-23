@@ -43,10 +43,13 @@ function checkChanges(v: unknown): DbChanges {
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (!["cli", "codex", "model", "effort", "defaultMusic"].includes(key)) fail("setting");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (!["cli", "codex", "model", "effort", "defaultMusic", "favoriteStyles"].includes(key)) fail("setting");
   // The default track: a `music` option, or null (DEFAULT_OPTIONS.music).
   const def = (c.settings as { defaultMusic?: unknown } | undefined)?.defaultMusic;
   if (def !== undefined && def !== null && !isMusic(def)) fail("defaultMusic");
+  // Starred styles: known STYLES ids, each once.
+  const fav = (c.settings as { favoriteStyles?: unknown } | undefined)?.favoriteStyles;
+  if (fav !== undefined && !(Array.isArray(fav) && fav.every((s) => STYLES.some((x) => x.id === s)) && new Set(fav).size === fav.length)) fail("favoriteStyles");
   return c as DbChanges;
 }
 

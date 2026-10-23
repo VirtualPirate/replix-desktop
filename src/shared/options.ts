@@ -43,10 +43,12 @@ export const EFFORTS: { id: Effort; label: string; description: string }[] = [
 ];
 export const DEFAULT_EFFORT: Effort = "high";
 
-/** `label` on the cards, `short` on tags and pills. Each style's skill folder: skillDir in src/main/paths.ts. */
-export const STYLES: { id: Style; label: string; short: string; description: string }[] = [
-  { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step." },
-  { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts." },
+/** `label` on the cards, `short` on tags and pills. `purpose`, `bestFor` and `length` (the skill's Auto length) in the
+ *  style browser. Each style's skill folder: skillDir in src/main/paths.ts. */
+export const STYLES: { id: Style; label: string; short: string; description: string; purpose: string; bestFor: string; length: string }[] = [
+  { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step.", purpose: "Walkthrough", bestFor: "Docs, onboarding, how-tos", length: "30–60 s" },
+  { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts.", purpose: "Walkthrough", bestFor: "Product pages, sales demos", length: "30–60 s" },
+  { id: "launch", label: "Launch video", short: "Launch", description: "A promo cut: kinetic type, your screens in 3D, a logo end card.", purpose: "Launch", bestFor: "Launch day, social posts", length: "25–35 s" },
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 

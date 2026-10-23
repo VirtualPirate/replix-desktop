@@ -7,8 +7,9 @@ import type { Agent, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Option
 /* ---------------- db, files ---------------- */
 
 /** `cli`: Claude Code, `codex`: Codex, as last detected. `model` and `effort`: what new demos start with (the last one picked).
- *  `defaultMusic`: the track new demos start with (Music page › Make default); null = DEFAULT_OPTIONS.music. */
-export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null; defaultMusic: Music | null };
+ *  `defaultMusic`: the track new demos start with (Music page › Make default); null = DEFAULT_OPTIONS.music.
+ *  `favoriteStyles`: the styles starred in the style browser, at the top of the Style menu. */
+export type Settings = { cli: Cli | null; codex: Cli | null; model: Model | null; effort: Effort | null; defaultMusic: Music | null; favoriteStyles: Style[] };
 
 export type DbSnapshot = { projects: Project[]; demos: Demo[]; settings: Settings };
 

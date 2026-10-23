@@ -148,12 +148,14 @@ result(false, "Done.");
 process.exit(0);
 
 /** job.out with the fake's scenes and play(). Anchors: the scenes sit between `<div id="viewport">` and
- *  `<div id="ripple"></div>`; play() runs from `async function play() {` to the next line that is exactly `}`. */
+ *  `<div id="ripple"></div>` (the launch skeleton: inside `<div class="rx-layer" id="rx-world">`, before the
+ *  `rx-flat` layer); play() runs from `async function play() {` to the next line that is exactly `}`. */
 function demo(html) {
   const esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const vp = '<div id="viewport">';
+  const launch = html.includes('id="rx-world"');
+  const vp = launch ? '<div class="rx-layer" id="rx-world">' : '<div id="viewport">';
   const a = html.indexOf(vp);
-  const b = html.indexOf('<div id="ripple"></div>');
+  const b = html.indexOf(launch ? '  </div>\n  <div class="rx-layer" id="rx-flat">' : '<div id="ripple"></div>');
   const p = html.indexOf("async function play() {");
   const q = html.indexOf("\n}\n", p);
   if (a < 0 || b < a || p < b || q < 0) fail(`${job.out} has lost the skeleton's anchors`);

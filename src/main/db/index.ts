@@ -69,6 +69,7 @@ export function load(): DbSnapshot {
       model: settings.get("model") ?? null,
       effort: settings.get("effort") ?? null,
       defaultMusic: settings.get("defaultMusic") ?? null,
+      favoriteStyles: settings.get("favoriteStyles") ?? [],
     },
   };
 }

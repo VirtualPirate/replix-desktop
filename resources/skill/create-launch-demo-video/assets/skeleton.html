@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour; the engine sets it to the stage's background. -->
+<meta name="replix-letterbox" content="#f8f7fe" />
+<title>REPLACE: product — launch video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the launch look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 255);
+  --brand: oklch(56% 0.17 255);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The launch look. Derived from --brand: it follows the app once the
+     tokens above are the app's. --font-display sets the kinetic headlines:
+     keep Inter Tight unless the brand has its own display face. ---- */
+  --font-display: 'Inter Tight', var(--font-sans);
+  --bg: color-mix(in oklab, var(--brand) 3%, #fff);                 /* flat, everywhere */
+  --ink: #0b0a14;                                                    /* neutral words */
+  --ink-2: color-mix(in oklab, var(--brand) 12%, #24223a);           /* a neutral word beside accents */
+  --mute: #8f8e96;                                                   /* the trailing filler word */
+  --g-acc: linear-gradient(90deg, var(--brand), color-mix(in oklab, var(--brand) 52%, #fff));
+  --g-deep: linear-gradient(90deg, color-mix(in oklab, var(--brand) 50%, #000), color-mix(in oklab, var(--brand) 80%, #000) 38%, var(--brand) 78%, color-mix(in oklab, var(--brand) 70%, #fff));
+  --g-wave: linear-gradient(90deg, color-mix(in oklab, var(--brand) 45%, #000), color-mix(in oklab, var(--brand) 85%, #000) 25%, var(--brand) 50%, color-mix(in oklab, var(--brand) 60%, #fff) 75%, color-mix(in oklab, var(--brand) 45%, #fff), color-mix(in oklab, var(--brand) 45%, #000));
+  --g-border: linear-gradient(160deg, var(--brand), color-mix(in oklab, var(--brand) 50%, #fff));
+  --glow: color-mix(in oklab, var(--brand) 55%, transparent);
+  --glow-soft: color-mix(in oklab, var(--brand) 28%, transparent);
+  --rim: color-mix(in oklab, var(--brand) 45%, #fff);
+  --cursor-line: color-mix(in oklab, var(--brand) 75%, #000);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: var(--bg); -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame: one flat colour. Layers, back to front: #rx-world (the app
+   screens in 3D), #rx-flat (UI pulled out of a screen: hero cards, rows, scatter,
+   the tunnel), #rx-type (the kinetic line), #rx-fx (graphics: progress, success,
+   star, logo), #cursor. The engine owns all of them; you write scenes and props. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--bg); transform-origin: center center; }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#rx-world { perspective: 2300px; perspective-origin: 50% 48%; }
+/* The stage's edges meet the video's bars: whatever crosses them fades into the background
+   instead of ending on a hard line. */
+#rx-edges { position: absolute; inset: 0; z-index: 65; pointer-events: none;
+  background: linear-gradient(90deg, var(--bg), transparent 6%, transparent 94%, var(--bg)), linear-gradient(var(--bg), transparent 5%, transparent 95%, var(--bg)); }
+#props { display: none; }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser),
+   shown as a floating window in 3D. Its children are the app (shell + page). */
+.scene {
+  position: absolute; left: 40px; top: 25px; width: 1200px; height: 750px; visibility: hidden;
+  overflow: hidden; border-radius: 22px; background: var(--background); backface-visibility: hidden;
+  box-shadow: 0 0 0 1.5px var(--rim), 0 -26px 80px -14px var(--glow-soft), 0 40px 90px -40px var(--glow);
+}
+.scene.on { visibility: visible; }
+/* The far side of a tilted window sits in haze (depth without a costly blur). */
+.scene::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 30; background: linear-gradient(var(--haze, 90deg), transparent 60%, color-mix(in oklab, var(--bg) 42%, transparent)); }
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.input .ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.18em; background: var(--ring); }
+
+/* ---------------- props: objects a headline can hold ----------------
+   `{id}` in a words() line puts a copy of #id (from <div id="props">) between
+   the words. Make each a real thing from the product: its logo, an app icon,
+   a file type it takes. .rx-glass is the default frame for one. */
+.rx-glass {
+  display: grid; place-items: center; width: 92px; height: 92px; border-radius: 24px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--brand) 18%, #fff), color-mix(in oklab, var(--brand) 55%, #fff));
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .7), 0 14px 34px -10px var(--glow);
+}
+.rx-glass :is(svg, img) { width: 52%; height: auto; }
+
+/* ---------------- engine: kinetic type ---------------- */
+.rx-lfx { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: 8px; }
+.rx-drift { display: flex; align-items: center; justify-content: center; }
+.rx-line { position: relative; display: inline-flex; align-items: center; gap: 0.27em; white-space: nowrap; font-family: var(--font-display); font-weight: 400; letter-spacing: -0.015em; line-height: 1.12; color: var(--ink); }
+.rx-w { display: inline-block; visibility: hidden; }
+.rx-w.rx-in { visibility: visible; }
+.rx-w > span { display: inline-block; padding: 0.04em 0.02em 0.12em; }
+.rx-acc  { background: var(--g-acc);  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rx-deep { background: var(--g-deep); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rx-wave { background: var(--g-wave); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rx-ink2 { color: var(--ink-2); }
+.rx-mute { color: var(--mute); }
+.rx-w.rx-prop { margin: 0 0.12em; }
+
+/* ---------------- engine: pulled-out UI (#rx-flat) ---------------- */
+.rx-hero {
+  position: absolute; left: 0; top: 0; border-radius: var(--hr, 22px); padding: 3px; background: var(--g-border);
+  box-shadow: 0 var(--gy, 30px) var(--gb, 90px) var(--glow);
+}
+.rx-hero > .rx-hc { border-radius: calc(var(--hr, 22px) - 3px); overflow: hidden; background: var(--card); width: 100%; height: 100%; }
+.rx-hero > .rx-hc > * { margin: 0 !important; }
+.rx-row { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 40px; }
+.rx-row .rx-hero { position: relative; flex: none; }
+.rx-fade-x { -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
+
+/* ---------------- engine: graphics (#rx-fx) ---------------- */
+.rx-tun { position: absolute; inset: 0; perspective: 1100px; perspective-origin: 640px 396px; }
+.rx-tun .rx-rig { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 640px 396px; }
+.rx-wall { position: absolute; left: 640px; top: 396px; width: 0; height: 0; transform-style: preserve-3d; }
+.rx-tile { position: absolute; left: -260px; top: 0; width: 520px; height: 700px; transform-origin: 50% 0; overflow: hidden; border-radius: 26px 26px 0 0; background: var(--card); box-shadow: 0 0 0 1.5px var(--rim), 0 0 60px -10px var(--glow-soft); }
+.rx-tile.rx-phone { border-radius: 64px 64px 0 0; background: #0b0b0d; padding: 12px 12px 0; box-shadow: inset 0 0 0 2px #3b3b42; }
+.rx-tile.rx-phone::before { content: ""; position: absolute; top: 22px; left: 50%; width: 128px; height: 36px; margin-left: -64px; border-radius: 18px; background: #000; z-index: 3; }
+.rx-tile .rx-shot { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.rx-tile.rx-phone .rx-shot { left: 12px; top: 12px; border-radius: 52px 52px 0 0; overflow: hidden; }
+
+.rx-pbar { position: absolute; left: -420px; top: 340px; width: 1560px; height: 112px; transform-origin: 1140px 56px; }
+.rx-pbar .rx-track { position: absolute; inset: 0; border-radius: 56px; background: color-mix(in oklab, var(--brand) 3%, #fff); box-shadow: 0 18px 40px color-mix(in oklab, var(--brand) 16%, transparent); }
+.rx-pbar .rx-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 56px; overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in oklab, var(--brand) 25%, #fff) 0%, color-mix(in oklab, var(--brand) 75%, #4040f0) 30%, var(--brand) 55%, color-mix(in oklab, var(--brand) 45%, #fff) 85%, color-mix(in oklab, var(--brand) 35%, #bdf) 100%);
+  box-shadow: inset 0 2px 0 color-mix(in oklab, var(--brand) 40%, #6df), 0 20px 38px color-mix(in oklab, var(--brand) 25%, transparent); }
+.rx-pbar .rx-breath { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--brand) 40%, #fff) 35%, transparent 70%); }
+.rx-count { position: absolute; right: 140px; top: 196px; font-family: var(--font-display); font-size: 108px; font-weight: 400; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rx-count b { font-weight: 400; background: var(--g-acc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rx-count i { font-style: normal; color: color-mix(in oklab, var(--brand) 8%, #dcdde8); }
+.rx-orb { position: absolute; width: 300px; height: 300px; left: 490px; top: 280px; }
+.rx-doneword { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-family: var(--font-display); font-size: 72px; line-height: 1.1; }
+.rx-confetti { position: absolute; inset: 0; overflow: hidden; }
+.rx-confetti i { position: absolute; left: 0; top: 0; display: block; }
+.rx-star { position: absolute; left: 0; top: 0; width: 200px; height: 200px; margin: -100px 0 0 -100px; }
+.rx-star svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 22px var(--glow)); }
+.rx-trail { position: absolute; inset: 0; overflow: visible; }
+.rx-endcard { position: absolute; inset: 0; transform-origin: 640px 400px; }
+.rx-lock { position: absolute; left: 0; right: 0; top: 0; height: 800px; display: flex; align-items: center; justify-content: center; gap: 22px; padding-bottom: 8px; }
+.rx-lock .rx-mark :is(svg, img) { height: 104px; width: auto; display: block; }
+.rx-lock .rx-name { font-family: var(--font-display); font-size: 100px; letter-spacing: -0.02em; color: var(--ink); white-space: nowrap; }
+.rx-lock .rx-name span { display: inline-block; }
+.rx-host { position: absolute; left: 0; right: 0; top: 690px; text-align: center; font-family: var(--font-display); font-size: 30px; color: #050411; }
+
+/* ---------------- cursor: an oversized glove, part of the scene ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 58px; height: 64px; margin: -3px 0 0 -26px; opacity: 0; pointer-events: none; }
+#cursor svg { width: 100%; height: 100%; overflow: visible; transform-origin: 26px 3px; filter: drop-shadow(0 3px 6px color-mix(in oklab, var(--brand) 22%, transparent)); }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs   -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead">
+              <div>
+                <h1>REPLACE: page title</h1>
+                <div class="desc">REPLACE: page description, verbatim from the route</div>
+              </div>
+              <div class="actions"><button class="btn sm" id="btn-example">Primary action</button></div>
+            </div>
+            <div class="card" id="card-example" style="padding:20px;width:340px">
+              <div class="label">REPLACE: a real item</div>
+              <div class="hint" style="margin-top:6px">REPLACE: its detail line</div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  <div class="rx-layer" id="rx-type"></div>
+  <div class="rx-layer" id="rx-fx"></div>
+  <div id="rx-edges"></div>
+  <div id="cursor"><svg viewBox="0 0 32 36"><g style="fill:#fff;stroke:var(--cursor-line)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 17V5.2a3 3 0 0 1 6 0V13a2.5 2.5 0 0 1 4.8.4 2.4 2.4 0 0 1 4.4 1.4V24c0 5-3.6 9-8.6 9h-2.4c-3 0-5-1.3-6.6-3.8L4.3 22.6a2.3 2.3 0 0 1 3.6-2.8L12 23.3"/><path d="M18 13v5.2M22.8 13.6v4.8" fill="none"/></g></svg></div>
+
+  <!-- Props: `{id}` in a words() line shows a copy of the element with that id. -->
+  <div id="props">
+    <div class="rx-glass" id="mark"><span data-mark></span></div>
+  </div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name, host and mark are written down.
+   The mark is the app's actual logo svg (no width/height attributes), or
+   <img src="assets/…" alt=""> of the file tools.image copied. The end card,
+   the topbar and the `{mark}` prop use them. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  host: 'example.com',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), world = $('#rx-world'), flat = $('#rx-flat'), typeLayer = $('#rx-type'), fx = $('#rx-fx');
+const scenes = $$('.scene');
+// The bars of the video take the stage's colour (the render reads this meta).
+$('meta[name="replix-letterbox"]').content = getComputedStyle(stage).backgroundColor;
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds
+   from the start of play(), boxes in stage px. `camera`: this page moves its own
+   camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+
+/* Motion language: every engine move uses these curves. */
+const E = {
+  settle: 'cubic-bezier(.2,.2,0,1)',      // arrivals: words, cursor, cards
+  snap: 'cubic-bezier(.05,1,.1,1)',       // landings after a cut: windows, zooms, the star
+  exit: 'cubic-bezier(.8,0,.9,.5)',       // leaving: accelerates to the cut
+  expoIn: 'cubic-bezier(.7,0,.84,0)',     // push-ins and whips that end in a cut
+  inOut: 'cubic-bezier(.65,0,.35,1)',     // shape morphs
+  pan: 'cubic-bezier(.9,0,.1,1)',         // camera reveals
+  slide: 'cubic-bezier(.55,0,.25,1)',     // a line making room for its next word
+  pop: 'cubic-bezier(0,.3,.7,1.15)',      // soft overshoot
+};
+/** Animate and hold the end (every engine move chains from the value it left). */
+const go = (n, kf, ms, easing = E.settle, o = {}) => n.animate(kf, { duration: ms, easing, fill: 'forwards', ...o });
+
+/* Sound: the app mixes these in. The engine cues them on its own beats; sfx(type) cues one by hand. */
+let lastCue = -Infinity;
+function sfx(type, at = 0) {
+  __timeline.sfx.push({ type, time: sinceStart(at) });
+}
+function cue(type, at = 0) { // the engine's own cues, kept sparse: at most one every 0.9 s
+  const t = sinceStart(at);
+  if (t - lastCue < 0.9) return;
+  lastCue = t;
+  sfx(type, at);
+}
+
+/* ---------------- what is on stage ----------------
+   Every beat clears what the last one left, unless it builds on it. */
+let line = null;     // the kinetic line: { box, drift, ln, words, x, n }
+let current = null;  // the scene on screen
+let hero = null;     // the UI element pulled out of a screen (#flat)
+let props = [];      // what else the last beat left: { el, out(how) }
+let star = null;     // the brand star, once sparkle() made it
+let gfx = null;      // progress / success graphics
+
+/* A selector is looked up in what is on stage first: the pulled-out UI, the scene, the line. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  const found = (hero && $(sel, hero)) || $(sel, flat) || (current && $(sel, current)) || $(sel, typeLayer) || $(sel, world);
+  if (!found) throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+  return found;
+}
+
+/* ---------------- kinetic type ----------------
+   words('*Turn* books into *audio*') builds one centred line, word by word.
+   *word* accent, **word** deep accent, _word_ muted, ~word~ dark ink, plain ink,
+   {id} a copy of the prop with that id. *several words* keeps one accent. */
+function parse(text) {
+  const out = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_|~([^~]+)~|\{([\w-]+)\}|(\S+)/g;
+  for (const m of text.matchAll(re)) {
+    const [, deep, acc, mute, ink2, prop, plain] = m;
+    if (prop) { out.push({ prop }); continue; }
+    const cls = deep ? 'rx-deep' : acc ? 'rx-acc' : mute ? 'rx-mute' : ink2 ? 'rx-ink2' : '';
+    for (const t of (deep || acc || mute || ink2 || plain).split(/\s+/).filter(Boolean)) out.push({ text: t, cls });
+  }
+  return out;
+}
+const SIZES = [124, 124, 86, 66, 58, 52]; // font px by word count
+function wordEl(item) {
+  if (item.prop) {
+    const src = $(`#props #${item.prop}`);
+    if (!src) { warn(`words(): there is no prop #${item.prop} in <div id="props">`); return el('span', 'rx-w'); }
+    const w = el('span', 'rx-w rx-prop');
+    const c = src.cloneNode(true); c.removeAttribute('id'); c.dataset.prop = item.prop;
+    w.append(c);
+    return w;
+  }
+  const w = el('span', 'rx-w');
+  const s = el('span', item.cls); s.textContent = item.text;
+  w.append(s);
+  return w;
+}
+function buildLine(text, { size, wave } = {}) {
+  const items = parse(text);
+  const n = items.filter((i) => !i.prop).length;
+  const box = el('div', 'rx-lfx'), drift = el('div', 'rx-drift'), ln = el('div', 'rx-line');
+  box.append(drift); drift.append(ln); typeLayer.append(box);
+  const words = items.map(wordEl);
+  if (wave) words.forEach((w) => w.firstChild.classList.contains('rx-acc') && w.firstChild.classList.replace('rx-acc', 'rx-wave'));
+  ln.append(...words);
+  ln.style.fontSize = `${size || SIZES[Math.min(n, 5)]}px`;
+  const max = 1040; // 80 % of the stage
+  if (ln.offsetWidth > max) ln.style.fontSize = `${parseFloat(ln.style.fontSize) * max / ln.offsetWidth}px`;
+  return { box, drift, ln, words, x: 0, n: 0, count: n };
+}
+// The x that centres the first k words of the line (the line slides as they arrive).
+function centreX(L, k) {
+  const a = L.words[0], b = L.words[k - 1];
+  return L.ln.offsetWidth / 2 - (a.offsetLeft + b.offsetLeft + b.offsetWidth) / 2;
+}
+function driftLine(L) { // nothing is ever still: the line keeps shrinking slowly
+  const rate = L.count <= 1 ? 0.075 : L.count === 2 ? 0.04 : 0.025;
+  go(L.drift, { scale: [1, 1 - rate * 6] }, 6000, 'linear');
+}
+function lineOut(L, how) {
+  const { box, ln } = L;
+  if (how === 'whip') go(ln, { translate: [`${L.x}px 0`, `${L.x - 300}px 0`] }, 330, 'cubic-bezier(.4,0,.9,.4)');
+  else if (how === 'front') { go(ln, { scale: [1, 0.72] }, 240, E.exit); go(box, { filter: ['blur(0px)', 'blur(5px)'], opacity: [1, 0.6] }, 240, E.exit); }
+  else if (how === 'recede') { go(ln, { scale: [1, 0.86] }, 360, E.exit); go(box, { filter: ['blur(0px)', 'blur(4px)'], opacity: [1, 0] }, 360, E.exit); }
+  else { go(ln, { scale: [1, 0.5] }, 370, E.exit); go(box, { filter: ['blur(0px)', 'blur(3px)'] }, 370, 'linear'); }
+  const ms = how === 'whip' ? 330 : how === 'front' ? 240 : how === 'recede' ? 360 : 370;
+  setTimeout(() => box.remove(), ms);
+  return ms;
+}
+async function revealWord(L, k, { from = 'right' } = {}) {
+  const w = L.words[k - 1];
+  const x = centreX(L, k);
+  if (k > 1 && Math.abs(x - L.x) > 0.5) go(L.ln, { translate: [`${L.x}px 0`, `${x}px 0`] }, 520, E.slide);
+  L.x = x;
+  w.classList.add('rx-in');
+  if (w.classList.contains('rx-prop')) {
+    cue('swish');
+    go(w.firstChild, { scale: [0.6, 1] }, 420, E.settle);
+    go(w.firstChild, [{ rotate: '-6deg' }, { rotate: '6deg', offset: 0.3 }, { rotate: '4.5deg', offset: 0.65 }, { rotate: '3.5deg' }], 800, E.settle);
+  } else {
+    const d = from === 'up' ? ['0 0.42em', '0 0'] : ['0.4em 0', '0 0'];
+    go(w.firstChild, { translate: d }, 500, E.settle);
+  }
+  L.n = k;
+}
+
+/** A new line. via: 'zoom' (zoom-through, the default), 'rise' (from below; the default
+ *  first line), 'whip' (sideways at speed), 'front' (arrives from in front of the camera).
+ *  gap: ms between its words. Resolves when its last word has landed. */
+async function words(text, { via, gap = 300, size, keep = [] } = {}) {
+  const gone = clearStage({ keep: ['line', 'tunnel', ...keep] });
+  const prev = line;
+  via = via || (prev ? 'zoom' : 'rise');
+  await wait(Math.max(gone, prev ? lineOut(prev, via === 'rise' ? 'recede' : via) : 0));
+  const L = (line = buildLine(text, { size }));
+  L.x = centreX(L, 1);
+  go(L.ln, { translate: [`${L.x}px 0`, `${L.x}px 0`] }, 1, 'linear');
+  driftLine(L);
+  if (via === 'zoom') {
+    go(L.ln, { scale: [1.9, 1] }, 480, E.settle);
+    go(L.box, { filter: ['blur(6px)', 'blur(0px)'] }, 430, E.settle);
+    if (L.count === 1) cue('swish', 40);
+  } else if (via === 'whip') {
+    go(L.ln, { translate: [`${L.x + 300}px 0`, `${L.x}px 0`] }, 650, 'cubic-bezier(.1,.6,.2,1)');
+  } else if (via === 'front') {
+    go(L.ln, { scale: [1.45, 1], wordSpacing: ['0.3em', '0em'] }, 700, E.snap);
+    go(L.box, { filter: ['blur(4.5px)', 'blur(0px)'] }, 700, E.snap);
+  }
+  await revealWord(L, 1, { from: via === 'rise' ? 'up' : 'right' });
+  for (let k = 2; k <= L.words.length; k++) {
+    await wait(gap);
+    await revealWord(L, k, { from: via === 'rise' && gap <= 170 ? 'up' : 'right' });
+  }
+  await wait(420);
+}
+
+/** Add words to the line on screen (it slides to stay centred). demote: earlier accent
+ *  words turn ink as the new ones arrive (the newest keyword is the blue one). */
+async function more(text, { gap = 300, demote = false } = {}) {
+  if (!line) return words(text, { gap });
+  clearStage({ keep: ['line', 'tunnel'] });
+  const L = line;
+  const add = parse(text).map(wordEl);
+  L.ln.append(...add);
+  L.words.push(...add);
+  L.count += add.filter((w) => !w.classList.contains('rx-prop')).length;
+  if (L.ln.offsetWidth > 1040) { // set it smaller, held at the old size, then let it shrink in
+    const f = 1040 / L.ln.offsetWidth;
+    L.ln.style.fontSize = `${parseFloat(L.ln.style.fontSize) * f}px`;
+    L.x = centreX(L, L.n);
+    go(L.ln, { translate: [`${L.x}px 0`, `${L.x}px 0`] }, 1, 'linear');
+    go(L.box, { scale: [1 / f, 1] }, 520, E.slide);
+  }
+  const had = L.n;
+  for (let k = had + 1; k <= L.words.length; k++) {
+    if (k > had + 1) await wait(gap);
+    if (demote && k === had + 1) L.words.slice(0, had).forEach((w) => { const s = w.firstChild; if (s.classList?.contains('rx-acc') || s.classList?.contains('rx-deep')) s.className = ''; });
+    await revealWord(L, k);
+  }
+  await wait(420);
+}
+
+/* ---------------- scenes: the app in 3D ---------------- */
+const POSES = {
+  // A turned window's near side is the bigger one: each pose shifts it back toward the middle.
+  right: { transform: 'translate3d(-46px, 6px, 0) rotateX(10deg) rotateY(-24deg) rotateZ(4deg) scale(0.92)', haze: '270deg' },
+  left: { transform: 'translate3d(46px, 6px, 0) rotateX(10deg) rotateY(24deg) rotateZ(-4deg) scale(0.92)', haze: '90deg' },
+  down: { transform: 'translate3d(0, 40px, 0) rotateX(28deg) rotateZ(-2deg) scale(0.96)', haze: '180deg' },
+  flat: { transform: 'translate3d(0, 0, 0) rotateX(6deg) rotateY(-5deg) scale(0.88)', haze: '90deg' },
+};
+const FROM = {
+  swing: (p) => `translate3d(-240px, 80px, 0) rotateX(22deg) rotateY(${p === 'left' ? 100 : -100}deg) rotateZ(5deg) scale(1.06)`,
+  rise: () => 'translate3d(0, 560px, 0) rotateX(42deg) scale(0.9)',
+  pull: () => 'translate3d(0, 0, 0) rotateX(0deg) scale(1.9)',
+};
+function sceneOut(s, how) {
+  if (!s) return 0;
+  if (how === 'cut') { s.classList.remove('on'); return 0; }
+  go(s, { scale: [1, 0.43], filter: ['blur(0px)', 'blur(9px)'] }, 300, E.expoIn);
+  setTimeout(() => { s.classList.remove('on'); s.getAnimations().forEach((a) => a.cancel()); }, 300);
+  return 300;
+}
+
+/** Show app screen n as a window in 3D. via: 'swing' (a door swinging in, the default),
+ *  'rise' (up from below), 'pull' (from close-up back into its pose), 'cut'.
+ *  pose: 'right' (default), 'left', 'down' (lying back), 'flat'. Resolves once it
+ *  reads (900 ms); it keeps settling and drifting while the next calls run. */
+async function scene(n, { via = 'swing', pose = 'right' } = {}) {
+  const next = scenes.find((s) => +s.dataset.scene === n);
+  if (!next) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  if (next === current) return;
+  const prev = current;
+  clearStage({ keep: ['scene'] }); // the line recedes while the window comes in
+  if (prev) await wait(sceneOut(prev, via === 'cut' ? 'cut' : 'whip'));
+  current = next;
+  next.getAnimations().forEach((a) => a.cancel());
+  const P = POSES[pose] || POSES.right;
+  next.style.setProperty('--haze', P.haze);
+  next.classList.add('on');
+  if (via === 'cut') go(next, { transform: [P.transform, P.transform] }, 1, 'linear');
+  else {
+    const from = (FROM[via] || FROM.swing)(pose);
+    go(next, { transform: [from, P.transform] }, via === 'swing' ? 2100 : 1300, via === 'swing' ? 'cubic-bezier(.05,1,.05,1)' : E.snap);
+    go(next, [{ filter: 'blur(12px)' }, { filter: 'blur(4px)', offset: 0.45 }, { filter: 'blur(0px)' }], 460, 'linear');
+  }
+  // The camera never rests: a slow push and turn while the screen is up.
+  go(next, { scale: [1, 1.06], rotate: ['y 0deg', `y ${pose === 'left' ? -3 : 3}deg`] }, 7000, 'linear', { delay: 900 });
+  await wait(900);
+}
+
+/* ---------------- pulled-out UI: hero, pan, row, scatter ---------------- */
+function heroOf(src, { w, h } = {}) {
+  const c = src.cloneNode(true);
+  c.classList.remove('pressed');
+  const hb = el('div', 'rx-hero'), hc = el('div', 'rx-hc');
+  hc.append(c); hb.append(hc);
+  const W = w || src.offsetWidth, H = h || src.offsetHeight;
+  Object.assign(hb.style, { width: `${W + 6}px`, height: `${H + 6}px` });
+  const r = Math.max(14, Math.min(40, Math.round(Math.min(W, H) * 0.13)));
+  hb.style.setProperty('--hr', `${r}px`);
+  hb.style.setProperty('--gy', `${Math.round(H * 0.12 + 10)}px`);
+  hb.style.setProperty('--gb', `${Math.round(H * 0.4 + 30)}px`);
+  return hb;
+}
+function placeAt(n, x, y, s = 1) { // centre an element on a stage point
+  const w = parseFloat(n.style.width) || n.offsetWidth, h = parseFloat(n.style.height) || n.offsetHeight;
+  return { translate: `${x - w / 2}px ${y - h / 2}px`, scale: `${s}` };
+}
+
+/** Pull one element out of the screen: the camera pushes into it, cuts, and the element
+ *  lands as a hero card in the middle (the app falls away). Pointer calls then find their
+ *  targets in the hero first. scale: its size on landing (default fits). Resolves on landing. */
+async function isolate(sel, { scale } = {}) {
+  const src = pick(sel, 'isolate');
+  if (!current || !current.contains(src)) warn(`isolate('${sel}'): it isn't in the scene on screen`);
+  clearStage({ keep: ['scene'] });
+  const b = boxOf(src), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  world.style.transformOrigin = `${cx}px ${cy}px`;
+  go(world, [{ scale: 1, filter: 'blur(0px)' }, { scale: 1.12, filter: 'blur(0px)', offset: 0.65 }, { scale: 2, filter: 'blur(7px)' }], 420, E.expoIn);
+  await wait(420);
+  world.getAnimations().forEach((a) => a.cancel());
+  if (current) { current.classList.remove('on'); current.getAnimations().forEach((a) => a.cancel()); current = null; }
+  const h = (hero = heroOf(src));
+  flat.append(h);
+  const W = src.offsetWidth + 6, H = src.offsetHeight + 6;
+  const s1 = scale || Math.min(2.2, 900 / W, 400 / H);
+  const s0 = (b.w * 2) / W;
+  go(h, [{ ...placeAt(h, cx + (cx - 640) * 0.6, cy + (cy - 400) * 0.6, s0) }, { ...placeAt(h, 640, 396, s1) }], 900, E.snap);
+  go(h, { filter: ['blur(6px)', 'blur(0px)'] }, 300, 'linear');
+  hero._s = s1; hero._x = 640; hero._y = 396;
+  go(h, { transform: ['scale(1)', 'scale(1.05)'] }, 5000, 'linear', { delay: 900 }); // keeps drifting closer
+  await wait(700);
+}
+
+/** Pan the hero so `sel` (inside it) comes to the centre: a fast camera reveal. */
+async function pan(sel, { ms = 1100 } = {}) {
+  if (!hero) return warn(`pan('${sel}'): nothing is pulled out; isolate() first`);
+  const t = pick(sel, 'pan'), tb = boxOf(t);
+  const dx = 640 - (tb.x + tb.w / 2), dy = 396 - (tb.y + tb.h / 2);
+  const from = placeAt(hero, hero._x, hero._y, hero._s);
+  hero._x += dx; hero._y += dy;
+  go(hero, [from, placeAt(hero, hero._x, hero._y, hero._s)], ms, E.pan);
+  await wait(ms);
+}
+
+/** A row of hero cards (copies of these elements) slides through, edges fading. */
+async function row(sels, { ms = 700 } = {}) {
+  const srcs = (Array.isArray(sels) ? sels : [sels]).flatMap((s) => (typeof s === 'string' ? $$(s, current || world) : [s]));
+  if (!srcs.length) return warn(`row(): nothing matches ${JSON.stringify(sels)}`);
+  clearStage({ keep: ['scene'] });
+  const r = el('div', 'rx-row rx-fade-x');
+  srcs.forEach((s) => r.append(heroOf(s)));
+  flat.append(r);
+  if (current) { sceneOut(current, 'whip'); current = null; }
+  const first = r.firstChild, k = Math.min(1.4, 330 / r.offsetHeight, 620 / first.offsetWidth);
+  r.style.transformOrigin = '0 0';
+  r.style.scale = k;
+  const x0 = 640 - (k * first.offsetWidth) / 2, y0 = 396 - (k * r.offsetHeight) / 2;
+  const travel = Math.min(r.offsetWidth - first.offsetWidth, 760 / k);
+  go(r, { translate: [`${x0 + 160}px ${y0}px`, `${x0}px ${y0}px`] }, 420, E.settle);
+  [...r.children].forEach((c, i) => { go(c, { translate: [`${i * 40}px 0`, `${i * 40}px 0`] }, 1, 'linear'); go(c, { opacity: [0, 1], scale: [i ? 0.9 : 0.6, 1] }, 360, E.settle, { delay: i * 70 }); });
+  await wait(560);
+  [...r.children].forEach((c, i) => go(c, { translate: [`${i * 40}px 0`, `${-travel}px 0`] }, ms, 'cubic-bezier(.65,.05,.3,1)'));
+  await wait(ms + 150);
+  props.push({ el: r, out: () => { go(r, { scale: [k, k * 0.78], opacity: [1, 0] }, 370, E.exit); setTimeout(() => r.remove(), 370); return 370; } });
+}
+
+/* Spots around the headline for scatter(): x, y (stage px), z-rotation, tilt. */
+const SPOTS = [[-430, -215, -14, 24], [440, -200, 12, -22], [-470, 215, 16, -18], [455, 228, -11, 20], [-40, -300, 6, 12], [30, 300, -7, -14]];
+/** Copies of an element fly out around a headline and drift. edit(copy, i): change each
+ *  copy (another language, another name: values the product really has). */
+async function scatter(sel, text, { count = 4, edit } = {}) {
+  const src = hero ? $('.rx-hc > *', hero) : pick(sel, 'scatter');
+  const base = sel ? pick(sel, 'scatter') : src;
+  clearStage({ keep: ['hero'] });
+  const holder = el('div', 'rx-layer');
+  holder.style.perspective = '1600px';
+  flat.append(holder);
+  const W = base.offsetWidth + 6, H = base.offsetHeight + 6;
+  const s = Math.min(0.9, 300 / W, 210 / H);
+  const copies = SPOTS.slice(0, clamp(count, 2, 6)).map(([x, y, rz, ry], i) => {
+    const c = heroOf(base), f = el('div');
+    if (edit) edit($('.rx-hc > *', c), i);
+    Object.assign(f.style, { position: 'absolute', left: 0, top: 0, transformStyle: 'preserve-3d' });
+    f.append(c); holder.append(f);
+    const end = placeAt(c, 640 + x, 396 + y, s);
+    go(c, [{ ...placeAt(c, 640, 396, s * 0.5), rotate: 'y 180deg', opacity: 0 }, { ...end, rotate: `y ${ry}deg`, opacity: 1 }], 700, E.snap, { delay: i * 60 });
+    go(c, { transform: [`rotate(${rz}deg)`, `rotate(${rz + (i % 2 ? 4 : -4)}deg)`] }, 4700, 'linear');
+    go(f, { translate: ['0 0', `${(i % 2 ? 1 : -1) * 18}px ${(i % 3 ? -1 : 1) * 14}px`] }, 4000, 'linear', { delay: 700 });
+    return f;
+  });
+  if (hero) { go(hero, { opacity: [1, 0], scale: [hero._s, hero._s * 1.3] }, 260, E.exit); const h = hero; setTimeout(() => h.remove(), 260); hero = null; }
+  props.push({ el: holder, kind: 'scatter', out: () => {
+    copies.forEach((f, i) => { const [x, y] = SPOTS[i]; go(f, { translate: ['0 0', `${x * 1.6}px ${y * 1.6}px`], filter: ['blur(0px)', 'blur(10px)'], opacity: [1, 0] }, 320, E.expoIn); });
+    setTimeout(() => holder.remove(), 320);
+    return 320;
+  } });
+  await wait(250);
+  await words(text, { via: 'zoom', gap: 130, keep: ['scatter'] });
+}
+
+/* ---------------- the tunnel: screens on four walls around the line ---------------- */
+/** Copies of these screens (scenes or elements) line the walls of a corridor around the
+ *  current line, which stays; the camera rolls and pulls back. device: 'window' or 'phone'. */
+async function tunnel(sels, { device = 'window' } = {}) {
+  const srcs = (Array.isArray(sels) ? sels : [sels]).map((s) => (typeof s === 'number' ? scenes.find((x) => +x.dataset.scene === s) : pick(s, 'tunnel')));
+  clearStage({ keep: ['line'] });
+  const t = el('div', 'rx-tun'), rig = el('div', 'rx-rig');
+  t.append(rig); flat.append(t); // behind the line
+  const walls = [[0, 230], [90, 320], [-90, 320], [180, 230]]; // floor, left, right, ceiling
+  const tiles = walls.map(([a, d], i) => {
+    const w = el('div', 'rx-wall');
+    w.style.transform = `rotateZ(${a}deg) translateY(${d}px) rotateX(90deg)`;
+    const tile = el('div', `rx-tile${device === 'phone' ? ' rx-phone' : ''}`);
+    const src = srcs[i % srcs.length];
+    const shot = src.cloneNode(true);
+    shot.classList.remove('scene', 'on'); shot.removeAttribute('data-scene'); shot.removeAttribute('id');
+    shot.classList.add('rx-shot');
+    Object.assign(shot.style, { width: `${src.offsetWidth}px`, height: `${src.offsetHeight}px`, visibility: 'visible' });
+    const k = device === 'phone' ? 496 / src.offsetWidth : 700 / src.offsetHeight;
+    shot.style.transform = `scale(${k})`;
+    tile.append(shot); w.append(tile); rig.append(w);
+    go(tile, { translate: ['0 330px', '0 0'], opacity: [0, 1] }, 1100, 'cubic-bezier(.1,.7,.2,1)', { delay: [0, 133, 367, 533][i] });
+    return tile;
+  });
+  // roll settles while the camera keeps pulling back
+  const keys = [];
+  for (let i = 0; i <= 40; i++) { const s = (i / 40) * 4; keys.push({ rotate: `${20 - 5.25 * s + 30 * Math.exp(-s / 0.127)}deg`, scale: `${1 / (0.935 + 0.0754 * s)}` }); }
+  go(rig, keys, 4000, 'linear');
+  if (line) go(line.box, { scale: [1, 0.92] }, 900, E.settle);
+  props.push({ el: t, kind: 'tunnel', out: () => {
+    // back out past the camera, gone before they reach it
+    tiles.forEach((tile, i) => { go(tile, { translate: ['0 0', '0 900px'] }, 400, E.expoIn, { delay: i * 60 }); go(tile, { opacity: [1, 0] }, 120, 'linear', { delay: i * 60 + 250 }); });
+    setTimeout(() => t.remove(), 600);
+    return 460;
+  } });
+  await wait(900);
+}
+
+/* ---------------- proof: progress and success ---------------- */
+const NUM = /-?\d[\d,]*(?:\.\d+)?/;
+/** A progress bar sweeps in and fills while its counter counts up to `text` ('100/100',
+ *  '98%', '1,240 files'); the first number in it counts. Resolves when it lands. */
+async function progress(text = '100/100', { ms = 1900 } = {}) {
+  clearStage({ keep: [] });
+  const m = String(text).match(NUM);
+  const to = m ? +m[0].replace(/,/g, '') : 100, dec = m ? (m[0].split('.')[1] || '').length : 0, comma = m && m[0].includes(',');
+  const pre = m ? text.slice(0, m.index) : '', post = m ? text.slice(m.index + m[0].length) : text;
+  const g = (gfx = el('div', 'rx-layer'));
+  const bar = el('div', 'rx-pbar', '<div class="rx-track"></div><div class="rx-fill"><i class="rx-breath"></i></div>');
+  const count = el('div', 'rx-count');
+  const num = el('b'); const den = el('i'); den.textContent = post; count.append(pre, num, den);
+  g.append(bar, count); fx.append(g);
+  const fill = $('.rx-fill', bar);
+  // sweeps in close and fast, the camera pulling back until it is the bar
+  go(bar, { scale: [2.3, 1], translate: ['-260px 30px', '0 0'] }, 1150, 'cubic-bezier(.2,.15,.05,1)');
+  go(fill, { width: ['0%', '42%'] }, 600, 'cubic-bezier(.3,.6,.4,1)');
+  go(fill, { width: ['42%', '100%'] }, ms - 300, 'cubic-bezier(.2,.6,.35,1)', { delay: 600 });
+  go($('.rx-breath', bar), { opacity: [0, 0.8, 0] }, 600, 'ease-in-out', { iterations: 3, fill: 'none', delay: 900 });
+  go(count, { opacity: [0, 1], translate: ['80px 0', '0 0'] }, 700, E.settle, { delay: 450 });
+  const fmt = (v) => { let s = v.toFixed(dec); if (comma) s = s.replace(/^-?\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ',')); return s; };
+  const t0 = performance.now() + 300, tau = (ms - 300) / 4.6;
+  await new Promise((done) => {
+    const tick = () => {
+      const t = performance.now() - t0;
+      const v = t < 0 ? 0 : t >= ms - 300 ? to : to * (1 - Math.exp(-t / tau));
+      num.textContent = fmt(dec ? v : Math.floor(v));
+      if (t < ms - 300) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+  g._bar = bar; g._count = count;
+  await wait(250);
+}
+
+/** The bar collapses into a check that draws itself, `word` rises, confetti falls. */
+async function success(word = 'Done') {
+  const g = gfx && gfx._bar ? gfx : null;
+  clearStage({ keep: ['gfx'] });
+  if (!g) { gfx = el('div', 'rx-layer'); fx.append(gfx); }
+  const layer = gfx;
+  if (g) {
+    go(g._bar, { left: ['-420px', '565px'], width: ['1560px', '150px'], top: ['340px', '321px'], height: ['112px', '150px'] }, 260, 'cubic-bezier(.16,1,.3,1)');
+    go(g._count, { translate: ['0 0', '0 -60px'], opacity: [1, 0] }, 230, 'cubic-bezier(.55,0,1,.45)');
+    await wait(240);
+    go(g._bar, { opacity: [1, 0] }, 120, 'linear');
+  }
+  const orb = el('div', 'rx-orb', `<svg viewBox="0 0 100 100"><defs>
+    <radialGradient id="og" cx="72%" cy="78%" r="85%"><stop offset="0" stop-color="#fff"/><stop offset=".45" style="stop-color:color-mix(in oklab, var(--brand) 4%, #fff)"/><stop offset=".75" style="stop-color:color-mix(in oklab, var(--brand) 25%, #fff)"/><stop offset="1" style="stop-color:color-mix(in oklab, var(--brand) 38%, #fff)"/></radialGradient>
+    <linearGradient id="or" x1="0" y1=".5" x2="1" y2=".5"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".5" style="stop-color:color-mix(in oklab, var(--brand) 45%, #fff)"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="ot" x1="28" y1="0" x2="77" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:color-mix(in oklab, var(--brand) 55%, #fff)"/><stop offset="1" style="stop-color:var(--brand)"/></linearGradient></defs>
+    <circle cx="50" cy="50" r="48.8" fill="url(#og)"/><circle cx="50" cy="50" r="48.8" fill="none" stroke="url(#or)" stroke-width="1.25"/>
+    <path d="M28.1 49 L45.5 64.7 L74.4 35.7" fill="none" stroke="url(#ot)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>`);
+  orb.style.filter = 'drop-shadow(0 24px 40px var(--glow-soft))';
+  const dw = el('div', 'rx-doneword'); dw.append(wordEl({ text: word, cls: 'rx-acc' })); dw.firstChild.classList.add('rx-in');
+  layer.append(orb, dw);
+  go(orb, { scale: [0.72, 1.015, 1] }, 330, E.pop);
+  go($('path', orb), { strokeDashoffset: [100, 0] }, 500, 'cubic-bezier(.2,.2,.1,.9)', { delay: 60 });
+  go(dw, { translate: ['0 70px', '0 0'], opacity: [0, 1] }, 600, 'cubic-bezier(.2,.7,.3,1)');
+  sfx('chime', 120);
+  confetti(layer);
+  await wait(1500);
+}
+
+// Deterministic confetti: seeded positions, each a pure function of time (drag + gravity).
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function confetti(into, { count = 42, seed = 7 } = {}) {
+  const R = mulberry(seed), box = el('div', 'rx-confetti');
+  into.append(box);
+  const cols = ['var(--brand)', 'color-mix(in oklab, var(--brand) 55%, #fff)', 'color-mix(in oklab, var(--brand) 70%, #000)', 'color-mix(in oklab, var(--brand) 50%, #2cf)', '#f7a3fb'];
+  const ps = [...Array(count)].map(() => {
+    const z = R() < 0.15 ? 2.6 + R() * 1.2 : R() < 0.35 ? 1.6 : 1;
+    const s = (8 + R() * 18) * z, i = el('i'), sk = () => Math.round(R() * 30);
+    Object.assign(i.style, { width: `${s}px`, height: `${s * (0.45 + R() * 0.6)}px`, background: cols[Math.floor(R() * cols.length)],
+      clipPath: `polygon(${sk()}% 0,100% ${sk()}%,${100 - sk()}% 100%,0 ${100 - sk()}%)`, filter: z > 2 ? `blur(${((z - 2) * 6).toFixed(1)}px)` : 'none', opacity: 0 });
+    box.append(i);
+    return { i, z, x: R() * 1280, y0: -40 - R() * 80, delay: R() * 700, v: 2600 * (0.75 + R() * 0.5) * Math.sqrt(z), rot: R() * 360, spin: (R() < 0.5 ? -1 : 1) * (45 + R() * 75), flip: 180 + R() * 180, fx: R(), fy: R() };
+  });
+  const k = 9.9, g = 1330, t0 = performance.now();
+  const tick = () => {
+    const t = performance.now() - t0;
+    for (const p of ps) {
+      const s = (t - p.delay) / 1000;
+      if (s < 0) continue;
+      const vt = (g / k) * p.z, y = p.y0 + vt * s + ((p.v - vt) * (1 - Math.exp(-k * s))) / k;
+      p.i.style.opacity = s > 1.3 ? Math.max(0, 1 - (s - 1.3) / 0.2) : 1;
+      p.i.style.transform = `translate(${p.x}px,${y}px) rotate(${p.rot + p.spin * s}deg) rotate3d(${p.fx},${p.fy},0,${p.flip * s}deg)`;
+    }
+    if (t < 2400 && box.isConnected) requestAnimationFrame(tick); else box.remove();
+  };
+  requestAnimationFrame(tick);
+}
+
+/* ---------------- the call to action and the brand star ---------------- */
+/** The pointer clicks the product's call to action; it turns to the brand gradient and swells. */
+async function cta(sel, { ms = 700 } = {}) {
+  const t = pick(sel, 'cta');
+  await moveTo(t, ms);
+  await click(t, { keep: true });
+  sfx('press');
+  const b = getComputedStyle(t).borderRadius;
+  const over = el('span');
+  // Under the label, over the button's own background.
+  Object.assign(over.style, { position: 'absolute', inset: '0', zIndex: '-1', borderRadius: b, background: 'linear-gradient(90deg, color-mix(in oklab, var(--brand) 40%, #9ef), var(--brand))', opacity: 0, pointerEvents: 'none' });
+  if (getComputedStyle(t).position === 'static') t.style.position = 'relative';
+  Object.assign(t.style, { overflow: 'hidden', isolation: 'isolate' });
+  t.append(over);
+  go(over, { opacity: [0, 1] }, 130, 'linear');
+  t.style.color = '#fff';
+  const card = t.closest('.rx-hc');
+  if (card) card.style.overflow = 'visible'; // it swells past the hero card around it
+  t.style.transformOrigin = '50% 50%';
+  go(t, { scale: [0.88, 1.3] }, 370, 'cubic-bezier(.85,0,.45,1)');
+  await wait(400);
+  hideCursor();
+  t._cta = true;
+  ctaEl = t;
+}
+let ctaEl = null;
+const STAR = `<svg viewBox="-100 -100 200 200"><defs><linearGradient id="sg" x1="1" y1=".25" x2=".15" y2="1"><stop offset="0" style="stop-color:var(--brand)"/><stop offset=".5" style="stop-color:color-mix(in oklab, var(--brand) 62%, #fff)"/><stop offset="1" style="stop-color:color-mix(in oklab, var(--brand) 30%, #fff)"/></linearGradient></defs>
+  <path d="M0,-85 C0,-56 56,0 85,0 C56,0 0,56 0,85 C0,56 -56,0 -85,0 C-56,0 0,-56 0,-85Z" fill="url(#sg)" stroke="url(#sg)" stroke-width="3" stroke-linejoin="round"/></svg>`;
+
+/** The brand star collapses onto the call to action (or the middle) from frame-filling size
+ *  and spins there; the screen around it wipes away. tagline() and logo() carry it on. */
+async function sparkle() {
+  let x = 640, y = 396;
+  if (ctaEl && ctaEl.isConnected) {
+    const b = boxOf(ctaEl); x = b.x + b.w / 2; y = b.y + b.h / 2;
+    go(ctaEl, { scale: [1.3, 1.17, 1.1], opacity: [1, 1, 0] }, 430, E.expoIn);
+  }
+  clearStage({ keep: ['hero'] });
+  if (hero) {
+    hero.style.webkitMaskImage = hero.style.maskImage = 'linear-gradient(90deg, transparent 33%, #000 66%)';
+    hero.style.webkitMaskSize = hero.style.maskSize = '300% 100%';
+    go(hero, { maskPosition: ['100% 0', '0% 0'], webkitMaskPosition: ['100% 0', '0% 0'] }, 420, E.expoIn, { delay: 120 });
+    const h = hero; hero = null; setTimeout(() => h.remove(), 560);
+  }
+  const s = (star = el('div', 'rx-star', STAR));
+  fx.append(s);
+  star._x = 640; star._y = 396;
+  const kf = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = (i / 40) * 1.3, k = Math.exp(Math.log(24) * Math.exp(-t / 0.3));
+    const px = 640 + (x - 640) * (1 - Math.min(1, t / 0.5)), py = 396 + (y - 396) * (1 - Math.min(1, t / 0.5));
+    kf.push({ translate: `${px}px ${py}px`, rotate: `${-60 + 330 * t - 55 * t * t}deg`, scale: `${k * 0.85}`, opacity: Math.min(1, (t / 0.23) ** 1.8) });
+  }
+  go(s, kf, 1300, 'linear');
+  sfx('sparkle', 120);
+  ctaEl = null;
+  await wait(1300);
+  go(s, { rotate: ['276deg', '396deg'] }, 2000, 'linear'); // keeps turning slowly
+}
+
+/** The closing tagline: words land one by one under a slow colour wave; the star (if
+ *  sparkle() made it) flies in on an arc with a trail and rides at the end as a caret. */
+async function tagline(text, { gap = 560 } = {}) {
+  clearStage({ keep: ['line', 'star'] });
+  const prev = line;
+  if (prev) await wait(lineOut(prev, 'zoom'));
+  const L = (line = buildLine(text, { size: 66, wave: true }));
+  L.x = centreX(L, 1);
+  go(L.ln, { translate: [`${L.x}px 0`, `${L.x}px 0`] }, 1, 'linear');
+  go(L.drift, { scale: [1, 0.97] }, 6000, 'linear');
+  $$('.rx-wave', L.ln).forEach((w) => go(w, { backgroundPosition: ['0% 0', '100% 0'] }, 3200, 'linear'));
+  // The stage point just past the end of word k, once the line has centred on its first k words.
+  const tip = (k) => { const w = L.words[k - 1]; return { x: 640 - L.ln.offsetWidth / 2 + w.offsetLeft + w.offsetWidth + centreX(L, k) + 30, y: 398 }; };
+  if (star) {
+    const p = tip(1), a = { x: star._x, y: star._y }, c = { x: (a.x + p.x) / 2, y: Math.min(a.y, p.y) - 220 };
+    const at = (u) => ({ x: (1 - u) ** 2 * a.x + 2 * u * (1 - u) * c.x + u * u * p.x, y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * c.y + u * u * p.y });
+    const d = `M${a.x},${a.y} Q${c.x},${c.y} ${p.x},${p.y}`;
+    const trail = el('div', 'rx-trail', `<svg width="1280" height="800" style="overflow:visible"><path d="${d}" fill="none" style="stroke:color-mix(in oklab, var(--brand) 22%, #fff);filter:blur(10px)" stroke-width="44" stroke-linecap="round" pathLength="1" stroke-dasharray="0.45 2" stroke-dashoffset="0.45"/></svg>`);
+    fx.insertBefore(trail, star);
+    const kf = [];
+    for (let i = 0; i <= 30; i++) { const q = at(i / 30); kf.push({ translate: `${q.x}px ${q.y}px`, scale: `${0.85 - 0.53 * (i / 30)}` }); }
+    go(star, kf, 800, 'cubic-bezier(.4,0,.2,1)');
+    go(star, { rotate: ['276deg', '546deg'] }, 800, 'cubic-bezier(.4,0,.2,1)');
+    go($('path', trail), { strokeDashoffset: [0.45, -1] }, 800, 'cubic-bezier(.4,0,.2,1)');
+    go(trail, { opacity: [1, 0] }, 300, 'linear', { delay: 800 });
+    setTimeout(() => trail.remove(), 1150);
+    await wait(800);
+    star._x = p.x; star._y = p.y;
+    cue('ting');
+  }
+  for (let k = 1; k <= L.words.length; k++) {
+    if (k > 1) await wait(gap);
+    if (k === 1) { L.words[0].classList.add('rx-in'); go(L.words[0].firstChild, { scale: [1.23, 1] }, 500, E.settle); L.n = 1; }
+    else await revealWord(L, k);
+    if (star && k > 1) {
+      const p = tip(k);
+      go(star, { translate: [`${star._x}px ${star._y}px`, `${p.x}px ${p.y}px`], scale: [0.32, 0.32] }, 420, 'cubic-bezier(.16,1,.3,1)', { delay: 120 });
+      star._x = p.x; star._y = p.y;
+    }
+  }
+  await wait(500);
+}
+
+/** The end card: the line leaves at speed, the star stays and the logo resolves around it,
+ *  the name slides in, the host types out below. Hold it 2.5 s or more after this. */
+async function logo() {
+  clearStage({ keep: ['line', 'star'] });
+  if (line) { const L = line; line = null; go(L.ln, { translate: [`${L.x}px 0`, `${L.x - 700}px 0`] }, 260, 'cubic-bezier(.6,0,1,.6)'); go(L.box, { opacity: [1, 1, 0] }, 260, 'linear'); setTimeout(() => L.box.remove(), 260); await wait(200); }
+  const card = el('div', 'rx-endcard');
+  const lock = el('div', 'rx-lock'), mark = el('span', 'rx-mark', PRODUCT.mark), name = el('span', 'rx-name');
+  const parts = PRODUCT.name.split(/(?<=[a-z])(?=[A-Z])|\s+/).filter(Boolean);
+  parts.forEach((p, i) => { const s = el('span'); s.textContent = p + (i < parts.length - 1 && /\s/.test(PRODUCT.name) ? ' ' : ''); name.append(s); });
+  lock.append(mark, name);
+  const host = el('div', 'rx-host');
+  card.append(lock, host); fx.append(card);
+  const mb = boxOf(mark);
+  if (star) {
+    go(star, { translate: [`${star._x}px ${star._y}px`, `${mb.x + mb.w / 2}px ${mb.y + mb.h / 2}px`], scale: [0.32, 0.5], opacity: [1, 0] }, 600, 'cubic-bezier(.22,.61,.36,1)');
+    const s = star; star = null; setTimeout(() => s.remove(), 600);
+  }
+  go(mark, { opacity: [0, 1], scale: [0.6, 1], translate: [`${name.offsetWidth / 2}px 0`, '0 0'] }, 600, 'cubic-bezier(.22,.61,.36,1)');
+  [...name.children].forEach((p, i) => go(p, { opacity: [0, 1], translate: [`${150 - i * 20}px 0`, '0 0'] }, 600, 'cubic-bezier(.22,.61,.36,1)', { delay: 60 + i * 67 }));
+  go(card, { scale: [1, 0.93] }, 3600, 'linear');
+  await wait(900);
+  for (let i = 1; i <= PRODUCT.host.length; i++) { host.textContent = PRODUCT.host.slice(0, i); await wait(i < PRODUCT.host.length * 0.7 ? 45 : 75); }
+}
+
+/* ---------------- leaving the stage ---------------- */
+function clearStage({ keep = [] } = {}) {
+  let ms = 0;
+  if (!keep.includes('scene') || !keep.includes('hero')) hideCursor();
+  if (line && !keep.includes('line')) { ms = Math.max(ms, lineOut(line, 'recede')); line = null; }
+  if (current && !keep.includes('scene')) { ms = Math.max(ms, sceneOut(current, 'whip')); current = null; }
+  if (hero && !keep.includes('hero')) { const h = hero; go(h, { opacity: [1, 0], scale: [h._s, h._s * 0.9] }, 300, E.exit); setTimeout(() => h.remove(), 300); hero = null; }
+  if (gfx && !keep.includes('gfx')) { const g = gfx; go(g, { opacity: [1, 0] }, 260, E.exit); setTimeout(() => g.remove(), 260); gfx = null; }
+  if (star && !keep.includes('star')) { const s = star; go(s, { opacity: [1, 0] }, 200, 'linear'); setTimeout(() => s.remove(), 200); star = null; }
+  props = props.filter((p) => { if (keep.includes(p.kind)) return true; ms = Math.max(ms, p.out()); return false; });
+  return ms;
+}
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), glove = $('#cursor svg');
+let cx = 760, cy = 560, cursorOn = false;
+function place(x, y) { cx = x; cy = y; go(cursor, { translate: [`${x}px ${y}px`, `${x}px ${y}px`] }, 1, 'linear'); }
+function hideCursor() { if (cursorOn) go(cursor, { opacity: [1, 0] }, 160, 'linear'); cursorOn = false; }
+/** Glide the glove to the element's centre (it pops in close by when hidden). */
+async function moveTo(sel, ms = 650) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  if (!cursorOn) { place(x + 80, y + 110); go(cursor, { opacity: [0, 1] }, 1, 'linear'); cursorOn = true; }
+  const time = sinceStart(), end = sinceStart(ms);
+  go(cursor, { translate: [`${cx}px ${cy}px`, `${x}px ${y}px`] }, ms, E.settle);
+  cx = x; cy = y;
+  await wait(ms + 80);
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(t) });
+}
+/** Click: the glove squeezes, the element presses in (keep: it stays pressed). */
+async function click(sel, { keep = false } = {}) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx) - 8, y: Math.round(cy) - 8, w: 16, h: 16 } });
+  go(glove, { scale: [1, 0.76, 0.76, 1] }, 320, 'ease-out', { fill: 'none' });
+  if (t) {
+    const b = boxOf(t);
+    t.style.transformOrigin = `${clamp(cx - b.x, 0, b.w)}px ${clamp(cy - b.y, 0, b.h)}px`;
+    go(t, keep ? { scale: [1, 0.88] } : { scale: [1, 0.93, 1] }, keep ? 130 : 330, 'cubic-bezier(.3,0,.2,1)');
+  }
+  await wait(keep ? 160 : 360);
+}
+async function tap(sel, ms = 650) { await moveTo(sel, ms); await click(sel); }
+
+/** Typing into an input, character by character, with a caret. */
+async function type(sel, text, ms = 45) {
+  const t = pick(sel, 'type');
+  t.classList.remove('ph'); t.classList.add('typing'); t.textContent = '';
+  for (const ch of text) { t.textContent += ch; await wait(ms); }
+  t.classList.remove('typing');
+}
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor();
+  await words('*REPLACE* hook', { via: 'rise' });
+  await wait(400);
+  await words('*Outcome*');
+  await wait(500);
+  await words('Any *scope* {mark} *Instantly*', { gap: 380 });
+  await wait(700);
+  await scene(1);
+  await wait(600);
+  await tap('#btn-example');
+  await wait(400);
+  await isolate('#card-example');
+  await wait(900);
+  await progress('100/100');
+  await success('Done');
+  await sparkle();
+  await tagline('*Verb.* *Verb.* ~Verb~');
+  await logo();
+  await wait(2600);
+}
+
+async function run() {
+  // Lines are built while playing: load the headline face first, so they measure in it.
+  const face = getComputedStyle(stage).getPropertyValue('--font-display');
+  await Promise.all(['400', '500'].map((w) => document.fonts.load(`${w} 100px ${face}`, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

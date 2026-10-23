@@ -100,6 +100,9 @@
       stage.srcdoc = html;
     });
     const win = stage.contentWindow;
+    // A light page can ask for bars in its own colour: <meta name="replix-letterbox" content="#f6f6fb">.
+    const fill = stage.contentDocument.querySelector('meta[name="replix-letterbox"]')?.content ?? "";
+    $("frame").style.background = CSS.supports("color", fill) ? fill : "";
     await settle(stage.contentDocument);
     if (captionText) await document.fonts.load(`${capText.style.fontWeight} 32px ${capText.style.fontFamily}`, captionText).catch(() => null);
     // play() starts on document.fonts.ready, without virtual time passing.
@@ -129,6 +132,8 @@
         duration: done ? tl.duration : at,
         captions: tl.captions.map((c) => ({ text: String(c.text), start: c.start, end: c.end == null ? at : c.end })),
         pointer: tl.pointer,
+        camera: !!tl.camera,
+        sfx: (tl.sfx || []).map((s) => ({ type: String(s.type), time: +s.time })),
       },
     };
   }
