@@ -92,6 +92,16 @@ voice and captions on once, to check them.
 - **Encoding:** the mp4 is H.264 yuv420p (crf 18): 1–2 px colour fringes and thin neon strokes soften, dark gradients
   band. Judge such effects on full-resolution frames of the encoded video, not on page stills.
 - **Flashing:** at most 3 flashes per second, no full-frame saturated red flashes (WCAG 2.3.1).
+- **Stacking contexts:** a layer whose children carry z-indexes (slats, bands) needs its own stacking context
+  (`z-index: 0` on it), or its children rise above sibling layers (the window, the cursor) wherever it is moved.
+- **Test pages keep the skeleton's placeholder shell CSS** next to the app's: a generic rule like `.app { flex-direction:
+  column }` silently re-lays out the real shell. Strip the skeleton's shell block from the composed test page.
+- **A fourth style is not a thread card:** the thread suggests three styles; tests and `real-run.mjs` pick any other
+  style through Browse (Choose a style). Each new style also bumps every "Browse all N styles" string and the style
+  count in `e2e/full-flow.mjs`.
+- **Dark and light in one film:** `replix-letterbox` is read once, so a white interlude in a dark style keeps black
+  bars: fade the white stage's edges into the bar colour, and tell the agent to `hush()` captions there (the default
+  caption is white text).
 - **Content the screens don't show** (terminal commands, code, logs): the generated SKILL.md must say where it comes
   from (the README, `package.json` `bin` and `scripts`, the docs) and what to do for a product without it, or the
   agent invents it.

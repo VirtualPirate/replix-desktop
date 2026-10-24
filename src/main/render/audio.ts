@@ -157,6 +157,26 @@ const sparkle = [[0, 4700, 0.3, 0.35], [0.04, 9150, 0.18, 0.2], [0.08, 11290, 0.
   .map(([at, f, tau, a]) => `${a}*gte(t,${at})*sin(2*PI*${f}*(t-${at}))*exp(-(t-${at})/${tau})`)
   .concat("0.10*gte(t,0.30)*lt(t,0.70)*sin(2*PI*(9000*(t-0.30)+720*(1-exp(-(t-0.30)/0.12))))*exp(-(t-0.30)/0.2)")
   .join("+");
+// `body` (in T, the time since t0) starting at t0.
+const at = (t0: number, body: string) => `gte(t,${t0})*(${body.replaceAll("T", `(t-${t0})`)})`;
+// The spotlight style's signature: eight ticks rising 4.5 dB each (5.6/11.1/15.2 kHz), a snap at 0.36 s, three falling pings.
+const glint = [
+  ...Array.from({ length: 8 }, (_, k) => at(+(0.045 * k).toFixed(3), `${(0.5 * 10 ** ((-32 + 4.5 * k) / 20)).toFixed(4)}*min(1,T/0.003)*exp(-T/0.012)*(sin(2*PI*5555*T)+0.8*sin(2*PI*11086*T)+0.4*sin(2*PI*15188*T))`)),
+  at(0.36, "sin(2*PI*13195*T)*(0.75*exp(-T/0.015)+0.25*exp(-T/0.08))+sin(2*PI*4477*T)*(0.25*exp(-T/0.02)+0.06*exp(-T/0.15))+0.4*exp(-T/0.0015)*(2*random(0)-1)"),
+  ...[[0.44, 14672, 19711, 0.9], [0.515, 13922, 18680, 0.75], [0.595, 13688, 18398, 0.6]].map(([t0, a, b, g]) =>
+    at(t0, `${g}*(sin(2*PI*${a}*T)+0.35*sin(2*PI*${b}*T))*min(1,T/0.004)*exp(-T/0.02)`)),
+  "0.015*gte(t,0.36)*min(1,(t-0.36)/0.08)*exp(-max(0,t-0.44)/0.10)*(2*random(1)-1)",
+].join("+");
+// Half a second of typing: six low thocks (600 → 55 Hz in ~40 ms), 90 ms apart. Cued every 0.5 s while text types.
+const keys = [0, 0.09, 0.18, 0.27, 0.36, 0.45]
+  .map((t0, i) => at(t0, `${[0.9, 0.75, 0.85, 0.7, 0.8, 0.72][i]}*sin(2*PI*(55*T+545*0.012*(1-exp(-T/0.012))))*exp(-T/0.03)+0.05*exp(-T/0.0015)*(2*random(0)-1)`))
+  .join("+");
+// Half a second of a counter ticking: six chirps gliding up 150 → 900 Hz, 85 ms apart. Cued every 0.5 s while it counts.
+const counts = [0, 0.085, 0.17, 0.255, 0.34, 0.425]
+  .map((t0) => at(t0, "sin(2*PI*if(lt(T,0.1),150*0.1/log(6)*(pow(6,T/0.1)-1),150*0.1/log(6)*5+900*(T-0.1)))*min(1,T/0.004)*exp(-T/0.03)"))
+  .join("+");
+// A 1.9 s build into a cut (the neon style): a band-pass on white noise rising 0.4 → 9 kHz in 50 ms steps.
+const rise = Array.from({ length: 39 }, (_, i) => `${(i * 0.05).toFixed(2)} bandpass@bp f ${Math.round(400 * 22.5 ** Math.min(1, (i * 0.05) / 1.85))}`).join(";");
 /**
  * The sound effects a page can cue (`window.__timeline.sfx`), modelled on a launch ad's: high, short and quiet, so they
  * sit above the music rather than over it. `gain`: dB in the mix (music alone is -18 LUFS); `lead`: seconds from the
@@ -193,6 +213,27 @@ export const SFX: Record<Sfx, Synth> = {
   ting: {
     gain: -18,
     args: tone("0.35*sin(2*PI*10550*t)*exp(-t/0.16)+0.15*sin(2*PI*9012*t)*exp(-t/0.14)+0.10*sin(2*PI*5717*t)*exp(-t/0.12)+0.10*sin(2*PI*8215*t)*exp(-t/0.10)+0.2*exp(-t/0.004)*(2*random(0)-1)", 0.6, "highpass=f=3000,afade=t=in:d=0.002,afade=t=out:st=0.45:d=0.15"),
+  },
+  // Something comes into place (the spotlight style): high ticks winding up to a snap, then pings; peak at 0.36 s.
+  glint: { gain: -4, lead: 0.36, args: tone(glint, 0.72, "highpass=f=3500,afade=t=in:d=0.002,afade=t=out:st=0.70:d=0.02,volume=-6dB") },
+  key: { gain: -8, args: tone(keys, 0.53, "afade=t=in:d=0.001,highpass=f=30,afade=t=out:st=0.51:d=0.02") },
+  count: { gain: -6, args: tone(counts, 0.54, "highpass=f=80,afade=t=out:st=0.52:d=0.02,volume=-1dB") },
+  // The hit a hard cut lands on (the neon style): a kick gliding 160 → 50 Hz into a short sub, a pitched snare body
+  // (800 → 275 Hz) and a noise snap.
+  impact: {
+    gain: -8,
+    args: tone(
+      "0.80*sin(2*PI*(50*t+3.3*(1-exp(-t/0.03))))*exp(-t/0.22)+0.30*sin(2*PI*(275*t+4.2*(1-exp(-t/0.008))))*exp(-t/0.07)+0.12*sin(2*PI*(550*t+4.2*(1-exp(-t/0.008))))*exp(-t/0.05)+0.45*(2*random(0)-1)*exp(-t/0.006)+0.12*(2*random(1)-1)*exp(-t/0.12)",
+      0.8,
+      "afade=t=in:d=0.001,lowpass=f=14000,afade=t=out:st=0.65:d=0.15,alimiter=limit=0.8:level=false",
+    ),
+  },
+  // The build into it: rising filtered noise and a sine gliding 2.5 → 5.8 kHz, ending on the cue.
+  riser: {
+    gain: -9,
+    lead: 1.9,
+    args: ["-f", "lavfi", "-i", "anoisesrc=d=1.9:c=white:r=48000:a=0.9:s=7", "-f", "lavfi", "-i", "aevalsrc='0.12*sin(2*PI*2500*1.9/log(2.32)*(pow(2.32,t/1.9)-1))':s=48000:d=1.9", "-filter_complex",
+      `[0]asendcmd=c='${rise}',bandpass@bp=f=400:width_type=q:w=0.9,highpass=f=200,afade=t=in:d=1.85:curve=exp,volume=10dB[n];[1]afade=t=in:d=1.6:curve=qsin[s];[n][s]amix=inputs=2:normalize=0,afade=t=out:st=1.88:d=0.02,alimiter=limit=0.7:level=false`],
   },
 };
 

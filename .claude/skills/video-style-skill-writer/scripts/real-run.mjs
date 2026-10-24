@@ -62,7 +62,15 @@ await page.getByRole("main").getByRole("button", { name: /Start|Create/ }).last(
 await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()), { what: "workspace" });
 const demoId = page.url().split("/").pop();
 await sleep(800);
-await chat().getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: arg("style"), exact: true }).click();
+// The thread shows three style cards; any other style is picked in the style browser.
+const styleCard = chat().getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: arg("style"), exact: true });
+if (await styleCard.count()) await styleCard.click();
+else {
+  await chat().getByRole("button", { name: /^Browse all \d+ styles$/ }).click();
+  const browser = page.getByRole("dialog", { name: "Choose a style" });
+  await browser.getByRole("radio", { name: arg("style"), exact: true }).click();
+  await browser.getByRole("button", { name: "Use this style" }).click();
+}
 await sleep(600);
 const d0 = (await db()).demos.find((x) => x.id === demoId);
 log("demo", demoId, "style", d0.style, "model", d0.model, "effort", d0.effort);

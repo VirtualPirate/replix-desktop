@@ -66,18 +66,19 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
   auto zoom and captions; then audio is mixed in (Kokoro TTS per caption, music, clicks, the page's sound cues). App renders run the CLI
   as a child process. Caption styles have one resolver, `src/shared/captions.ts`, used by the app's preview and
   the render (each with its own font families).
-- **The skills are product code.** Three, one per demo style (`STYLES` in `src/shared/options.ts`, folder map
+- **The skills are product code.** Five, one per demo style (`STYLES` in `src/shared/options.ts`, folder map
   `skillDir` in `src/main/paths.ts`): `resources/skill/create-product-demo-video/` (walkthrough),
-  `create-polished-demo-video/` (polished) and `create-launch-demo-video/` (launch), each with SKILL.md,
-  `assets/skeleton.html` with the playback engine that records `window.__timeline`, and `scripts/progress.mjs`.
+  `create-polished-demo-video/` (polished), `create-launch-demo-video/` (launch), `create-spotlight-demo-video/`
+  (spotlight) and `create-neon-demo-video/` (neon), each with SKILL.md, `assets/skeleton.html` with the playback engine that records `window.__timeline`,
+  and `scripts/progress.mjs`.
   The job's skill alone is copied on every job start into `<userData>/projects/<id>/.claude/skills/` (Claude Code,
   which runs with the project folder as cwd) or `demos/<demoId>/v<N>/work/.agents/skills/` (Codex,
   `main/claude/codex.ts`, which runs in that `work/` folder, all its sandbox can write). The user's repo is read-only
   (Claude Code: `--add-dir` with deny rules; Codex: its sandbox reads anywhere). The agent writes only `out`, the
   version's `index.html` (Codex: `work/index.html`, which Replix copies out), or `reply.txt`, its answer to a prompt
   the page can't do. Codex's sandbox can't start the render engine, so Replix runs its `timeline` and `frames` for it
-  (`main/claude/checks.ts`, `resources/skill/check.mjs`). The timeline (captions, pointer; the launch skeleton adds
-  `camera` and `sfx`) is the contract between the skeleton and the render engine.
+  (`main/claude/checks.ts`, `resources/skill/check.mjs`). The timeline (captions, pointer; the launch, spotlight and neon
+  skeletons add `camera` and `sfx`) is the contract between the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
   (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp
   binaries are host-arch) and drafts the release on a tag; publishing it feeds the in-app updater and

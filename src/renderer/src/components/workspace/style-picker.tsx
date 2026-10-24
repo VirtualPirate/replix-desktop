@@ -38,6 +38,10 @@ const PICTURES: Record<Style, string> = {
     "bg-[linear-gradient(135deg,#283a72,#5a3a7a_60%,#a0566e)] before:inset-[20%_16%_14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_5px_0_#dfe2e8,0_6px_14px_rgb(0_0_0/.45)] before:[transform:perspective(120px)_rotateY(-9deg)_rotateX(4deg)] after:right-[9%] after:top-[26%] after:h-[15%] after:w-[30%] after:rounded-pill after:bg-[#fff] after:shadow-[0_3px_8px_rgb(0_0_0/.4)]",
   launch:
     "bg-[linear-gradient(180deg,#f8f8fd,#eef0fb)] before:left-[14%] before:top-[44%] before:h-[12%] before:w-[34%] before:rounded-pill before:bg-[linear-gradient(90deg,#3b6cf6,#8fbaff)] after:right-[16%] after:top-[24%] after:h-[44%] after:w-[30%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_1px_#b9cdfd,0_6px_14px_rgb(59_108_246/.35)] after:[transform:perspective(120px)_rotateY(-18deg)_rotateZ(6deg)]",
+  spotlight:
+    "bg-[#f3f1ef] before:inset-x-[13%] before:top-[41%] before:h-[18%] before:rounded-pill before:bg-[#fff] before:shadow-[0_0_0_1px_#e2ded8,0_4px_10px_rgb(60_45_30/.12)] after:right-[16%] after:top-[44.5%] after:h-[11%] after:aspect-square after:rounded-pill after:bg-[#e0f020]",
+  neon:
+    "bg-[radial-gradient(120%_60%_at_50%_118%,#ff6a3d,#6d28ff_38%,#16082e_70%,#05040a)] before:inset-[22%_18%_20%] before:rounded-[3px] before:bg-[#0d0b18] before:shadow-[inset_0_0_0_1px_#9b7bff,-3px_0_8px_#7c4dff,3px_-2px_8px_#ffa040] before:[transform:perspective(120px)_rotateY(-14deg)_rotateX(8deg)] after:left-[30%] after:top-[34%] after:h-[8%] after:w-[30%] after:rounded-pill after:bg-[linear-gradient(90deg,#fff,#b9a2ff)]",
 };
 
 /** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */

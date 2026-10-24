@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
 import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserTrack } from "@shared/types";
 import { api } from "./api";
 
@@ -107,11 +107,12 @@ export const defaultMusic = (s: Pick<State, "defaultMusic" | "tracks">): Music =
   return m && (!isUserTrack(m) || s.tracks.some((t) => t.id === m && !t.removed)) ? m : DEFAULT_OPTIONS.music;
 };
 
-/** The styles of demos with a version, by their latest version's time, newest first, each once. */
+/** The styles of demos with a version, by their latest version's time, newest first, each once. Ids no longer in
+ * STYLES are skipped (styleOf would show them as a second Walkthrough). */
 export const recentStyles = (demos: Demo[]): Style[] => [
   ...new Set(
     demos
-      .filter((d) => d.versions.length)
+      .filter((d) => d.versions.length && STYLES.some((s) => s.id === d.style))
       .sort((a, b) => b.versions.at(-1)!.createdAt - a.versions.at(-1)!.createdAt)
       .map((d) => d.style),
   ),
