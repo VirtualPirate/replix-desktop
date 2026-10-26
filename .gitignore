@@ -6,3 +6,4 @@ e2e-artifacts
 aptrepo
 personal_scratchpad
 resources/models
+.env

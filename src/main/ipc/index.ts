@@ -1,15 +1,18 @@
 // ipcMain handlers for every ReplixApi method. Channel = "<namespace>:<method>".
 // Inputs come from the renderer: shapes are checked here, at the trust boundary.
+import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type ExportInput, type JobInputs, type MakeInput, type RenderInput } from "@shared/ipc";
-import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, checkOptions } from "@shared/options";
+import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, USER_TRACK, VERIFY_EMAIL_TO_DOWNLOAD, checkOptions, isMusic, isUserTrack } from "@shared/options";
 import type { JobKind, OptionKey } from "@shared/types";
 import { cancelJob, cancelJobsOf, listJobs, startJob } from "../claude";
 import { detect } from "../cli";
 import * as db from "../db";
 import { addImage, allowed, exportInfo, pickFolder, pickSave, reveal, saveFile, takePicked } from "../files";
+import { addMusic, removeMusic, renameMusic } from "../music";
 import * as updates from "../updater";
+import { checkLink, sendLink, verifiedEmail } from "../verify";
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
@@ -18,6 +21,10 @@ const obj = (v: unknown, what: string) => (v && typeof v === "object" && !Array.
 const str = (v: unknown, what: string) => (typeof v === "string" && v.length > 0 ? v : fail(what));
 const id = (v: unknown, what: string) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : fail(what));
 const arr = (v: unknown, what: string) => (v === undefined || Array.isArray(v) ? ((v ?? []) as unknown[]) : fail(what));
+/** A user track's id (it names its file). */
+const trackId = (v: unknown) => (typeof v === "string" && USER_TRACK.test(v) ? v : fail("track id"));
+/** An email for the verify calls: trimmed and lower-cased, ≤ 254 characters (the server checks the rest). */
+const email = (v: unknown) => (typeof v === "string" && v.trim().length <= 254 ? v.trim().toLowerCase() : fail("email"));
 /** An existing file under <userData> (an earlier version's index.html). */
 const own = async (v: unknown, what: string) => ((await allowed(str(v, what))) ? (v as string) : fail(what));
 
@@ -36,7 +43,10 @@ function checkChanges(v: unknown): DbChanges {
     for (const key of ["chat", "versions", "changed"]) if (!Array.isArray(demo[key])) fail(`demo ${key}`);
     obj(demo.options, "demo options");
   }
-  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (!["cli", "codex", "model", "effort"].includes(key)) fail("setting");
+  if (c.settings !== undefined) for (const key of Object.keys(obj(c.settings, "settings"))) if (!["cli", "codex", "model", "effort", "defaultMusic"].includes(key)) fail("setting");
+  // The default track: a `music` option, or null (DEFAULT_OPTIONS.music).
+  const def = (c.settings as { defaultMusic?: unknown } | undefined)?.defaultMusic;
+  if (def !== undefined && def !== null && !isMusic(def)) fail("defaultMusic");
   return c as DbChanges;
 }
 
@@ -81,10 +91,16 @@ export function registerIpc(): void {
 
   ipcMain.handle("files:pickFolder", (e) => pickFolder(win(e)));
   ipcMain.handle("files:save", (e, input) => {
+    // The renderer opens the verify dialog first; this is the backstop.
+    if (VERIFY_EMAIL_TO_DOWNLOAD && !verifiedEmail()) throw new Error("Verify your email to download.");
     const i = obj(input, "save input");
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
-  ipcMain.handle("files:pickSave", (e, input) => pickSave(win(e), { defaultName: str(obj(input, "save input").defaultName, "defaultName") }));
+  ipcMain.handle("files:pickSave", (e, input) => {
+    // Export… › 4K's save: the same backstop (an export job copies only to a path from here).
+    if (VERIFY_EMAIL_TO_DOWNLOAD && !verifiedEmail()) throw new Error("Verify your email to download.");
+    return pickSave(win(e), { defaultName: str(obj(input, "save input").defaultName, "defaultName") });
+  });
   ipcMain.handle("files:exportInfo", (_e, input) => {
     const i = obj(input, "export info input");
     return exportInfo({ video: str(i.video, "video"), html: str(i.html, "html") });
@@ -97,8 +113,27 @@ export function registerIpc(): void {
     return addImage(id(i.projectId, "projectId"), id(i.demoId, "demoId"), ext, i.data instanceof ArrayBuffer ? i.data : fail("image data"));
   });
 
+  ipcMain.handle("music:list", () => db.listMusic());
+  ipcMain.handle("music:add", (_e, input) => {
+    const i = obj(input, "music");
+    const name = typeof i.name === "string" && i.name.length <= 255 ? i.name : fail("file name");
+    const data = i.data instanceof ArrayBuffer && i.data.byteLength <= 200 * 1024 * 1024 ? i.data : fail("music data");
+    return addMusic(name, data);
+  });
+  ipcMain.handle("music:rename", (_e, id, name) => renameMusic(trackId(id), typeof name === "string" ? name : fail("name")));
+  ipcMain.handle("music:remove", (_e, id) => removeMusic(trackId(id)));
+
+  ipcMain.handle("verify:status", () => verifiedEmail());
+  ipcMain.handle("verify:send", (_e, v) => sendLink(email(v)));
+  ipcMain.handle("verify:check", (_e, v) => checkLink(email(v)));
+
   ipcMain.handle("jobs:start", async (_e, kind, input) => {
     const [k, i] = await checkJob(kind, input);
+    // A user track must still have its file (removed from the library is fine: the demo keeps it).
+    if (isUserTrack(i.options.music)) {
+      const t = db.getMusic(i.options.music);
+      if (!t || !existsSync(t.file)) throw new Error("This track was removed from your music. Pick another in Audio.");
+    }
     return startJob(k, i, (e) => broadcast(Events.job, e));
   });
   ipcMain.handle("jobs:list", () => listJobs());

@@ -18,10 +18,11 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Box, CaptionFont, Options, Timeline } from "@shared/types";
 import { captionStyles } from "@shared/captions";
-import { renderSteps, SIZES } from "@shared/options";
+import { isUserTrack, renderSteps, SIZES } from "@shared/options";
+import { getMusic } from "../db";
 import { resourcesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
-import { mixAudio, prepareVoice, type Clip } from "./audio";
+import { mixAudio, prepareVoice, type Clip, type MusicBed } from "./audio";
 import { FULL, zoomRect } from "./zoom";
 
 const LIMIT_S = 330; // a demo that plays longer than this never finished
@@ -216,8 +217,9 @@ export type VideoResult = { video: string; thumb: string; frame: string; duratio
 /** `scale` 2: twice the format's size each way (4K: 3840×2160 for 16:9). */
 export type VideoOptions = { html: string; options: Options; out: string; scale?: number; progress?: string; signal?: AbortSignal };
 
-/** Renders a demo to an mp4, with thumb.jpg and frame.jpg next to it (in this process: the render CLI). */
-export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
+/** Renders a demo to an mp4, with thumb.jpg and frame.jpg next to it (in this process: the render CLI). `music`: the
+ *  bed for options.music, resolved by the CLI. */
+export async function renderVideo(o: VideoOptions, music: MusicBed | null): Promise<VideoResult> {
   const out = resolve(o.out);
   const dir = dirname(out);
   const files = { thumb: join(dir, "thumb.jpg"), frame: join(dir, "frame.jpg") };
@@ -302,7 +304,7 @@ export async function renderVideo(o: VideoOptions): Promise<VideoResult> {
     }
     signal?.throwIfAborted();
     const clicks = tl.pointer.filter((p) => p.type === "click").map((p) => p.time);
-    const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, music: options.music, signal, onMusic: () => step("Adding music") });
+    const audio = await mixAudio({ dir: tmp, duration: D, clips, clicks, music, signal, onMusic: () => step("Adding music") });
     if (audio) {
       const muxed = join(tmp, "muxed.mp4");
       await runFfmpeg(["-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-t", D.toFixed(3), "-movflags", "+faststart", muxed], signal);
@@ -384,6 +386,10 @@ export async function renderInChild(o: VideoOptions): Promise<VideoResult> {
   const args = ["video", resolve(o.html), "--options", optionsFile, "--out", out];
   if (o.progress) args.push("--progress", resolve(o.progress));
   if (o.scale) args.push("--scale", String(o.scale));
+  // The child has its own userData (no DB): a user track goes as its file and loudness. Without a row, the CLI says
+  // "music file not given".
+  const track = isUserTrack(o.options.music) ? getMusic(o.options.music) : null;
+  if (track) args.push("--music", track.file, "--music-lufs", String(track.lufs));
   const { code, stdout, stderr } = await runRenderCli(args, o.signal);
   const last = stdout.trim().split("\n").pop() ?? "";
   if (code === 0) {

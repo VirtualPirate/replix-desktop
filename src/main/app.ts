@@ -7,6 +7,7 @@ import { cancelAll } from "./claude";
 import { closeDb, openDb } from "./db";
 import { handleRxFile, registerRxFileScheme } from "./files";
 import { registerIpc } from "./ipc";
+import { gcMusic } from "./music";
 import { dbFile } from "./paths";
 
 const BG = "#0f0f10"; // --rx-bg (src/styles/tokens.css)
@@ -82,6 +83,11 @@ export function startApp() {
       dialog.showErrorBox("Replix can't open its data", `${dbFile()}\n\n${(e as Error)?.message ?? e}`);
       app.quit();
       return;
+    }
+    try {
+      gcMusic(); // removed tracks no demo picks any more
+    } catch (e) {
+      console.error("[music]", e);
     }
     handleRxFile();
     registerIpc();

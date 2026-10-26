@@ -13,6 +13,8 @@ export const versionDir = (projectId: string, demoId: string, version: number) =
 export const imagesDir = (projectId: string, demoId: string) => join(demoDir(projectId, demoId), "images");
 /** A version's 4K video (Export… › 4K), next to its index.html: a duplicate demo's versions share the original's. */
 export const export4kFile = (html: string) => join(dirname(html), "4k", "video.mp4");
+/** The user's own tracks: <id>.<ext> (music.add). */
+export const musicUserDir = () => join(userData(), "music");
 
 /** resources/ in dev (repo) and in a packaged app (process.resourcesPath). */
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));

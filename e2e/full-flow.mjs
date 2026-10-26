@@ -6,13 +6,15 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex]
+//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
+// The email-verification backend is a node:http fake (REPLIX_API_URL): e2e never calls api.replix.pro.
 // The fakes log every run to <out>/claude-runs.jsonl (REPLIX_FAKE_LOG, `agent` says which): the checks read it and job.json.
 import { createRequire } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,7 +61,24 @@ if (fake) {
   writeFileSync(join(codexHome, "skills", "mine", "SKILL.md"), "---\nname: mine\ndescription: a user skill\n---\n");
   writeFileSync(join(codexHome, "config.toml"), 'cli_auth_credentials_store = "keyring" # sign-in\nmodel = "o3"\n\n[model_providers.corp]\nbase_url = "https://llm.example.com/v1"\n\n[mcp_servers.x]\ncommand = "x"\n');
 }
-const ALL = "setup,project,rules,v1,v2,images,pills,length,model,fail,stop,style,narrow,download,menus,restart,codex";
+// The fake email-verification backend: POST sends the link (counted), which counts as clicked 2 s later (GET says verified).
+let linkSentAt = 0;
+let linkPosts = 0;
+const verifyApi = createServer((req, res) => {
+  const post = req.method === "POST";
+  if (post) {
+    linkSentAt = Date.now();
+    linkPosts++;
+  }
+  const email = new URL(req.url, "http://x").searchParams.get("email");
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(post ? { data: null, message: "Check your email", success: true } : { data: { email, verified: !!linkSentAt && Date.now() - linkSentAt >= 2000 }, message: "", success: true }));
+});
+await new Promise((r) => verifyApi.listen(0, "127.0.0.1", r));
+verifyApi.unref();
+/** VERIFY_EMAIL_TO_DOWNLOAD as built (src/shared/options.ts): off, Download saves with no dialog. */
+const verifyOn = /VERIFY_EMAIL_TO_DOWNLOAD = true;/.test(readFileSync(join(desktop, "src", "shared", "options.ts"), "utf8"));
+const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex";
 // --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
 const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
@@ -97,7 +116,7 @@ const consoleErrors = [];
 const mainErrors = [];
 /** `extra`: env on top (e.g. a CLI that isn't there); `dir`: another profile. */
 async function launch(extra = {}, dir = userData) {
-  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: dir, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce };
+  const env = { ...process.env, REPLIX_E2E: "1", REPLIX_USER_DATA: dir, REPLIX_PICK_FOLDER: target, REPLIX_SAVE_DIR: saves, REPLIX_FAKE_LOG: runsLog, REPLIX_FAKE_FAIL_ONCE: failOnce, REPLIX_FAKE_HANG_ONCE: hangOnce, REPLIX_FAKE_REPLY_ONCE: replyOnce, REPLIX_API_URL: `http://127.0.0.1:${verifyApi.address().port}` };
   delete env.REPLIX_MODEL;
   // Both fakes: a --fake run must never reach the real `codex` this machine may have.
   if (fake) Object.assign(env, { REPLIX_CLAUDE_BIN: join(desktop, "e2e", "fake-claude.mjs"), REPLIX_CODEX_BIN: join(desktop, "e2e", "fake-codex.mjs"), CODEX_HOME: codexHome });
@@ -109,8 +128,9 @@ async function launch(extra = {}, dir = userData) {
   app.process().stderr?.on("data", (d) => {
     const lines = (partial + d).split("\n");
     partial = lines.pop();
-    // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected; exceptions from main are.
-    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected,
+    // nor the file the music phase adds that isn't audio; exceptions from main are.
+    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)|'music:add': Error: Couldn't read this file/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -145,6 +165,8 @@ const effortButton = () => page.getByRole("button", { name: / effort$/ });
 /** The fake's argv carries `--effort <level>`. */
 const effortArg = (r) => r?.argv?.[r.argv.indexOf("--effort") + 1] === r?.effort && r?.effort;
 const tab = (name) => tools().getByRole("tab", { name, exact: true }).click();
+/** A row of the Audio tab's Music list. */
+const trackRadio = (name) => tools().getByRole("radiogroup", { name: "Music track" }).getByRole("radio", { name, exact: true });
 /** A pill is yellow when its border is the --rx-changed colour. */
 const yellow = async (name) => (await sleep(400), (await pill(name).evaluate((el) => getComputedStyle(el).borderTopColor)) === "rgb(245, 197, 66)"); // after the border transition
 const pillText = (name) => pill(name).innerText().then((t) => t.replace(/\s+/g, " ").trim());
@@ -227,25 +249,32 @@ const run = {
     await openDemo();
     check("before v1: Send is off without text", await sendButton().isDisabled());
     await tab("Audio");
-    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Pulse" });
+    await trackRadio("Pulse").click();
     check("before v1: a picked option turns its pill yellow", await yellow("Music"), await pillText("Music"));
     check("before v1: a yellow pill alone doesn't turn Send on", await sendButton().isDisabled());
-    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Soft focus" });
+    await trackRadio("Soft focus").click();
     check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
-    // Audio previews: a play button beside each menu, one sound at a time, never an option change.
+    // Audio previews: the voice's play button and one on every track row, one sound at a time, never an option change.
     const playVoice = () => tools().getByRole("button", { name: "Play voice sample", exact: true });
-    const playTrack = () => tools().getByRole("button", { name: "Play track", exact: true });
+    const playPulse = () => tools().getByRole("button", { name: "Play Pulse", exact: true });
     const stopSample = () => tools().getByRole("button", { name: "Stop", exact: true });
     const sampleTime = () => tools().getByText(/^\d:\d\d \/ \d:\d\d$/);
     const voicePill = [await pillText("Voice"), await yellow("Voice")].join();
+    const musicPill = [await pillText("Music"), await yellow("Music")].join();
     await playVoice().click();
     check("voice sample: its button becomes Stop and the time shows", (await stopSample().count()) === 1 && (await playVoice().count()) === 0 && (await sampleTime().isVisible()));
     const ran = await until(async () => /^0:0[1-9]/.test(await sampleTime().innerText()), { timeout: 4000, what: "sample time" }).catch(() => false);
     check("the voice sample plays (its time runs)", ran, await sampleTime().innerText().catch(() => "no time line"));
-    await playTrack().click();
-    check("playing the track stops the voice", (await playVoice().count()) === 1 && (await playTrack().count()) === 0 && (await stopSample().count()) === 1);
+    await playPulse().click();
+    check("playing a track stops the voice", (await playVoice().count()) === 1 && (await playPulse().count()) === 0 && (await stopSample().count()) === 1);
+    const counting = await until(async () => /\b0:1[0-4]\b/.test(await trackRadio("Pulse").innerText()), { timeout: 4000, what: "the row's countdown" }).catch(() => false);
+    check("a playing row counts down its 15 s", counting, await trackRadio("Pulse").innerText());
+    check("playing a track doesn't pick it", (await trackRadio("Pulse").getAttribute("aria-checked")) === "false" && [await pillText("Music"), await yellow("Music")].join() === musicPill, musicPill);
+    await playVoice().click();
+    check("playing the voice stops the track", (await playPulse().count()) === 1 && (await stopSample().count()) === 1 && (await sampleTime().isVisible()));
+    await playPulse().click();
     await stopSample().click();
-    check("a second press stops the track", (await stopSample().count()) === 0 && (await playTrack().count()) === 1 && (await sampleTime().count()) === 0);
+    check("a second press stops the track", (await stopSample().count()) === 0 && (await playPulse().count()) === 1 && (await sampleTime().count()) === 0);
     check("no sample failed to play", !/Couldn't play/.test(await tools().innerText()));
     check("playing a sample leaves the Voice pill as it was", [await pillText("Voice"), await yellow("Voice")].join() === voicePill, voicePill);
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
@@ -428,6 +457,131 @@ const run = {
     await tools().getByRole("radiogroup", { name: "Format" }).getByRole("radio", { name: "16:9" }).click();
   },
 
+  async music() {
+    // A 12 s and a 4 s tone (the bundled ffmpeg), and a text file named .mp3.
+    const ffmpeg = require("ffmpeg-static");
+    const tone = (name, secs) => {
+      execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `sine=frequency=440:duration=${secs}`, join(out, name)]);
+      return join(out, name);
+    };
+    const [long, short, bad] = [tone("brand-theme.wav", 12), tone("sting.wav", 4), join(out, "notes.mp3")];
+    writeFileSync(bad, "These are notes, not audio.");
+    /** Add music in the toolbar, answered with `file` (the input isn't in the DOM). */
+    const addFile = async (file) => {
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("header").getByRole("button", { name: "Add music" }).click()]);
+      await chooser.setFiles(file);
+    };
+    /** A track's row of Yours (not the one while it's being added). */
+    const row = (name) => page.getByRole("main").getByRole("row").filter({ hasText: name }).filter({ hasNotText: "Adding…" });
+    const menuOf = async (name, item) => {
+      await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
+      await page.getByRole("menuitem", { name: item, exact: true }).click();
+    };
+
+    await page.evaluate(() => (location.hash = "#/"));
+    await page.getByRole("navigation", { name: "Sidebar" }).getByRole("link", { name: /^Music/ }).click();
+    await until(async () => page.url().endsWith("#/music"), { timeout: 5000, what: "the Music page" });
+    await sleep(300);
+    await shot("14a-music-empty");
+    const text = await page.locator("main").innerText();
+    check("Music page: nothing of yours yet, Add your own music; the library's 4 tracks", /Add your own music/.test(text) && ["Soft focus", "Calm drive", "Bright start", "Pulse"].every((t) => text.includes(t)), text.replace(/\s+/g, " ").slice(0, 200));
+    await addFile(long);
+    await until(async () => (await row("brand-theme").count()) === 1, { timeout: 30_000, what: "the added track's row" }).catch(() => {});
+    check("an added track is a row of Yours, 0:12 long", (await row("brand-theme").count()) === 1 && /0:12/.test(await row("brand-theme").innerText()), await row("brand-theme").innerText().catch(() => "no row"));
+    await addFile(bad);
+    const banner = page.getByRole("main").getByRole("alert");
+    await until(async () => (await banner.count()) === 1, { timeout: 30_000, what: "the error banner" }).catch(() => {});
+    check("a file that isn't audio: a banner says Couldn't read this file", /notes\.mp3 wasn't added\. Couldn't read this file\./.test(await banner.innerText().catch(() => "")), await banner.innerText().catch(() => "no banner"));
+    await shot("14b-music-failed");
+    await banner.getByRole("button", { name: "Dismiss" }).click();
+    check("Dismiss takes the banner away", (await banner.count()) === 0);
+    await menuOf("brand-theme", "Rename");
+    await page.getByRole("dialog", { name: "Rename track" }).getByRole("textbox", { name: "Track name" }).fill("Brand theme");
+    await page.keyboard.press("Enter");
+    await until(async () => (await row("Brand theme").count()) === 1, { timeout: 5000, what: "the renamed row" }).catch(() => {});
+    check("Rename: the row shows the new name", (await row("Brand theme").count()) === 1);
+    await menuOf("Brand theme", "Make default");
+    const id = await until(async () => (await db()).settings.defaultMusic, { timeout: 5000, what: "the default saved" }).catch(() => null);
+    check("Make default: its row has the Default badge, the default is saved", /Default/.test(await row("Brand theme").innerText()) && /^u-/.test(id ?? ""), id);
+    await shot("14c-music");
+
+    // In the demo: listed under Yours, picked, rendered.
+    await openDemo();
+    await tab("Audio");
+    const mine = trackRadio("Brand theme");
+    check("the Audio tab lists it under Yours (Added · WAV)", (await mine.count()) === 1 && /Added · WAV/.test(await mine.innerText()));
+    await mine.click();
+    check("picking it: the Music pill shows its name and is yellow", (await pillText("Music")) === "Music Brand theme" && (await yellow("Music")), await pillText("Music"));
+    await shot("14d-audio-tab");
+    const before = (await demo()).versions.length;
+    await sendButton().click();
+    const d = await until(async () => {
+      const x = await demo();
+      return x.versions.length > before && !(await jobsRunning()) && x;
+    }, { timeout: 3 * 60_000, every: 700, what: "the version with the track" });
+    const v = latest(d);
+    const streams = ffprobe(v.video).streams.map((x) => x.codec_type);
+    check("the settings-only render with it has an audio stream, and its music went in", v.options.music === id && streams.includes("audio") && readFileSync(join(versionDir(d, v.number), "progress.jsonl"), "utf8").includes('"Adding music"'), streams.join());
+
+    // Remove it on the Music page: this demo keeps it.
+    await tools().getByRole("link", { name: "Manage music…" }).click();
+    await until(async () => page.url().endsWith("#/music"), { timeout: 5000, what: "Manage music… opens the Music page" });
+    await menuOf("Brand theme", "Remove…");
+    const dialog = page.getByRole("dialog", { name: "Remove “Brand theme”?" });
+    check("Remove…: the dialog says 1 demo uses it", /1 demo use/.test(await dialog.innerText()), await dialog.innerText());
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await until(async () => (await row("Brand theme").count()) === 0, { timeout: 5000, what: "the row gone" }).catch(() => {});
+    const kept = (await page.evaluate(() => window.replix.music.list())).find((t) => t.id === id);
+    check("removed: off the page, the default cleared, its file kept (a demo picks it)", (await row("Brand theme").count()) === 0 && (await db()).settings.defaultMusic === null && kept?.removed === true && existsSync(kept.file));
+    Object.assign(state, { removedTrack: kept });
+    saveState();
+    await openDemo();
+    await tab("Audio");
+    check("the demo's Audio tab still shows it, Removed from your music, picked", /Removed from your music/.test(await mine.innerText().catch(() => "")) && (await mine.getAttribute("aria-checked").catch(() => null)) === "true");
+    await shot("14e-removed-in-use");
+
+    // A new demo starts with Soft focus again (the default was cleared); then it goes (menus counts the demos).
+    await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
+    await sleep(600);
+    await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
+    await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !page.url().endsWith(d.id), { what: "the new demo" });
+    const newId = page.url().split("/").pop();
+    check("a new demo starts with Soft focus again", (await pillText("Music")) === "Music Soft focus", await pillText("Music"));
+    const name = (await until(async () => (await db()).demos.find((x) => x.id === newId), { what: "the new demo saved" })).name;
+    await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
+    await sleep(600);
+    await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await until(async () => !(await db()).demos.some((x) => x.id === newId), { what: "the new demo deleted" });
+
+    // A short track loops in the render: its row says so.
+    await page.evaluate(() => (location.hash = "#/music"));
+    await until(async () => page.url().endsWith("#/music"), { timeout: 5000, what: "the Music page" });
+    await addFile(short);
+    await until(async () => (await row("sting").count()) === 1, { timeout: 30_000, what: "the short track's row" }).catch(() => {});
+    check("a 4 s track's row says loops", /loops/.test(await row("sting").innerText().catch(() => "")), await row("sting").innerText().catch(() => "no row"));
+    await shot("14f-music-loops");
+
+    // A long list (it scrolls): the picked track, the library's last, is in view when the Audio tab opens.
+    for (const n of ["intro", "outro", "jingle"]) {
+      await addFile(tone(`${n}.wav`, 6));
+      await until(async () => (await row(n).count()) === 1, { timeout: 30_000, what: `${n}'s row` }).catch(() => {});
+    }
+    await openDemo();
+    await tab("Audio");
+    await trackRadio("Pulse").click();
+    await tab("Video");
+    await tab("Audio");
+    const view = await trackRadio("Pulse").evaluate((r) => {
+      const box = r.closest('[role="radiogroup"]').parentElement;
+      const [b, p] = [box.getBoundingClientRect(), r.getBoundingClientRect()];
+      return { scrolls: box.scrollHeight > box.clientHeight, inView: p.top >= b.top && p.bottom <= b.bottom };
+    });
+    check("a long track list scrolls, and the picked track starts in view", view.scrolls && view.inView, JSON.stringify(view));
+    await openDemo();
+  },
+
   async length() {
     await openDemo();
     const n = runs().length;
@@ -505,7 +659,7 @@ const run = {
     writeFileSync(failOnce, "");
     const n = d0.versions.length;
     await tools().getByRole("tab", { name: "Audio" }).click();
-    await tools().getByLabel("Track", { exact: true }).selectOption({ label: "Calm drive" });
+    await trackRadio("Calm drive").click();
     await composer().fill("Add a pricing screen.");
     await sendButton().click();
     await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });
@@ -772,13 +926,37 @@ const run = {
     const dialog = () => page.getByRole("dialog", { name: `Export v${v.number}` });
     const radio = (name) => dialog().getByRole("radiogroup", { name: "Resolution" }).getByRole("radio", { name, exact: true });
     const exportButton = () => preview().getByRole("button", { name: "Export…" });
+    const hd = (f) => f.endsWith(`-v${v.number}.mp4`);
+    /** Save… on the open dialog, and its HD mp4 in saves/ (an earlier one is removed first). */
+    const saveHd = async () => {
+      for (const f of readdirSync(saves).filter(hd)) rmSync(join(saves, f));
+      await dialog().getByRole("button", { name: "Save…" }).click();
+      return until(async () => readdirSync(saves).find(hd), { timeout: 15_000, what: "saved mp4" }).catch(() => null);
+    };
     // 1: HD, checked every time the dialog opens, saves the mp4.
     await exportButton().click();
     check("Export… opens Export v<N> with HD checked", (await dialog().isVisible()) && (await radio("HD").getAttribute("aria-checked")) === "true");
     await shot("14b-export-dialog");
-    await dialog().getByRole("button", { name: "Save…" }).click();
-    const file = await until(async () => readdirSync(saves).find((f) => f.endsWith(`-v${v.number}.mp4`)), { timeout: 15_000, what: "saved mp4" });
-    check("Export… › HD saves the latest version's mp4", !!file, file);
+    // The account phase may have verified an email already: then Save… never shows the verify dialog.
+    const verified = verifyOn && (await page.evaluate(() => window.replix.verify.status()));
+    if (verified) log(`already verified (${verified}): no verify dialog`);
+    else if (verifyOn) {
+      const verify = () => page.getByRole("dialog");
+      const saved = saveHd();
+      await verify().getByRole("heading", { name: "Verify your email to download" }).waitFor({ timeout: 5000 });
+      check("Export… › HD, not verified: the Verify your email dialog", true);
+      await shot("35-verify-email");
+      await verify().getByLabel("Email").fill("e2e@replix.test");
+      await verify().getByRole("button", { name: "Send link" }).click();
+      await verify().getByRole("heading", { name: "Check your inbox" }).waitFor({ timeout: 10_000 });
+      check("Send link: Check your inbox", true);
+      await shot("36-verify-inbox");
+      const file = await saved;
+      check("the link clicked: the dialog closes and the mp4 saves", !!file && (await verify().count()) === 0, file);
+      await exportButton().click();
+    }
+    const file = await saveHd();
+    check("Export… › HD saves the latest version's mp4 with no verify dialog", !!file && (await page.getByRole("dialog").count()) === 0, file);
     // 2: 4K, followed as a card in the chat; Send stays on meanwhile.
     await exportButton().click();
     await radio("4K").click();
@@ -801,6 +979,57 @@ const run = {
     await shot("14d-export-ready");
     await dialog().getByRole("button", { name: "Cancel" }).click();
     check("Cancel closes the dialog", await until(async () => (await dialog().count()) === 0, { timeout: 5000, what: "dialog closed" }).catch(() => false));
+  },
+
+  // Settings › Account: the verify dialog with Settings wording (Verify email, Change email); nothing downloads.
+  async account() {
+    const sidebar = () => page.getByRole("navigation", { name: "Sidebar" });
+    const main = () => page.getByRole("main");
+    const dialog = () => page.getByRole("dialog");
+    const status = () => page.evaluate(() => window.replix.verify.status());
+    const text = async (l) => (await l.innerText()).replace(/\s+/g, " ");
+    const closed = () => dialog().waitFor({ state: "hidden", timeout: 15_000 }).then(() => true, () => false);
+    const savesLine = "The video saves when you do.";
+    await page.evaluate(() => (location.hash = "#/"));
+    await sleep(500);
+    const link = sidebar().getByRole("link", { name: "Account", exact: true });
+    if (!verifyOn) return void check("VERIFY_EMAIL_TO_DOWNLOAD off: no Account link in the sidebar", (await link.count()) === 0 && (await sidebar().getByRole("link", { name: "Agents" }).isVisible()));
+    await link.click();
+    await main().getByRole("heading", { name: "Account", exact: true }).waitFor({ timeout: 5000 });
+    check("the sidebar's Account link: the Account page", true);
+    if (!(await status())) {
+      await main().getByText("No email yet").waitFor({ timeout: 5000 });
+      check("not verified: No email yet", true);
+      await shot("37-account-unverified");
+      const mp4s = readdirSync(saves).filter((f) => f.endsWith(".mp4")).length;
+      await main().getByRole("button", { name: "Verify email" }).click();
+      await dialog().getByRole("heading", { name: "Verify your email", exact: true }).waitFor({ timeout: 5000 });
+      check("Verify email: the Verify your email dialog, without Download's line", (await dialog().getByText(savesLine).count()) === 0);
+      await dialog().getByLabel("Email").fill("settings@replix.test");
+      await dialog().getByRole("button", { name: "Send link" }).click();
+      await dialog().getByRole("heading", { name: "Check your inbox" }).waitFor({ timeout: 10_000 });
+      check("Send link: Check your inbox, without Download's line", (await dialog().getByText(savesLine).count()) === 0);
+      const shut = await closed();
+      await sleep(1000); // a Download would have saved by now
+      check("the link clicked: the dialog closes, the card shows the email and Change email, nothing saves",
+        shut && (await main().getByText("settings@replix.test").isVisible()) && (await main().getByRole("button", { name: "Change email" }).isVisible()) && readdirSync(saves).filter((f) => f.endsWith(".mp4")).length === mp4s,
+        await text(main()));
+    }
+    const current = await status();
+    await shot("38-account-verified");
+    await main().getByRole("button", { name: "Change email" }).click();
+    await dialog().getByRole("heading", { name: "Change your email" }).waitFor({ timeout: 5000 });
+    check("Change email: the Change your email dialog, empty, names the current email",
+      (await dialog().innerText()).includes(current) && (await dialog().getByLabel("Email").inputValue()) === "", await text(dialog()));
+    await shot("39-account-change");
+    await dialog().getByLabel("Email").fill("new@replix.test");
+    await dialog().getByRole("button", { name: "Send link" }).click();
+    check("the new email verified: the card shows it", (await closed()) && (await main().getByText("new@replix.test").isVisible()), await text(main()));
+    const posts = linkPosts;
+    await main().getByRole("button", { name: "Change email" }).click();
+    await dialog().getByLabel("Email").fill("new@replix.test");
+    await dialog().getByRole("button", { name: "Send link" }).click();
+    check("Change email to the current one: the dialog closes, nothing is sent", (await closed()) && linkPosts === posts, `${linkPosts - posts} sent`);
   },
 
   async menus() {
@@ -861,6 +1090,13 @@ const run = {
     check("versions and chat survive a restart", d.versions.length === before.versions.length && d.chat.length === before.chat.length);
     check("toolbar reads the latest version after a restart", new RegExp(`\\bv${latest(d).number}\\b`).test(await toolbarTag()));
     check("no interrupted run after a clean restart", !d.chat.some((m) => m.role === "error" && /interrupted/.test(m.text)));
+    // The track the music phase removed: a launch deletes it (row and file) once no demo picks it.
+    const t = state.removedTrack;
+    if (t) {
+      const picked = (await db()).demos.some((x) => x.options.music === t.id);
+      const listed = (await page.evaluate(() => window.replix.music.list())).some((x) => x.id === t.id);
+      check(`launch: a removed track ${picked ? "a demo still picks stays" : "no demo picks is gone, row and file"}`, picked ? listed && existsSync(t.file) : !listed && !existsSync(t.file));
+    }
   },
 
   async codex() {

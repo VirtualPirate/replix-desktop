@@ -1,5 +1,5 @@
-// The video's audio track: the voice (Kokoro TTS, one clip per caption), a bundled music bed, click
-// sounds. Mixed with ffmpeg.
+// The video's audio track: the voice (Kokoro TTS, one clip per caption), a music bed (bundled, or one of the
+// user's tracks), click sounds. Mixed with ffmpeg.
 //
 // TTS: kokoro-js (Kokoro-82M, ONNX q8) runs in this process (render mode). The model (~90 MB) ships
 // in resources/models (scripts/fetch-model.mjs) and is never downloaded; synthesized clips are cached
@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { Music, Timeline, Voice } from "@shared/types";
 import { modelsDir, musicDir, voiceSamplesDir } from "../paths";
 import { ffmpegPath, runFfmpeg } from "./ffmpeg";
@@ -28,7 +28,8 @@ const MAX_TEMPO = 1.35;
  * are pre-rendered variants of those files (seek + tempo/EQ already baked into the mp3).
  * `lufs`: integrated loudness of the first 120 s (ffmpeg ebur128); measure again when a file changes.
  */
-const TRACKS: Record<Exclude<Music, "off">, { file: string; lufs: number }> = {
+type Bundled = Exclude<Music, "off" | `u-${string}`>;
+const TRACKS: Record<Bundled, { file: string; lufs: number }> = {
   "soft-focus": { file: "paulyudin-background-background-music-574010.mp3", lufs: -11.5 },
   "calm-drive": { file: "calm-drive.mp3", lufs: -11.7 },
   "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", lufs: -11.6 },
@@ -39,9 +40,15 @@ const TRACKS: Record<Exclude<Music, "off">, { file: string; lufs: number }> = {
  *  (resources/voice-samples) or a track. Null for an unknown kind or id. */
 export function sampleFile(kind: string, id: string): string | null {
   if (kind === "voice" && Object.hasOwn(VOICES, id)) return join(voiceSamplesDir(), `${id}.mp3`);
-  if (kind === "music" && Object.hasOwn(TRACKS, id)) return join(musicDir(), TRACKS[id as keyof typeof TRACKS].file);
+  if (kind === "music" && Object.hasOwn(TRACKS, id)) return join(musicDir(), TRACKS[id as Bundled].file);
   return null;
 }
+
+/** A music bed: the file and its integrated loudness (LUFS), which levels it in the mix. */
+export type MusicBed = { file: string; lufs: number };
+
+/** A bundled track's bed. A user track's comes from the app (render CLI --music, --music-lufs). */
+export const bundledMusic = (id: Bundled): MusicBed => ({ file: join(musicDir(), TRACKS[id].file), lufs: TRACKS[id].lufs });
 
 /** Cache shared by the app and render-mode processes (their userData differ). */
 const cacheDir = () =>
@@ -103,12 +110,38 @@ function wavSeconds(file: string): number {
 
 /* ---------------- mix ---------------- */
 
-/** Integrated loudness via ffmpeg's ebur128 summary (stderr). */
-function lufs(file: string): number | null {
-  const r = spawnSync(ffmpegPath(), ["-hide_banner", "-nostats", "-i", file, "-af", "ebur128=framelog=quiet", "-f", "null", "-"], { encoding: "utf8", maxBuffer: 1 << 24 });
-  const m = /Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+) LUFS/.exec(r.stderr ?? "");
+const EBUR128 = (file: string) => ["-hide_banner", "-nostats", "-i", file, "-vn", "-af", "ebur128=framelog=quiet", "-f", "null", "-"];
+
+/** The integrated loudness in ebur128's summary (ffmpeg's stderr); null when silent (≤ -70) or missing. */
+function loudness(stderr: string): number | null {
+  const m = /Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+) LUFS/.exec(stderr);
   const v = m ? parseFloat(m[1]) : NaN;
   return Number.isFinite(v) && v > -70 ? v : null;
+}
+
+/** Integrated loudness via ffmpeg's ebur128 summary (stderr). */
+const lufs = (file: string) => loudness(spawnSync(ffmpegPath(), EBUR128(file), { encoding: "utf8", maxBuffer: 1 << 24 }).stderr ?? "");
+
+/** A file the user adds: its length and loudness in one async ffmpeg run (the app process: never spawnSync). Null when
+ *  ffmpeg can't read it, it has no duration or it is silent. */
+export function probeAudio(file: string): Promise<{ duration: number; lufs: number } | null> {
+  return new Promise((done) => {
+    const p = spawn(ffmpegPath(), EBUR128(file), { stdio: ["ignore", "ignore", "pipe"] });
+    // `Duration:` is in the header, the summary at the end: keep both ends of a long log (a damaged file's errors).
+    let head = "";
+    let tail = "";
+    p.stderr.on("data", (d) => {
+      if (head.length < 1 << 16) head += d;
+      tail = (tail + d).slice(-(1 << 16));
+    });
+    p.on("error", () => done(null));
+    p.on("close", (code) => {
+      const m = /Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)/.exec(head);
+      const duration = m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 0;
+      const l = loudness(tail);
+      done(code === 0 && duration > 0 && l !== null ? { duration, lufs: l } : null);
+    });
+  });
 }
 
 /** A short soft click, generated once. */
@@ -135,7 +168,7 @@ export async function mixAudio(o: {
   duration: number;
   clips: Clip[];
   clicks: number[];
-  music: Music;
+  music: MusicBed | null;
   signal?: AbortSignal;
   /** Called when the music goes in. */
   onMusic?: () => void;
@@ -165,8 +198,7 @@ export async function mixAudio(o: {
     await runFfmpeg([...args, "-filter_complex", `${chains.join(";")};${silence(D, "mono")}[sil];[sil]${ins}amix=inputs=${o.clips.length + 1}:duration=first:normalize=0:dropout_transition=0,atrim=0:${n3(D)}[out]`, "-map", "[out]", "-ar", "48000", narr], o.signal);
   }
 
-  const track = o.music === "off" ? null : TRACKS[o.music];
-  const music = track && join(musicDir(), track.file);
+  const music = o.music?.file;
   if (music) {
     o.onMusic?.();
     if (!existsSync(music)) throw new Error(`music file not found: ${music}`);
@@ -186,7 +218,7 @@ export async function mixAudio(o: {
     buses.push("[narr]");
   }
   if (music) {
-    const gain = (narr ? -22 : -18) - track!.lufs;
+    const gain = (narr ? -22 : -18) - o.music!.lufs;
     args.push("-stream_loop", "-1", "-i", music);
     let f = `[${idx++}:a]atrim=0:${n3(D)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${gain.toFixed(2)}dB`;
     if (narr) {

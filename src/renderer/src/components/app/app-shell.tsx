@@ -1,16 +1,19 @@
 import type { ReactNode } from "react";
-import { Archive, Command as CommandIcon, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
+import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow, User } from "@phosphor-icons/react/ssr";
+import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
 import { stop } from "@/lib/orchestrator";
+import { pickMusic } from "@/lib/music";
 import { useLayout } from "@/lib/layout";
 import { checkForUpdates, useUpdates } from "@/lib/updates";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { keepFocus } from "@/lib/focus";
 import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
-import { ButtonLink, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { VerifyEmailDialog } from "@/components/workspace/verify-email";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
 
@@ -18,7 +21,7 @@ import { isOpenRoute } from "./setup-gate";
 // over the detail, on Projects, a project and Settings. Onboarding, setup
 // and the demo workspace (which has its own split: chat | preview | tools)
 // render without it. The frame also owns the app's
-// commands (the menu bar, see lib/commands.ts) and the command menu.
+// commands (the menu bar, see lib/commands.ts), the command menu and the verify-email dialog.
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
@@ -88,6 +91,7 @@ function SidebarNav() {
   const path = usePathname();
   const params = useSearchParams();
   const projects = useStore((s) => s.projects);
+  const tracks = useStore((s) => s.tracks.filter((t) => !t.removed).length);
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = projects.find((p) => p.id === projectId);
   const archivedView = path === "/" ? params.get("view") === "archived" : !!project?.archived;
@@ -102,7 +106,14 @@ function SidebarNav() {
           { href: "/?view=archived", label: "Archived", icon: <Archive aria-hidden="true" weight="bold" className={icon} />, count: projects.filter((p) => p.archived).length, current: onProjects && archivedView },
         ]}
       />
-      <NavSection title="Settings" items={[{ href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" }]} />
+      <NavSection title="Library" items={[{ href: "/music", label: "Music", icon: <MusicNotes aria-hidden="true" weight="bold" className={icon} />, count: tracks, current: path === "/music" }]} />
+      <NavSection
+        title="Settings"
+        items={[
+          { href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" },
+          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ href: "/settings/account", label: "Account", icon: <User aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings/account" }] : []),
+        ]}
+      />
     </nav>
   );
 }
@@ -139,7 +150,15 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
   const path = usePathname();
   const projectId = path.match(/^\/p\/([^/]+)/)?.[1];
   const project = useStore((s) => s.projects.find((p) => p.id === projectId));
-  const crumb = project ? { href: `/p/${project.id}`, label: project.name } : path.startsWith("/settings") ? { href: "/settings", label: "Settings" } : path === "/new" ? { href: "/new", label: "New project" } : { href: "/", label: "Projects" };
+  const crumb = project
+    ? { href: `/p/${project.id}`, label: project.name }
+    : path.startsWith("/settings")
+      ? { href: "/settings", label: "Settings" }
+      : path === "/new"
+        ? { href: "/new", label: "New project" }
+        : path === "/music"
+          ? { href: "/music", label: "Music" }
+          : { href: "/", label: "Projects" };
   // macOS: the traffic lights sit over the sidebar while it's open, else over the toolbar.
   const mac = isApple();
   return (
@@ -180,6 +199,11 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
           <ButtonLink href="/new" data-cmd="new-project" icon={<Plus aria-hidden="true" weight="bold" className="size-3.5" />}>
             New project
           </ButtonLink>
+        ) : null}
+        {path === "/music" ? (
+          <Button icon={<Plus aria-hidden="true" weight="bold" className="size-3.5" />} onClick={pickMusic}>
+            Add music
+          </Button>
         ) : null}
         <CommandButton />
       </div>
@@ -287,6 +311,7 @@ function AppCommands() {
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
           { id: "go.agents", menu: "Go", label: "Agents", run: () => navigate("/settings") },
+          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ id: "go.account", menu: "Go", label: "Account", run: () => navigate("/settings/account") } satisfies Command] : []),
         ] satisfies Command[])
       : []),
   ];
@@ -303,6 +328,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <>
       <AppCommands />
+      {/* Export…'s verify dialog: from the preview, the menu bar and ⌘K alike, and Settings › Account. */}
+      <VerifyEmailDialog />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
       {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && agent ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}

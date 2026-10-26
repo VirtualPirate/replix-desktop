@@ -35,7 +35,9 @@ desktop/
 ## Process model
 
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
-  versions), the agents' CLIs (`cli`: Claude Code, `codex`) and the remembered model and effort. It is the single writer of project/demo rows: `lib/db-sync.ts`
+  versions), the agents' CLIs (`cli`: Claude Code, `codex`), the remembered model and effort, the default track
+  (`defaultMusic`) and the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
+  saved). It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
@@ -74,19 +76,24 @@ desktop/
 ## IPC
 
 Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespace>:<method>"`, e.g.
-`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url` is implemented in preload without IPC. Never expose
+`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url` and `e2e` are implemented in preload without IPC. Never expose
 `ipcRenderer` itself. Links (`target="_blank"`, navigations) leave for the default browser (http(s)/mailto only).
 
 | Method | |
 |---|---|
 | `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
-| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort }` |
+| `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
-| `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>` |
-| `files.pickSave({ defaultName })` | Export… › 4K: the save dialog only (Downloads by default), the picked path or null. Main remembers each path it returns; `jobs:start` takes an export's `to` only if remembered, once |
+| `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>`. With `VERIFY_EMAIL_TO_DOWNLOAD` on and no verified email it throws `Verify your email to download.` (a backstop: the renderer's Export… opens the verify dialog first) |
+| `files.pickSave({ defaultName })` | Export… › 4K: the save dialog only (Downloads by default), the picked path or null. Main remembers each path it returns; `jobs:start` takes an export's `to` only if remembered, once. The same verify backstop as `files.save` |
 | `files.exportInfo({ video, html })` | the Export… dialog's sizes: `{ hdBytes, fourK }`, the version's mp4 and its kept `4k/video.mp4` (`{ path, bytes }` or null); both paths under `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
+| `music.list()` | the user's tracks (`UserTrack`), removed ones too (a demo may still pick one), in the order added |
+| `music.add({ name, data })` | a picked or dropped file (`name`: its file name, ≤ 255 characters, extension mp3, wav, m4a, ogg or flac in any case; `data` ≤ 200 MB) copied to `<userData>/music/<id>.<ext>` (`id` = `u-` + a UUID), then one async ffmpeg run reads its `Duration:` and ebur128 integrated loudness. A bad extension, an ffmpeg failure, no duration or a silent file (≤ -70 LUFS) deletes the copy and throws `Couldn't read this file. Use an MP3, WAV, M4A, OGG or FLAC file.`; returns the new `UserTrack` |
+| `music.rename(id, name)` | trimmed, 1–120 characters, else `Invalid name`; returns the `UserTrack` |
+| `music.remove(id)` | marks it `removed`, then the music GC (below) |
+| `verify.status()` / `send(email)` / `check(email)` | Verify email to download (`VERIFY_EMAIL_TO_DOWNLOAD` in `src/shared/options.ts`; `main/verify.ts`, the renderer's dialog `components/workspace/verify-email.tsx`, which Export…'s Save… opens (HD, a made 4K or a new 4K: the save goes on once verified) and Settings › Account (`app/settings/account/page.tsx`) opens too: Verify email, Change email). Main calls the backend at `REPLIX_API_URL` (default `https://api.replix.pro`), 10 s timeout. `status`: this computer's verified email or null (the renderer asks once). `send`: `POST /api/email-verification` `{ email }` (a magic link); throws the dialog's line: offline/timeout, 400 (bad address), 429 (`Too many tries. Try again in …`, from `details.retryAfterSeconds`), else send failed. `check`: `GET /api/email-verification?email=`, its `data.verified`, false on any failure; true saves the email (settings key `verifiedEmail`). `email`: a string ≤ 254 characters, trimmed and lower-cased by main |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make`, `render` and `export` jobs (deleting a demo or project stops its jobs, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's (or export card's) job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
@@ -97,22 +104,28 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 folder), every option (`checkOptions`), history ≤ 5 prompts, `previous`, every `images` path and an export's `html` inside `<userData>`,
 an export's `to` one that `files.pickSave` returned (once). `files:addImage` checks the ids
 and that `type` is one of `IMAGE_TYPES` (png, jpeg, gif, webp: it picks the extension). `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
-is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model` or `effort`.
+is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model`, `effort` or `defaultMusic` (null or
+a valid `music` option). A `music` option is a `TRACKS` id or a user track's id, `/^u-[A-Za-z0-9-]{1,64}$/` (shape only:
+the render CLI can't see the library). `jobs:start` also needs a user track's row and its file (removed from the
+library is fine), else it throws `This track was removed from your music. Pick another in Audio.`. `music:rename` and
+`music:remove` check the id's shape.
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
 `PRAGMA user_version` is the schema version. `db/migrations.ts` is an ordered array of SQL strings; on open, every
 migration with index ≥ user_version runs in a transaction and bumps user_version. Add a migration to change the
-schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs).
+schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs);
+migration 3 added `music`.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic; verifiedEmail (main writes it: verify.check; not in db.load, refused by db.save)
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   data TEXT NOT NULL);                                                   -- JSON Demo
 CREATE INDEX demos_project ON demos(project_id);
+CREATE TABLE music (id TEXT PRIMARY KEY, data TEXT NOT NULL);             -- JSON UserTrack: main writes these (music:*), never db.save
 ```
 
 `load(save(x))` deep-equals `x` (rows in insertion order). A removal in `db.save` also deletes the files, after the
@@ -120,11 +133,19 @@ commit: `projects/<projectId>/demos/<demoId>/` for a demo (and the folders its v
 `projects/<projectId>/` for a project, each unless a remaining demo still points into it (Duplicate shares the
 original's files). Check: `npm run check:db`.
 
+`defaultMusic` is the track new demos start with (Music page › Make default); null, or a removed track, means
+`DEFAULT_OPTIONS.music` (Soft focus); removing the default track sets it to null. **Music GC** (`main/music.ts`): a
+removed track no demo row's `options.music` picks loses its row and its file, after `music.remove` and once at
+launch. A demo that picks another track frees a removed one's file only at the next launch; a chat message can still
+name a collected track (Try again), and `jobs:start` then refuses it.
+
 ## Files on disk
 
 ```
 <userData>/
   replix.db
+  music/<id>.<ext>                               the user's tracks (music.add); the Music page and the Audio tab preview
+                                                 them through rx-file://local, Show in Folder reveals them
   projects/<projectId>/                          Claude Code's cwd; the user's repo is read-only (--add-dir with deny rules)
     .claude/skills/<skill>/                      Claude Code's copy of the job's style's skill, alone: the folder is emptied
                                                  and copied from resources/skill on every job start (app updates win); a
@@ -299,6 +320,7 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 
 ```
 <electron> <app> --no-sandbox --replix-render video <index.html> [--options options.json] [--out video.mp4] [--progress p.jsonl] [--scale 2]
+                                                  [--music <file> --music-lufs <n>]
 <electron> <app> --no-sandbox --replix-render frames <index.html> <outDir> <t1,t2,…> [--options options.json]
 <electron> <app> --no-sandbox --replix-render timeline <index.html>
 ```
@@ -307,7 +329,10 @@ A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and 
 `process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
 `{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, frame rate,
 captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`); `--scale 2` renders at twice the format's size
-each way (4K: 3840×2160 for 16:9, the stage rasterized at that size, not upscaled; about 3× the time). The app runs `video` as a child process (the UI
+each way (4K: 3840×2160 for 16:9, the stage rasterized at that size, not upscaled; about 3× the time). A bundled
+`music` id resolves through `TRACKS`; a user track's (`u-…`) needs `--music` (its file) and `--music-lufs` (its
+loudness), which `renderInChild` adds from the track's row (this process has its own userData, no DB): without them
+the render fails with `music file not given`. Its progress step is `Adding music`, with no name. The app runs `video` as a child process (the UI
 stays responsive, TTS stays out of the app process). The voice model (Kokoro-82M q8, `resources/models`, pinned
 and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never downloaded at runtime. TTS clips
 (`kokoro-js` `generate` + `save`, one wav per caption) and the click sound are cached in `$XDG_CACHE_HOME/replix`
@@ -327,7 +352,8 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
   Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
   read from the wav header), the music bed with ducking under the voice, click sounds; mixed and muxed. Voice is
   normalised to -16 LUFS (measured per render); music to -18 LUFS alone / -22 under the voice from the per-track
-  loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes).
+  loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes), or a user track's,
+  measured when it was added (`--music-lufs`).
 - Render windows load only local files, data/blob URLs and Google Fonts; the network is otherwise blocked.
 
 ## The skills (`resources/skill/<name>`)
@@ -373,10 +399,11 @@ for that version.
 
 | Variable | Effect |
 |---|---|
-| `REPLIX_E2E=1` | Test mode: no single-instance lock |
+| `REPLIX_E2E=1` | Test mode: no single-instance lock, no session replay (`api.e2e`) |
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` and `files.pickSave` answer `<dir>/<defaultName>` without a dialog |
+| `REPLIX_API_URL=<url>` | The email-verification backend (`verify.*`) instead of `https://api.replix.pro`; e2e points it at its `node:http` fake |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
 | `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json` and `codex debug models`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |

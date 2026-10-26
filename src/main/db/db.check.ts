@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Demo, Project } from "@shared/types";
+import type { Demo, Project, UserTrack } from "@shared/types";
 import { DEFAULT_OPTIONS } from "../../shared/options";
-import { closeDb, load, migrate, openDb, save } from "./index";
+import { closeDb, dropUnusedMusic, getMusic, listMusic, load, migrate, openDb, putMusic, save } from "./index";
 import { migrations } from "./migrations";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -42,7 +42,7 @@ try {
   // Fresh DB: every migration runs.
   const fresh = join(dir, "fresh.db");
   openDb(fresh);
-  const settings = { cli: { version: "2.1.296", path: "/usr/bin/claude" }, codex: { version: "0.162.1", path: "/usr/bin/codex" }, model: "gpt-5.6-sol" as const, effort: "low" as const };
+  const settings = { cli: { version: "2.1.296", path: "/usr/bin/claude" }, codex: { version: "0.162.1", path: "/usr/bin/codex" }, model: "gpt-5.6-sol" as const, effort: "low" as const, defaultMusic: "u-abc-1" as const };
   save({ projects: { upsert: [project] }, demos: { upsert: [demo] }, settings });
   assert.deepStrictEqual(load(), { projects: [project], demos: [demo], settings });
 
@@ -51,7 +51,25 @@ try {
   const copy: Demo = { ...demo, id: "d2", createdAt: 1200 };
   save({ demos: { upsert: [edited, copy] }, settings: { cli: null } });
   assert.deepStrictEqual(load().demos, [edited, copy]);
-  assert.deepStrictEqual(load().settings, { cli: null, codex: settings.codex, model: "gpt-5.6-sol", effort: "low" });
+  assert.deepStrictEqual(load().settings, { cli: null, codex: settings.codex, model: "gpt-5.6-sol", effort: "low", defaultMusic: "u-abc-1" });
+  save({ settings: { defaultMusic: null } });
+  assert.equal(load().settings.defaultMusic, null);
+
+  // Music rows (main writes them): whole JSON, in the order added; an upsert keeps the place.
+  const track = (id: `u-${string}`, removed = false): UserTrack => ({ id, name: `Track ${id}`, file: join(dir, "music", `${id}.mp3`), ext: "mp3", duration: 12.5, lufs: -14.2, addedAt: 1000, removed });
+  const [a, b, c] = [track("u-a"), track("u-b", true), track("u-c", true)];
+  for (const t of [a, b, c]) putMusic(t);
+  putMusic({ ...a, name: "Renamed" });
+  assert.deepStrictEqual(listMusic(), [{ ...a, name: "Renamed" }, b, c]);
+  assert.deepStrictEqual(getMusic("u-b"), b);
+  assert.equal(getMusic("u-x"), null);
+  // GC: a removed track no demo picks goes (u-c); one a demo picks stays (u-b), and so does one not removed (u-a).
+  save({ demos: { upsert: [{ ...copy, options: { ...copy.options, music: "u-b" } }] } });
+  assert.deepStrictEqual(dropUnusedMusic(), [c]);
+  assert.deepStrictEqual(listMusic().map((t) => t.id), ["u-a", "u-b"]);
+  save({ demos: { upsert: [copy] } });
+  assert.deepStrictEqual(dropUnusedMusic(), [b]);
+  assert.deepStrictEqual(listMusic().map((t) => t.id), ["u-a"]);
 
   // A failing batch changes nothing.
   assert.throws(() => save({ projects: { upsert: [{ ...project, name: "Renamed" }] }, demos: { upsert: [{ ...demo, id: "d3", projectId: "missing" }] } }));
@@ -75,7 +93,7 @@ try {
   save({ projects: { remove: ["p1"] } });
   assert.ok(existsSync(demoDir("d5")), "the duplicate still plays p1's files");
   save({ projects: { remove: ["p2"] } });
-  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: settings.codex, model: "gpt-5.6-sol", effort: "low" } });
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: settings.codex, model: "gpt-5.6-sol", effort: "low", defaultMusic: null } });
   assert.ok(!existsSync(join(dir, "projects", "p1")) && !existsSync(join(dir, "projects", "p2")));
   closeDb();
 
@@ -95,16 +113,17 @@ try {
   assert.equal(userVersion(raw), 1);
   raw.close();
   openDb(old);
-  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null } });
+  assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null, defaultMusic: null } });
+  assert.deepStrictEqual(listMusic(), []);
   closeDb();
   const upgraded = new DatabaseSync(old);
   assert.equal(userVersion(upgraded), migrations.length);
-  assert.deepStrictEqual(tables(upgraded), ["demos", "projects", "settings"]);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings"]);
 
   // A failing migration rolls back and leaves user_version alone.
   assert.throws(() => migrate(upgraded, [...migrations, "CREATE TABLE ok (x); THIS IS NOT SQL"]));
   assert.equal(userVersion(upgraded), migrations.length);
-  assert.deepStrictEqual(tables(upgraded), ["demos", "projects", "settings"]);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings"]);
   upgraded.close();
 
   console.log("db.check: ok");

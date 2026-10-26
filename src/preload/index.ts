@@ -8,6 +8,7 @@ const invoke =
     ipcRenderer.invoke(channel, ...args);
 
 const api: ReplixApi = {
+  e2e: process.env.REPLIX_E2E === "1",
   cli: { detect: invoke("cli:detect") as ReplixApi["cli"]["detect"] },
   db: {
     load: invoke("db:load") as ReplixApi["db"]["load"],
@@ -23,6 +24,17 @@ const api: ReplixApi = {
     addImage: invoke("files:addImage") as ReplixApi["files"]["addImage"],
     // rx-file://local/<absolute path, each segment URL-encoded>
     url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
+  },
+  music: {
+    list: invoke("music:list") as ReplixApi["music"]["list"],
+    add: invoke("music:add") as ReplixApi["music"]["add"],
+    rename: invoke("music:rename") as ReplixApi["music"]["rename"],
+    remove: invoke("music:remove") as ReplixApi["music"]["remove"],
+  },
+  verify: {
+    status: invoke("verify:status") as ReplixApi["verify"]["status"],
+    send: invoke("verify:send") as ReplixApi["verify"]["send"],
+    check: invoke("verify:check") as ReplixApi["verify"]["check"],
   },
   jobs: {
     start: invoke("jobs:start") as ReplixApi["jobs"]["start"],

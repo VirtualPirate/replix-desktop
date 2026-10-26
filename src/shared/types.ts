@@ -6,7 +6,8 @@ export type VideoFormat = "16:9" | "9:16" | "1:1";
 /** Render frames per second. */
 export type Fps = 30 | 60;
 export type Voice = "off" | "ava" | "leo" | "maya" | "sam";
-export type Music = "off" | "soft-focus" | "bright-start" | "calm-drive" | "pulse";
+/** A bundled track (resources/music), Off, or one of the user's tracks (`u-…`, a UserTrack id). */
+export type Music = "off" | "soft-focus" | "bright-start" | "calm-drive" | "pulse" | `u-${string}`;
 export type CaptionFont = "sans" | "serif" | "mono" | "rounded" | "condensed";
 export type CaptionFill = "none" | "solid" | "glass" | "highlight" | "outline";
 export type CaptionPreset = "minimal" | "bold" | "boxed" | "glass" | "highlight" | "outline" | "editorial" | "loud" | "soft" | "terminal" | "custom";
@@ -129,6 +130,25 @@ export type Timeline = {
   duration: number;
   captions: { text: string; start: number; end: number }[];
   pointer: ({ type: "move"; time: number; end: number; box: Box } | { type: "click"; time: number; box: Box })[];
+};
+
+/** A music file the user added (music.add), copied to <userData>/music/<id>.<ext>. */
+export type UserTrack = {
+  /** "u-" + crypto.randomUUID() */
+  id: `u-${string}`;
+  /** The file name without its extension, at add time; renamable. */
+  name: string;
+  /** Absolute path of Replix's copy. */
+  file: string;
+  ext: "mp3" | "wav" | "m4a" | "ogg" | "flac";
+  /** Seconds. */
+  duration: number;
+  /** Integrated loudness, measured once at add. */
+  lufs: number;
+  /** ms */
+  addedAt: number;
+  /** Removed from the library; the file stays while a demo uses it. */
+  removed: boolean;
 };
 
 /** An agent's CLI found on this computer. `models`: the ones Codex lists (`codex debug models`), none if it can't say. */

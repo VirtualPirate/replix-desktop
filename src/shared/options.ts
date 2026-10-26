@@ -50,6 +50,9 @@ export const STYLES: { id: Style; label: string; short: string; description: str
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
+/** Download needs an email verified on this computer (a magic link: main/verify.ts, components/workspace/verify-email.tsx). */
+export const VERIFY_EMAIL_TO_DOWNLOAD = true;
+
 /** Pictures the chat takes as reference (the ones Claude Code's Read shows as images) → their file extension. */
 export const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 
@@ -62,14 +65,19 @@ export const VOICES: { id: Voice; name: string; label: string }[] = [
   { id: "off", name: "Off", label: "Off" },
 ];
 
-/** The bundled tracks in resources/music (src/main/render/audio.ts TRACKS), then Off. */
-export const TRACKS: { id: Music; label: string }[] = [
-  { id: "soft-focus", label: "Soft focus" },
-  { id: "bright-start", label: "Bright start" },
-  { id: "calm-drive", label: "Calm drive" },
-  { id: "pulse", label: "Pulse" },
+/** The bundled tracks in resources/music (src/main/render/audio.ts TRACKS), then Off. `duration`: seconds. */
+export const TRACKS: { id: Music; label: string; mood?: string; artist?: string; duration?: number }[] = [
+  { id: "soft-focus", label: "Soft focus", mood: "Calm", artist: "PaulYudin", duration: 157.5 },
+  { id: "calm-drive", label: "Calm drive", mood: "Calm", artist: "PaulYudin", duration: 127.2 },
+  { id: "bright-start", label: "Bright start", mood: "Upbeat", artist: "KornevMusic", duration: 122.0 },
+  { id: "pulse", label: "Pulse", mood: "Upbeat", artist: "KornevMusic", duration: 91.5 },
   { id: "off", label: "Off" },
 ];
+/** One of the user's tracks (a UserTrack id). Shape only: the render CLI can't see the library. */
+export const USER_TRACK = /^u-[A-Za-z0-9-]{1,64}$/;
+export const isUserTrack = (m: Music): m is `u-${string}` => m.startsWith("u-");
+/** A valid `music` option: a TRACKS id or a user track's id. */
+export const isMusic = (v: unknown): v is Music => TRACKS.some((t) => t.id === v) || (typeof v === "string" && USER_TRACK.test(v));
 
 /** One composer pill per key, in tab order. */
 export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "fps", "autoZoom"];
@@ -117,7 +125,8 @@ export function renderSteps(o: Options): string[] {
     "Recording",
     ...(o.captions ? ["Adding captions"] : []),
     ...(o.voice !== "off" ? [`Adding the voice (${voiceName(o.voice)})`] : []),
-    ...(o.music !== "off" ? [`Adding music (${trackLabel(o.music)})`] : []),
+    // A user track has no name here: the render child can't know it.
+    ...(o.music !== "off" ? [isUserTrack(o.music) ? "Adding music" : `Adding music (${trackLabel(o.music)})`] : []),
   ];
 }
 
@@ -132,7 +141,7 @@ export function checkOptions(v: unknown): Options {
   const oneOf = (key: string, list: readonly unknown[]) => list.includes(o[key]) || bad(key);
   const num = (key: string, min: number, max: number) => (typeof o[key] === "number" && Number.isFinite(o[key]) && (o[key] as number) >= min && (o[key] as number) <= max) || bad(key);
   oneOf("voice", VOICES.map((x) => x.id));
-  oneOf("music", TRACKS.map((x) => x.id));
+  if (!isMusic(o.music)) bad("music");
   oneOf("format", FORMATS);
   oneOf("fps", FPS_RATES);
   oneOf("autoZoom", [true, false]);
