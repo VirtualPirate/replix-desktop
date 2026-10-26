@@ -4,7 +4,8 @@ import { changesBetween, startDbSync } from "./db-sync.ts";
 
 const p1 = { id: "p1" }, p2 = { id: "p2" }, d1 = { id: "d1" };
 const cli = { version: "1", path: "/c" };
-const base = { projects: [p1, p2], demos: [d1], cli, codex: null, model: null, effort: null, defaultMusic: null };
+const favoriteStyles = [];
+const base = { projects: [p1, p2], demos: [d1], cli, codex: null, model: null, effort: null, defaultMusic: null, favoriteStyles };
 
 assert.equal(changesBetween(base, { ...base }), null, "same references: nothing to save");
 
@@ -14,10 +15,11 @@ assert.deepEqual(changesBetween(base, { ...base, projects: [p1b], demos: [d2, d1
   demos: { upsert: [d2], remove: [] },
 });
 
-assert.deepEqual(changesBetween(base, { ...base, model: "claude-haiku-5-5" }), { settings: { cli, codex: null, model: "claude-haiku-5-5", effort: null, defaultMusic: null } });
-assert.deepEqual(changesBetween(base, { ...base, effort: "max" }), { settings: { cli, codex: null, model: null, effort: "max", defaultMusic: null } });
+assert.deepEqual(changesBetween(base, { ...base, model: "claude-haiku-5-5" }), { settings: { cli, codex: null, model: "claude-haiku-5-5", effort: null, defaultMusic: null, favoriteStyles } });
+assert.deepEqual(changesBetween(base, { ...base, effort: "max" }), { settings: { cli, codex: null, model: null, effort: "max", defaultMusic: null, favoriteStyles } });
 const codex = { version: "0.162.1", path: "/x" };
-assert.deepEqual(changesBetween(base, { ...base, codex }), { settings: { cli, codex, model: null, effort: null, defaultMusic: null } }, "a found Codex is saved");
+assert.deepEqual(changesBetween(base, { ...base, codex }), { settings: { cli, codex, model: null, effort: null, defaultMusic: null, favoriteStyles } }, "a found Codex is saved");
+assert.deepEqual(changesBetween(base, { ...base, favoriteStyles: ["launch"] }), { settings: { cli, codex: null, model: null, effort: null, defaultMusic: null, favoriteStyles: ["launch"] } }, "a starred style is saved");
 
 // Hydration: a demo saved before `style` existed loads as a walkthrough; a saved style stays.
 globalThis.window = { addEventListener() {} };
@@ -27,4 +29,5 @@ const saved = (id, style) => ({ id, effort: "low", options: { fps: 60 }, chat: [
 const api = { db: { load: async () => ({ projects: [], demos: [saved("old"), saved("new", "polished")], settings: { cli: null, codex: null, model: null, effort: null } }), onFlush() {} }, music: { list: async () => [] } };
 await startDbSync(api, store);
 assert.deepEqual(state.demos.map((d) => d.style), ["walkthrough", "polished"]);
+assert.deepEqual(state.favoriteStyles, [], "settings saved before favoriteStyles existed: none starred");
 console.log("db-sync: ok");

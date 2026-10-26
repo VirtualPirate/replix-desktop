@@ -55,6 +55,9 @@
 
   /* Dialogs */
   --rx-dialog-sm-w: 420px;
+  /* The style browser. */
+  --rx-dialog-lg-w: 1040px;
+  --rx-dialog-lg-h: 620px;
 
   /* Preview background */
   --rx-grid-dot: rgb(255 255 255 / 0.035);

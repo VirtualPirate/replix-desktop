@@ -162,6 +162,7 @@ const sendButton = () => page.getByRole("button", { name: "Send", exact: true })
 const pill = (name) => page.getByRole("group", { name: "Settings sent with your message" }).getByRole("button", { name: new RegExp(`^${name}:`) });
 const modelButton = () => page.getByRole("button", { name: /^Model: / });
 const effortButton = () => page.getByRole("button", { name: / effort$/ });
+const styleButton = () => page.getByRole("button", { name: /^Style: / });
 /** The fake's argv carries `--effort <level>`. */
 const effortArg = (r) => r?.argv?.[r.argv.indexOf("--effort") + 1] === r?.effort && r?.effort;
 const tab = (name) => tools().getByRole("tab", { name, exact: true }).click();
@@ -240,7 +241,7 @@ const run = {
     check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 60 fps | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
-    check("effort menu shows High effort, right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High effort"
+    check("effort menu shows High (High effort to screen readers), right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High"
       && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === "High effort");
     check("Tools opens on Audio", (await tools().getByRole("tab", { name: "Audio" }).getAttribute("aria-selected")) === "true");
   },
@@ -628,7 +629,7 @@ const run = {
         && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
     check("only Opus 5.5 and High carry the Recommended tag", modelTag && (await tagged(/^High\s*Recommended/)));
     await page.getByRole("menuitemradio", { name: /^Extra high/ }).click();
-    check("effort pill reads Extra high effort", (await effortButton().innerText()).trim() === "Extra high effort");
+    check("effort pill reads Extra high (Extra high effort to screen readers)", (await effortButton().innerText()).trim() === "Extra high" && (await effortButton().getAttribute("aria-label")) === "Extra high effort");
     const n = runs().length;
     await sendAndWait("Make the title card say Tasks.");
     check("the picked model's full id reaches the CLI", runs().length === n + 1 && runs().at(-1).model === "claude-sonnet-5-5", runs().at(-1)?.model);
@@ -815,7 +816,7 @@ const run = {
     const pickedId = await newDemo();
     await shot("21-style-new");
     check("new demo: the line asks to pick a style", (await chat().innerText()).includes("What video do you want? Pick a style, then describe what it should show."));
-    check("new demo: two style cards, Walkthrough checked", (await cards().getByRole("radio").count()) === 2 && (await checked()) === "Walkthrough", await checked());
+    check("new demo: three style cards, Walkthrough checked", (await cards().getByRole("radio").count()) === 3 && (await checked()) === "Walkthrough", await checked());
     check("new demo: only the checked card is a Tab stop", (await card("Walkthrough").getAttribute("tabindex")) === "0" && (await card("Polished walkthrough").getAttribute("tabindex")) === "-1");
     await card("Walkthrough").focus();
     await page.keyboard.press("ArrowDown");
@@ -825,12 +826,53 @@ const run = {
     await open(pickedId);
     check("a picked style survives leaving the demo", (await checked()) === "Polished walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "polished", await checked());
 
+    // 1b: the composer's Style control and its menu; the browser (Browse, ⌘/); a star puts a Favourites section in the menu.
+    const styleMenu = () => page.getByRole("menu", { name: /^Style: / });
+    const browser = () => page.getByRole("dialog", { name: "Choose a style" });
+    const styles = () => browser().getByRole("radiogroup", { name: "Styles" }).getByRole("radio");
+    const favorites = async () => (await db()).settings.favoriteStyles;
+    const shortcut = /(Ctrl\+\/|⌘\/)$/;
+    check("the composer's Style control reads Polished, first in the bar",
+      (await styleButton().getAttribute("aria-label")) === "Style: Polished" && (await styleButton().innerText()).trim() === "Polished"
+        && /^Model: /.test(await styleButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label") ?? "")));
+    await styleButton().click();
+    await shot("21b-style-menu");
+    const menuText = (await styleMenu().innerText()).trim();
+    check("Style menu, no favourites: Recent (Walkthrough), the star note, then Browse all 5 styles… with its shortcut",
+      /^Recent\s+Walkthrough\s+Clicks through the flow in your app, step by step\.\s+Star a style in the browser to keep it at the top here\.\s+Browse all 5 styles…/.test(menuText) && shortcut.test(menuText), menuText.replace(/\n/g, " | "));
+    await page.getByRole("menuitemradio", { name: /^Walkthrough/ }).click();
+    check("the Style menu picks a style", (await styleButton().getAttribute("aria-label")) === "Style: Walkthrough" && (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
+    await chat().getByRole("button", { name: "Browse all 5 styles", exact: true }).click();
+    await browser().waitFor();
+    await shot("21c-style-browser");
+    check("Browse opens Choose a style: one card per style, the demo's style selected",
+      (await styles().count()) === 5 && (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Walkthrough");
+    await browser().getByRole("radio", { name: "Polished walkthrough", exact: true }).click();
+    await browser().getByRole("button", { name: "Favourite", exact: true }).click();
+    check("starring a style saves favoriteStyles", (await browser().getByRole("button", { name: "Favourite", exact: true }).getAttribute("aria-pressed")) === "true" && JSON.stringify(await favorites()) === '["polished"]', JSON.stringify(await favorites()));
+    await browser().getByRole("button", { name: "Use this style" }).click();
+    check("Use this style closes the browser and sets the style", !(await browser().isVisible()) && (await styleButton().getAttribute("aria-label")) === "Style: Polished" && (await checked()) === "Polished walkthrough");
+    await styleButton().click();
+    const favText = (await styleMenu().innerText()).trim();
+    check("the star puts a Favourites section at the top of the Style menu, no note",
+      /^Favourites\s+Polished walkthrough\s+The same flow[^\n]*\s+Recent\s+Walkthrough[\s\S]*Browse all 5 styles…/.test(favText) && !favText.includes("Star a style")
+        && (await page.getByRole("menuitemradio", { checked: true }).count()) === 1 && /^Polished walkthrough/.test((await page.getByRole("menuitemradio", { checked: true }).innerText()).trim()), favText.replace(/\n/g, " | "));
+    await page.keyboard.press("Escape");
+    await composer().press("ControlOrMeta+/"); // ⌘/ on macOS
+    check("Ctrl+/ (⌘/) opens the browser", await browser().waitFor({ timeout: 2000 }).then(() => true, () => false));
+    // Unstarred again, so the phase can run again on this profile.
+    await browser().getByRole("button", { name: "Favourite", exact: true }).click();
+    await until(async () => JSON.stringify(await favorites()) === "[]", { timeout: 5000, what: "favoriteStyles empty" });
+    await browser().getByRole("button", { name: "Close", exact: true }).click();
+    check("Close closes the browser", !(await browser().isVisible()));
+
     // 2: Send runs the polished skill; no cards while it runs; the message has a Style pill.
     let n = runs().length;
     await composer().fill(PROMPT1);
     await sendButton().click();
     await until(async () => /Making v1/.test(await chat().innerText()), { timeout: 10_000, what: "Making v1" });
     check("while making v1: no style cards", (await cards().count()) === 0);
+    check("while making v1: the Style control is off", await styleButton().isDisabled());
     const sentPill = chat().getByRole("group", { name: "Sent with this message" }).locator(":scope > span").first();
     check("the sent message starts with a Style Polished pill", (await sentPill.locator(".sr-only").textContent()) === "Style: Polished"
       && (await sentPill.evaluate((el) => getComputedStyle(el).borderTopColor)) !== "rgb(245, 197, 66)");
@@ -847,6 +889,8 @@ const run = {
     check("polished v1 is made", t.versions.length === 1, t.chat.at(-1)?.text ?? "");
     check("the version card has the Polished tag", /^v1 · \d+:\d\d · 16:9\s+Polished$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()));
     check("after v1: no style cards", (await cards().count()) === 0);
+    const locked = chat().locator('[title="A demo keeps the style of its first version. Start a new demo for another style."]');
+    check("after v1: the Style control is static locked text", (await styleButton().count()) === 0 && (await locked.locator("span[aria-hidden=true]").innerText()).trim() === "Polished" && (await locked.getByText("Style: Polished, locked").count()) === 1);
     const line = await chat().innerText();
     check("after v1: the opening line no longer asks to pick a style", line.includes("What video do you want? Describe what it should show.") && !line.includes("Pick a style"));
     await projectPage();
@@ -864,7 +908,9 @@ const run = {
     await shot("25-style-failed");
     check("the failed v1 ran the walkthrough skill", runs().at(-1)?.prompt.startsWith("/create-product-demo-video "), runs().at(-1)?.prompt);
     const text = await chat().innerText();
-    check("after a failed v1: the cards are back, labelled Style, Walkthrough checked", (await cards().isVisible()) && (await checked()) === "Walkthrough" && /Couldn.t make v1\.[\s\S]*Try again[\s\S]*Style\s+Walkthrough/.test(text));
+    check("after a failed v1: the cards are back, labelled Style, Walkthrough checked", (await cards().isVisible()) && (await checked()) === "Walkthrough" && /Couldn.t make v1\.[\s\S]*Try again[\s\S]*Style\s+Polished walkthrough/.test(text));
+    const order = await cards().getByRole("radio").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+    check("the cards suggest the recent styles first: Polished walkthrough (just made), Walkthrough, then Launch video", order.join() === "Polished walkthrough,Walkthrough,Launch video", order.join());
     check("after a failed v1: the opening line isn't repeated", text.split("What video do you want?").length === 2);
     await card("Polished walkthrough").click();
     n = runs().length;
@@ -873,6 +919,62 @@ const run = {
     check("Try again runs the style picked now: /create-polished-demo-video", r.prompt.startsWith("/create-polished-demo-video ") && r.job?.style === "polished", r.prompt);
     const p = await idleUntil(polishedId, "polished v1");
     check("polished v1 is made", p.versions.length === 1 && p.style === "polished", p.chat.at(-1)?.text ?? "");
+
+    // 4b: a launch video runs its own skill; its page moves its own camera, so its Video tab has no Auto zoom switch.
+    const launchId = await newDemo();
+    await card("Launch video").click();
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    r = await nextRun(n);
+    check("the launch skill runs: /create-launch-demo-video <job.json>", r.prompt.startsWith("/create-launch-demo-video ") && r.skill === "create-launch-demo-video" && r.job?.style === "launch", r.prompt);
+    const lv = await idleUntil(launchId, "launch v1");
+    await sleep(500);
+    check("launch v1 is made, with the Launch tag", lv.versions.length === 1 && lv.style === "launch" && /\sLaunch$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()), lv.chat.at(-1)?.text ?? "");
+    await pill("Format").click();
+    await sleep(500);
+    check("a launch demo's Video tab: a camera note, no Auto zoom switch", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("A launch video moves its own camera."));
+    await shot("25b-style-launch");
+
+    // 4c: a spotlight video (the fourth style, picked in the browser) runs its own skill; its page moves its camera too.
+    const spotlightId = await newDemo();
+    await chat().getByRole("button", { name: "Browse all 5 styles", exact: true }).click();
+    await browser().waitFor();
+    await browser().getByRole("radio", { name: "Spotlight", exact: true }).click();
+    await browser().getByRole("button", { name: "Use this style" }).click();
+    check("the browser picks Spotlight", (await styleButton().getAttribute("aria-label")) === "Style: Spotlight" && (await db()).demos.find((x) => x.id === spotlightId)?.style === "spotlight");
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    r = await nextRun(n);
+    check("the spotlight skill runs: /create-spotlight-demo-video <job.json>", r.prompt.startsWith("/create-spotlight-demo-video ") && r.skill === "create-spotlight-demo-video" && r.job?.style === "spotlight", r.prompt);
+    const sv = await idleUntil(spotlightId, "spotlight v1");
+    await sleep(500);
+    check("spotlight v1 is made, with the Spotlight tag", sv.versions.length === 1 && sv.style === "spotlight" && /\sSpotlight$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()), sv.chat.at(-1)?.text ?? "");
+    await pill("Format").click();
+    await sleep(500);
+    check("a spotlight demo's Video tab: a camera note, no Auto zoom switch", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("A spotlight video moves its own camera."));
+    await shot("25c-style-spotlight");
+
+    // 4d: a neon promo (the fifth style, picked in the browser) runs its own skill; its page moves its camera too.
+    const neonId = await newDemo();
+    await chat().getByRole("button", { name: "Browse all 5 styles", exact: true }).click();
+    await browser().waitFor();
+    await browser().getByRole("radio", { name: "Neon promo", exact: true }).click();
+    await browser().getByRole("button", { name: "Use this style" }).click();
+    check("the browser picks Neon promo", (await styleButton().getAttribute("aria-label")) === "Style: Neon" && (await db()).demos.find((x) => x.id === neonId)?.style === "neon");
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    r = await nextRun(n);
+    check("the neon skill runs: /create-neon-demo-video <job.json>", r.prompt.startsWith("/create-neon-demo-video ") && r.skill === "create-neon-demo-video" && r.job?.style === "neon", r.prompt);
+    const nv = await idleUntil(neonId, "neon v1");
+    await sleep(500);
+    check("neon v1 is made, with the Neon tag", nv.versions.length === 1 && nv.style === "neon" && /\sNeon$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()), nv.chat.at(-1)?.text ?? "");
+    await pill("Format").click();
+    await sleep(500);
+    check("a neon demo's Video tab: a camera note, no Auto zoom switch", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("A neon promo moves its own camera."));
+    await shot("25d-style-neon");
 
     // 5: asking a made demo for another style: the skill's reply is the error card, no new version.
     await open(pickedId);
@@ -892,7 +994,7 @@ const run = {
 
     // The project goes back to its one demo (menus counts them).
     await projectPage();
-    for (const id of [pickedId, polishedId]) {
+    for (const id of [pickedId, polishedId, launchId, spotlightId, neonId]) {
       const name = (await db()).demos.find((x) => x.id === id).name;
       await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();

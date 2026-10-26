@@ -1,0 +1,1210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour; the engine sets it to the canvas. -->
+<meta name="replix-letterbox" content="#f3f1ef" />
+<title>REPLACE: product — spotlight video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the spotlight look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 255);
+  --brand: oklch(56% 0.17 255);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The spotlight look. A light, warm, empty stage: one accent, the brand's,
+     used only for light (the title and tagline slats, the bloom of a press).
+     --sp-glow follows --brand; set it to a light accent of the brand when --brand
+     is near-black or grey. --font-display: Inter, unless the brand has its own. ---- */
+  --font-display: 'Inter', var(--font-sans);
+  --sp-glow: color-mix(in oklab, var(--brand) 78%, #fff);
+  --sp-canvas: color-mix(in oklab, var(--brand) 2%, #f3f1ef);      /* every product shot */
+  --sp-warm: color-mix(in oklab, var(--brand) 2%, #ece7e0);        /* the title, tagline and logo cards */
+  --sp-shade: color-mix(in oklab, var(--sp-glow) 35%, #8a8466);    /* the glow's olive far side */
+  --sp-ink: #0b0907;                                               /* display type */
+  --sp-panel: #fcfcfa;                                             /* a pressed button's face, washed out */
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: var(--sp-canvas); -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame: the flat canvas. Layers, back to front: #rx-world (the app
+   window, moved by the camera), #rx-flat (one piece lifted out of the app, the
+   loader, a pressed button, the wall), #rx-fx (the title, tagline and logo cards),
+   #cursor. The engine owns all of them; you write scenes. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--sp-canvas); transform-origin: center center; }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#rx-world { transform-origin: 0 0; opacity: 0; }
+/* The stage's edges meet the video's bars: whatever crosses them fades into the canvas. */
+#rx-edges { position: absolute; inset: 0; z-index: 65; pointer-events: none;
+  background: linear-gradient(90deg, var(--sp-canvas), transparent 5%, transparent 95%, var(--sp-canvas)); }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser),
+   inside a browser window: a 36px bar with the address, then the app. */
+.scene {
+  position: absolute; left: 0; top: 0; width: 1200px; height: 786px; padding-top: 36px; visibility: hidden;
+  overflow: hidden; border-radius: 14px; background: var(--background);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .07), 0 4px 24px rgb(40 30 20 / .08);
+}
+.scene.on { visibility: visible; }
+.scene::before {
+  content: attr(data-url); position: absolute; left: 0; right: 0; top: 0; height: 36px; display: grid; place-items: center;
+  border-bottom: 1px solid rgb(0 0 0 / .06); font: 400 12px/1 var(--font-sans); color: #8a8885;
+  background: radial-gradient(circle at 20px 18px, #f2655c 5.5px, transparent 6px), radial-gradient(circle at 38px 18px, #f5bd4f 5.5px, transparent 6px),
+    radial-gradient(circle at 56px 18px, #5fc454 5.5px, transparent 6px), #fff;
+}
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.btn.brand { background: var(--brand); color: var(--brand-foreground); }
+.card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 14px; }
+.row:first-child { border-top: 0; }
+
+/* ---------------- engine: what it draws (all prefixed rx-) ---------------- */
+.rx-iso { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.rx-iso > * { margin: 0 !important; }
+.rx-typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.18em; background: currentColor; }
+.rx-typed::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.18em; background: currentColor; animation: rx-blink 1s steps(1) infinite; }
+@keyframes rx-blink { 50% { opacity: 0; } }
+
+/* the loader: six dots round a seventh */
+.rx-ldr { position: absolute; left: 640px; top: 400px; width: 0; height: 0; }
+.rx-ldr .rx-ring { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.rx-ldr i { position: absolute; left: -34px; top: -34px; width: 68px; height: 68px; border-radius: 50%; background: var(--sp-ink); transform-origin: 34px 34px; }
+
+/* a pressed button: the hero restyle, the light that blooms round it, its echoes */
+.rx-hb { box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--sp-glow) 80%, #000 6%), inset 0 0 16px 4px rgb(255 255 235 / .35), 0 4px 12px rgb(60 40 30 / .12) !important; }
+.rx-sweep { position: absolute; width: 0; height: 0; opacity: 0; }
+.rx-sweep > b { position: absolute; border-radius: 50%; }
+.rx-beam, .rx-shadebeam { width: 1500px; height: 1500px; left: -750px; top: -750px;
+  -webkit-mask: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / .55) 40%, transparent 100%); mask: radial-gradient(closest-side, #000 0%, rgb(0 0 0 / .55) 40%, transparent 100%); }
+.rx-beam { background: conic-gradient(from 30deg, transparent 0deg, color-mix(in oklab, var(--sp-glow) 58%, transparent) 50deg, color-mix(in oklab, var(--sp-glow) 58%, transparent) 70deg, transparent 125deg, transparent 360deg); }
+.rx-shadebeam { background: conic-gradient(from -50deg, transparent 0deg, color-mix(in oklab, var(--sp-shade) 30%, transparent) 45deg, color-mix(in oklab, var(--sp-shade) 24%, transparent) 75deg, transparent 115deg, transparent 360deg); }
+.rx-hot { width: 340px; height: 260px; left: -250px; top: -290px; background: radial-gradient(closest-side, color-mix(in oklab, var(--sp-glow) 55%, transparent), transparent); }
+.rx-veil { width: 3000px; height: 3000px; left: -1500px; top: -1500px; border-radius: 0 !important; background: color-mix(in oklab, var(--sp-glow) 4%, transparent); }
+
+/* the wall: tiles of the product round the piece on screen */
+.rx-wall { position: absolute; inset: 0; }
+.rx-tile { position: absolute; overflow: hidden; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px rgb(0 0 0 / .07); }
+.rx-tile > .rx-shot { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.rx-mini { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+.rx-mini svg { position: absolute; left: -31px; top: -14px; width: 34px; height: 28px; overflow: visible; }
+
+/* the brand cards: warm slats with the brand's light on their edges */
+.rx-card { position: absolute; inset: 0; overflow: hidden; z-index: 0; }
+.rx-band { position: absolute; left: 0; right: 0; background: linear-gradient(color-mix(in oklab, #fff 40%, var(--sp-warm)), var(--sp-warm) 46px); box-shadow: inset 0 1.5px 0 rgb(255 255 245 / .65); }
+.rx-band.rx-base { background: var(--sp-canvas); }
+.rx-glow { position: absolute; left: 0; right: 0; bottom: 100%; pointer-events: none;
+  /* the light runs along the edge, brightest left of centre, and dies upward */
+  background: linear-gradient(to top, color-mix(in oklab, var(--sp-glow) 85%, transparent), color-mix(in oklab, var(--sp-glow) 45%, transparent) 22%, color-mix(in oklab, var(--sp-glow) 12%, transparent) 62%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 24%, #000 56%, rgb(0 0 0 / .45) 82%, rgb(0 0 0 / .2));
+  mask-image: linear-gradient(90deg, rgb(0 0 0 / .3), #000 24%, #000 56%, rgb(0 0 0 / .45) 82%, rgb(0 0 0 / .2)); }
+.rx-big, .rx-small, .rx-tag { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--font-display); font-weight: 500; color: var(--sp-ink); line-height: 1; }
+.rx-small { font-size: 46px; letter-spacing: -0.024em; }
+.rx-big { letter-spacing: -0.035em; }
+.rx-tag { font-size: 72px; letter-spacing: -0.035em; top: 45px; opacity: 0; }
+.rx-end { position: absolute; inset: 0; background: var(--sp-warm); display: flex; align-items: center; justify-content: center; }
+.rx-lock { display: flex; align-items: center; gap: 22px; padding-bottom: 8px; }
+.rx-lock .rx-mark { display: inline-flex; transform-origin: 0 100%; }
+.rx-lock .rx-mark :is(svg, img) { height: 84px; width: auto; display: block; }
+.rx-lock .rx-name { font-family: var(--font-display); font-weight: 500; font-size: 92px; letter-spacing: -0.035em; color: var(--sp-ink); white-space: nowrap; }
+
+/* ---------------- cursor: a rounded arrowhead with a white outline ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#cursor svg { position: absolute; left: -56px; top: -26px; width: 62px; height: 52px; overflow: visible; transform-origin: 56px 26px; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .2)); }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs
+         `hidden` on what appears later; show() brings it in.            -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="home"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead"><div><h1>REPLACE: page title</h1><div class="desc">REPLACE: page description</div></div></div>
+            <div class="card" id="ask" style="display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;width:620px">
+              <span class="ph" id="ask-text" style="flex:1;font-size:14px">REPLACE: the input's placeholder</span>
+              <button class="btn sm brand" id="ask-send">Send</button>
+            </div>
+            <div class="card" id="feed" style="margin-top:20px;width:620px;padding:16px;display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;align-items:center;gap:8px;font-size:14px"><span class="chip" id="feed-icon">•</span><span id="feed-label">REPLACE: a status</span></div>
+              <p id="feed-msg" style="font-size:14px" hidden>REPLACE: the app's answer, one sentence</p>
+              <div class="card" id="feed-card" hidden>
+                <div data-stagger>
+                  <div class="row"><span>REPLACE: item one</span><span class="hint">REPLACE</span></div>
+                  <div class="row"><span>REPLACE: item two</span><span class="hint">REPLACE</span></div>
+                </div>
+                <div class="row" style="justify-content:flex-end"><button class="btn sm brand" id="approve">REPLACE: Approve</button></div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============== 2 · EXAMPLE RESULT SCREEN =============== -->
+    <section class="scene" data-scene="2">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead"><div><h1>REPLACE: result page</h1><div class="desc">REPLACE: its description</div></div></div>
+            <div class="card stat" id="result" style="width:320px">
+              <div class="k">REPLACE: a figure</div>
+              <div class="v"><span id="result-n">12</span></div>
+              <div style="margin-top:12px"><button class="btn sm brand" id="done">REPLACE: Done</button></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  <div class="rx-layer" id="rx-fx"></div>
+  <div id="rx-edges"></div>
+  <div id="cursor"><svg viewBox="-56 -26 62 52"><path d="M0 0 L-49 -19.75 L-44.3 0 L-49 19.75 Z" fill="#1c1a18" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg></div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name, host and mark are written down.
+   The mark is the app's actual logo svg (no width/height attributes), or
+   <img src="assets/…" alt=""> of the file tools.image copied. The title card,
+   the window's address bar, the topbar and the end card use them. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  host: 'app.example.com',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), world = $('#rx-world'), flat = $('#rx-flat'), fx = $('#rx-fx');
+const scenes = $$('.scene');
+scenes.forEach((s) => { if (!s.dataset.url) s.dataset.url = PRODUCT.host; });
+// The bars of the video take the canvas colour (the render reads this meta).
+$('meta[name="replix-letterbox"]').content = getComputedStyle(stage).backgroundColor;
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds
+   from the start of play(), boxes in stage px. `camera`: this page moves its own
+   camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+
+/* Motion language: every engine move uses these curves (fitted to the reference frames). */
+const E = {
+  out: 'cubic-bezier(.16,1,.3,1)',        // entrances: lines, cards, the window settling
+  exit: 'cubic-bezier(.55,0,1,.45)',      // exits: faster than entrances, accelerating up
+  lift: 'cubic-bezier(.35,.05,.15,1)',    // a piece lifting out of the window
+  cam: 'cubic-bezier(.7,0,.1,1)',         // camera zooms: gentle start, long settle
+  pull: 'cubic-bezier(.26,0,0,1)',        // pulling back out to the window
+  pan: 'cubic-bezier(.65,0,.35,1)',       // pans and scrolls inside the window
+  scroll: 'cubic-bezier(.32,0,.1,1)',     // the feed following new content
+  shift: 'cubic-bezier(.2,.1,.1,1)',      // a stack re-centring
+  rise: 'cubic-bezier(.15,.25,.15,1)',    // the window rising in after the title
+  drift: 'cubic-bezier(.2,.05,.15,1)',    // the title's slow arrival
+  slat: 'cubic-bezier(.51,.04,.79,.16)',  // slats leaving (exponential ease-in)
+  unfold: 'cubic-bezier(.12,.75,.25,1)',  // slats unfolding from below
+  roll: 'cubic-bezier(.64,0,.78,0)',      // slats rolling up off the logo
+  wall: 'cubic-bezier(.5,0,.05,1)',       // the pull-back to the wall
+  whip: 'cubic-bezier(.83,0,.17,1)',      // the wall leaving upward
+  move: 'cubic-bezier(.65,0,.1,1)',       // the pointer's long moves
+  near: 'cubic-bezier(.2,.1,.35,1)',      // the pointer's short final approach
+  flyin: 'cubic-bezier(.11,.27,.06,1)',   // the pointer arriving at a pressed button
+  flyout: 'cubic-bezier(.6,0,.83,.5)',    // the pointer leaving after a press
+};
+/** Animate and hold the end. */
+const go = (n, kf, ms, easing = E.out, o = {}) => n.animate(kf, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+/** One property, one chain: the move starts from where the last one is now. */
+function tween(n, prop, to, ms, easing = E.out, o = {}) {
+  const from = getComputedStyle(n)[prop];
+  n.style[prop] = from;
+  if (n._tw?.[prop]) n._tw[prop].cancel();
+  const a = n.animate({ [prop]: [from, to] }, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+  (n._tw || (n._tw = {}))[prop] = a;
+  return a;
+}
+function setNow(n, prop, v) { if (n._tw?.[prop]) { n._tw[prop].cancel(); delete n._tw[prop]; } n.style[prop] = v; }
+/** A CSS cubic-bezier as a function (for the moves the engine samples itself). */
+function curve(css) {
+  const [x1, y1, x2, y2] = css.match(/[-\d.]+/g).map(Number);
+  const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x) => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (B(x1, x2, t) < x) lo = t; else hi = t; }
+    return B(y1, y2, t);
+  };
+}
+
+/* Sound: the app mixes these in. The engine cues its own; sfx(type) cues one by hand. */
+let lastGlint = -Infinity, lastWhoosh = -Infinity;
+function sfx(type, at = 0) { __timeline.sfx.push({ type, time: sinceStart(at) }); }
+function glint(at = 0) { const t = sinceStart(at); if (t - lastGlint < 1.4) return; lastGlint = t; sfx('glint', at); }
+function whoosh(at = 0) { const t = sinceStart(at); if (t - lastWhoosh < 0.9) return; lastWhoosh = t; sfx('whoosh', at); }
+
+/* ---------------- what is on stage ----------------
+   view: 'none' | 'brand' (title or tagline) | 'world' (the window) | 'hero' (one piece lifted out)
+   | 'loader' | 'wall' | 'logo' | 'empty' (after a press). Every beat clears what it doesn't build on. */
+let view = 'none';
+let current = null;   // the scene on screen
+let cam = { x: 0, y: 0, s: 1 };
+let hero = null;      // { box, src, s, x, y }
+let ldr = null;       // the loader
+let card = null;      // the title or tagline card: { root, bands, out() }
+let wallEl = null;
+
+/** A selector is looked up in what is on stage first: the lifted piece, then the scene, then every scene. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  const found = (hero && $(sel, hero.box)) || (current && $(sel, current)) || $(sel, world) || $(sel, flat);
+  if (!found) throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+  return found;
+}
+const sceneOf = (n) => scenes.find((s) => +s.dataset.scene === n);
+function setScene(s) {
+  if (current === s) return;
+  if (current) current.classList.remove('on');
+  current = s;
+  s.classList.add('on');
+}
+
+/* ---------------- the camera on the window ----------------
+   World px are the scene's own (1200 wide); the camera is translate + scale. */
+const WIN = { w: 1200, h: 786 };
+const camCss = (c) => `translate(${c.x}px, ${c.y}px) scale(${c.s})`;
+function camSet(c) { cam = c; setNow(world, 'transform', camCss(c)); }
+function camTo(c, ms, easing = E.cam, o) { cam = c; return tween(world, 'transform', camCss(c), ms, easing, o); }
+/** An element's box in world px (whatever the camera is doing now). */
+function wbox(n) {
+  const m = new DOMMatrix(getComputedStyle(world).transform), b = boxOf(n);
+  return { x: (b.x - m.e) / m.a, y: (b.y - m.f) / m.a, w: b.w / m.a, h: b.h / m.a };
+}
+function camWhole() { const s = 0.93; return { s, x: (1280 - WIN.w * s) / 2, y: 64 }; }
+/** Frame a world box at scale s, keeping the window filling the frame where it can. */
+function camLook(r, s) {
+  const W = WIN.w * s, H = WIN.h * s;
+  let x = 640 - s * (r.x + r.w / 2), y = 400 - s * (r.y + r.h / 2);
+  x = W <= 1200 ? (1280 - W) / 2 : clamp(x, 1280 - W - 40, 40);
+  y = H <= 740 ? (800 - H) / 2 : clamp(y, 800 - H, 30);
+  return { s, x, y };
+}
+/** The text size the element's reading lines use. */
+function textPx(n) {
+  const sizes = [];
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.data.trim() ? 1 : 2) });
+  for (let t = w.nextNode(); t && sizes.length < 24; t = w.nextNode()) sizes.push(parseFloat(getComputedStyle(t.parentElement).fontSize));
+  sizes.sort((a, b) => a - b);
+  return sizes.length ? sizes[Math.floor(sizes.length / 2)] : 14;
+}
+/** A panel up close: its text at reading size, its left edge near the frame's, its top near the top. */
+function camFocus(n, s) {
+  const r = wbox(n);
+  const x = r.w * s <= 1160 ? 640 - s * (r.x + r.w / 2) : 52 - s * r.x;
+  let bottom = r.y + r.h;
+  const kids = [...n.children].filter((k) => k.offsetParent || k.getClientRects().length);
+  if (kids.length) bottom = Math.max(...kids.map((k) => { const b = wbox(k); return b.y + b.h; }));
+  const W = WIN.w * s, H = WIN.h * s;
+  // the window covers the frame: never the canvas beyond its edges
+  return { s, x: W > 1280 ? clamp(x, 1280 - W, 0) : x, y: clamp(Math.min(96 - s * r.y, 620 - s * bottom), 800 - H, 0) };
+}
+/** The nearest scrolling box between n and its scene (the app's own scroller). */
+function scrollerOf(n) {
+  for (let p = n.parentElement; p && !p.classList.contains('scene'); p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === 'auto' || o === 'scroll' || o === 'hidden') && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return null;
+}
+function scrollTo(sc, top, ms, easing = E.pan) {
+  const y0 = sc.scrollTop, f = curve(easing), t0 = performance.now();
+  if (!ms) { sc.scrollTop = top; return; }
+  const tick = () => { const u = clamp((performance.now() - t0) / ms, 0, 1); sc.scrollTop = y0 + (top - y0) * f(u); if (u < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+/** How far the app's scroller must move (world px) so n's bottom is inside it. */
+function scrollNeed(n, { centre = false } = {}) {
+  const sc = scrollerOf(n);
+  if (!sc) return { sc: null, dy: 0 };
+  const a = sc.getBoundingClientRect(), b = n.getBoundingClientRect(), k = a.height / sc.clientHeight || 1;
+  let dy = 0;
+  if (centre && (b.top < a.top || b.bottom > a.bottom)) dy = (b.top + b.height / 2 - (a.top + a.height / 2)) / k;
+  else if (b.bottom > a.bottom - 16 * k) dy = (b.bottom - a.bottom) / k + 24;
+  dy = clamp(dy, -sc.scrollTop, sc.scrollHeight - sc.clientHeight - sc.scrollTop);
+  return { sc, dy };
+}
+
+/* ---------------- leaving ----------------
+   Clears what is on stage except `keep`; returns the ms until the next thing can arrive. */
+function clear(keep = []) {
+  let ms = 0;
+  if (hero && !keep.includes('hero')) {
+    const h = hero; hero = null;
+    tween(h.box, 'translate', `${h.x}px ${h.y - 46}px`, 250, E.exit);
+    tween(h.box, 'opacity', '0', 250, 'linear');
+    tween(h.box, 'filter', 'blur(8px)', 250, E.exit);
+    setTimeout(() => { h.box.remove(); if (h.src) h.src.style.visibility = ''; }, 250);
+    ms = Math.max(ms, 220);
+  }
+  if (ldr && !keep.includes('loader')) {
+    const l = ldr; ldr = null; l._stop = true;
+    go(l, { scale: [1, 0.2], opacity: [1, 0] }, 300, E.exit);
+    setTimeout(() => l.remove(), 300);
+    ms = Math.max(ms, 250);
+  }
+  if (wallEl && !keep.includes('wall')) {
+    const w = wallEl; wallEl = null;
+    go(w, { translate: ['0 0', '0 -367px'] }, 1600, E.whip);
+    go(w, { opacity: [1, 0] }, 133, 'linear', { delay: 640 });
+    setTimeout(() => w.remove(), 800);
+    ms = Math.max(ms, 640);
+  }
+  if (card && !keep.includes('card')) { ms = Math.max(ms, card.out()); card = null; }
+  if (view === 'world' && !keep.includes('world')) {
+    tween(world, 'opacity', '0', 150, E.exit);
+    ms = Math.max(ms, 200);
+  }
+  if (!keep.includes('cursor')) hideCursor();
+  return ms;
+}
+/** The window comes back (after a piece, the loader, a press): from the canvas, sharpening. */
+function worldIn(ms = 300) {
+  setNow(world, 'filter', 'blur(8px)');
+  tween(world, 'filter', 'blur(0px)', ms, E.out);
+  tween(world, 'opacity', '1', ms, 'linear');
+  view = 'world';
+}
+
+/* ---------------- brand cards: slats ---------------- */
+/** Opaque slats, each from its edge to below the frame (the next one down covers the rest).
+ *  base: the slat in the canvas colour (the title's last). end: where the last slat ends. */
+function bands(root, stops, { base = -1, end = 1700 } = {}) {
+  return stops.map((y, i) => {
+    const b = el('div', `rx-band${i === base ? ' rx-base' : ''}`);
+    const next = stops[i + 1];
+    Object.assign(b.style, { top: `${y}px`, height: `${(i === stops.length - 1 ? end : 1700) - y}px`, zIndex: 10 + i * 10 });
+    if (i > 0) { const g = el('i', 'rx-glow'); g.style.height = `${clamp(0.8 * (y - stops[i - 1]), 22, 130)}px`; b.append(g); }
+    b._y = y; b._next = next;
+    root.append(b);
+    return b;
+  });
+}
+
+/** The title card: a small line over the product's name set huge, a small line under it,
+ *  on warm slats lit by the brand. The video opens on it mid-drift. */
+async function title(name = PRODUCT.name, { over = 'Introducing', under = '' } = {}) {
+  const gone = clear(); await wait(gone);
+  const root = el('div', 'rx-card');
+  fx.append(root);
+  const stops = [-600, 22, 60, 96, 162, 236, 350, 531];
+  const bs = bands(root, stops, { base: stops.length - 1 });
+  const big = el('div', 'rx-big', '<span></span>'); big.firstChild.textContent = name;
+  root.append(big);
+  let f = 505; big.style.fontSize = `${f}px`;
+  if (big.firstChild.offsetWidth > 1180) { f = Math.floor(f * 1180 / big.firstChild.offsetWidth); big.style.fontSize = `${f}px`; }
+  // its baseline sits just behind the last slat, which cuts off its foot
+  const top = 531 - 0.79 * f;
+  Object.assign(big.style, { top: `${top}px`, zIndex: 75 });
+  const kick = el('div', 'rx-small'); kick.textContent = over;
+  const ky = Math.min(106, top + 0.137 * f - 76);
+  // between the slat it sits in and the next one down (which swallows it on the way out)
+  Object.assign(kick.style, { top: `${ky}px`, zIndex: 15 + 10 * stops.filter((y) => y <= ky).length - 10 });
+  const byl = el('div', 'rx-small'); byl.textContent = under;
+  Object.assign(byl.style, { top: `${636}px`, zIndex: 85 });
+  root.append(kick, byl);
+  const small = [...bs, kick, byl];
+  small.forEach((n) => go(n, { translate: ['0 45px', '0 0'] }, 1300, E.drift));
+  go(big, { translate: ['0 61px', '0 0'] }, 1490, E.drift);
+  view = 'brand';
+  card = { root, out: () => {
+    // a cascade: every slat and line accelerates up, 86 ms apart, top to bottom
+    const seq = [[bs[0], 0], [bs[1], 0], [bs[2], 1], [bs[3], 2], [bs[4], 3], [kick, 3.3], [bs[5], 4], [bs[6], 5], [bs[7], 6], [big, 6.6], [byl, 6.8]];
+    for (const [n, k] of seq) go(n, { translate: ['0 0', '0 -815px'] }, 740, E.slat, { delay: k * 86 });
+    go(kick, { opacity: [1, 0] }, 270, 'linear', { delay: 3.3 * 86 + 160 });
+    go(byl, { opacity: [1, 0] }, 330, 'linear', { delay: 6 * 86 + 220 });
+    go($('.rx-glow', bs[7]), { opacity: [1, 0] }, 630, 'linear', { delay: 6 * 86 + 250 });
+    // the window rises in front of the leaving slats
+    stage.insertBefore(root, world);
+    setTimeout(() => root.remove(), 6.8 * 86 + 760);
+    return 560;
+  } };
+  await wait(1500);
+}
+
+/** The closing line on slats that unfold from below; the brand's light comes up on their edges. */
+async function tagline(text, { size = 72 } = {}) {
+  const gone = clear();
+  const root = el('div', 'rx-card');
+  fx.append(root);
+  const stops = [-600, 16, 53, 93, 142, 224, 319, 462, 693];
+  const bs = bands(root, stops, { end: 860 }); // the last slat's bottom edge wipes the logo in on the way out
+  const line = el('div', 'rx-tag', '<span></span>'); line.firstChild.textContent = text;
+  line.style.fontSize = `${size}px`;
+  bs[6].append(line);
+  if (line.firstChild.offsetWidth > 1100) line.style.fontSize = `${Math.floor(size * 1100 / line.firstChild.offsetWidth)}px`;
+  const T0 = Math.min(gone, 267);
+  // every edge starts bunched below the frame; each one higher up lands 75 ms later
+  bs.forEach((b, i) => {
+    const k = bs.length - 1 - i;
+    go(b, { translate: [`0 ${867 - b._y}px`, '0 0'] }, 1733 + k * 75, E.unfold, { delay: T0 });
+    const g = $('.rx-glow', b);
+    if (g) go(g, { opacity: [0, 1] }, 1400, 'cubic-bezier(0,0,.58,1)', { delay: T0 + 430 });
+  });
+  go(line, { opacity: [0, 1] }, 967, 'linear', { delay: T0 + 430 });
+  glint(T0 + 1100);
+  view = 'brand';
+  card = { root, bands: bs, line, out: () => {
+    bs.forEach((b, i) => { const k = bs.length - 1 - i; go(b, { translate: ['0 0', `0 ${-326 - b._y}px`] }, 1323, E.roll, { delay: k * 42 }); });
+    go(line, { opacity: [1, 0] }, 1000, 'linear');
+    setTimeout(() => root.remove(), 1323 + bs.length * 42);
+    return 0;
+  } };
+  await wait(T0 + 1450);
+}
+
+/** The end card: the slats roll up off it; the logo slides into place and its mark settles. Hold 3 s or more after it. */
+async function logo() {
+  const end = el('div', 'rx-end');
+  const lock = el('div', 'rx-lock'), mark = el('span', 'rx-mark', PRODUCT.mark), name = el('span', 'rx-name');
+  name.textContent = PRODUCT.name;
+  lock.append(mark, name); end.append(lock);
+  fx.prepend(end);
+  const leave = card ? card : null;
+  card = null;
+  if (leave) leave.out(); else clear();
+  if (hero || wallEl || view === 'world') clear();
+  hideCursor();
+  go(lock, { translate: ['-170px 0', '0 0'] }, 533, 'ease', { delay: 680 });
+  go(mark, { rotate: ['25deg', '0deg'] }, 267, E.out, { delay: 860 });
+  glint(860);
+  view = 'logo';
+  await wait(1250);
+}
+
+/* ---------------- scenes: the window ---------------- */
+/** Show screen n in its window. via: 'rise' (up from below; the default after the title),
+ *  'dip' (through the canvas; the default otherwise), 'cut'. at: a selector to frame up close
+ *  instead of the whole window. On the screen already on, it pulls the camera back out. */
+async function scene(n, { via, at } = {}) {
+  const next = sceneOf(n);
+  if (!next) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  const target = () => (typeof at === 'string' ? $(at, next) || pick(at, 'scene') : at);
+  const frame = () => (at ? lookAt(target(), 1.25, true) : camWhole());
+  if (view === 'world' && next === current && via !== 'cut') {
+    // a pull back out: the camera returns to the whole window
+    clear(['world', 'cursor']);
+    camTo(frame(), 1200, E.pull);
+    whoosh(1100);
+    await wait(1200);
+    return;
+  }
+  via = via || (view === 'brand' || view === 'none' ? 'rise' : 'dip');
+  const gone = clear();
+  if (via === 'rise') {
+    await wait(gone);
+    setScene(next);
+    const to = frame(), s1 = to.s * 1.19;
+    camSet({ s: s1, x: 640 - (WIN.w * s1) / 2, y: to.y + 506 });
+    camTo(to, 1300, E.rise);
+    setNow(world, 'filter', 'none');
+    setNow(world, 'opacity', '0');
+    tween(world, 'opacity', '1', 250, 'linear');
+    view = 'world';
+    glint(1000);
+    await wait(1100);
+    return;
+  }
+  await wait(gone);
+  setScene(next);
+  camSet(frame());
+  if (via === 'cut') { setNow(world, 'filter', 'none'); setNow(world, 'opacity', '1'); view = 'world'; return; }
+  worldIn(300);
+  await wait(300);
+}
+
+/** Frame an element in the window (scrolling the app to it first when it is off its fold). */
+function lookAt(t, s, now = false) {
+  const { sc, dy } = scrollNeed(t, { centre: true });
+  if (sc && dy) scrollTo(sc, sc.scrollTop + dy, now ? 0 : 900);
+  const r = wbox(t);
+  if (!now && sc) r.y -= dy;
+  return camLook(r, s);
+}
+
+/** Move the camera inside the window so `sel` is in view, up close (a crop of the window).
+ *  scale: the zoom (default: as close as now, at least 1.25). ms: the move's length. */
+async function look(sel, { scale, ms = 900 } = {}) {
+  const t = pick(sel, 'look');
+  const sc = t.closest('.scene');
+  if (view !== 'world' || sc !== current) { await scene(+sc.dataset.scene, { at: t }); return; }
+  camTo(lookAt(t, scale || Math.max(cam.s, 1.25)), ms, E.pan);
+  await wait(ms);
+}
+
+/** Up close on a panel of the window (a feed, a form, a list): its text at reading size,
+ *  its left edge near the frame's. into: the loader (if it is up) flies into this element. */
+async function focus(sel, { scale, into } = {}) {
+  const t = pick(sel, 'focus');
+  const sc = t.closest('.scene');
+  if (!sc) return warn(`focus('${sel}'): it isn't in a scene`);
+  const s = scale || clamp(42 / textPx(t), 1.4, 3.2);
+  if (view === 'world' && sc === current) {
+    clear(['world', 'cursor']);
+    camTo(camFocus(t, s), 1000, E.cam);
+    whoosh(950);
+    await wait(1000);
+    return;
+  }
+  const slot = into && ldr ? pick(into, 'focus') : null;
+  const gone = clear(slot ? ['loader'] : []);
+  await wait(gone);
+  setScene(sc);
+  camSet(camFocus(t, s));
+  if (!slot) { worldIn(300); await wait(300); return; }
+  // the loader flies into its place in the app, turning, as the window fades in round it
+  const l = ldr; ldr = null; l._stop = true;
+  const b = boxOf(slot), k = Math.max(b.w, b.h) / 333;
+  slot.style.visibility = 'hidden';
+  go(l, { translate: ['0 0', `${b.x + b.w / 2 - 640}px ${b.y + b.h / 2 - 400}px`], scale: [1, k], rotate: ['0deg', '-180deg'] }, 817, 'cubic-bezier(.7,.05,.3,1)');
+  setNow(world, 'filter', 'none');
+  tween(world, 'opacity', '1', 117, 'linear', { delay: 457 });
+  view = 'world';
+  await wait(817);
+  l.remove();
+  slot.style.visibility = '';
+}
+
+/* ---------------- one piece, alone on the canvas ---------------- */
+/** Lift one element out of the window: it comes to the middle, large, and the window
+ *  blurs away behind it (via 'lift', the default when it is in the window on screen).
+ *  via 'rise': it rises in on the empty canvas. A control (a button, a field ≤ 64 px
+ *  tall) lands 132 px tall; anything bigger lands about 1120 px wide. */
+async function isolate(sel, { via, scale } = {}) {
+  const src = pick(sel, 'isolate');
+  if (hero && hero.box.contains(src)) return warn(`isolate('${sel}'): it is already the piece on screen`);
+  const W = src.offsetWidth, H = src.offsetHeight;
+  if (!W || !H) return warn(`isolate('${sel}'): it has no size (hidden?)`);
+  const s1 = scale || (H <= 64 && W <= 420 ? clamp(132 / H, 1, 4.5) : Math.min(1120 / W, 540 / H, 2.4));
+  const lift = via !== 'rise' && view === 'world' && current && current.contains(src);
+  const box = el('div', 'rx-iso'), c = src.cloneNode(true);
+  const cs = getComputedStyle(src);
+  c.removeAttribute('hidden');
+  Object.assign(c.style, { width: `${W}px`, font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing, visibility: 'visible' });
+  box.append(c);
+  const x1 = 640 - (W * s1) / 2, y1 = 400 - (H * s1) / 2;
+  if (lift) {
+    const b = boxOf(src);
+    clear(['world', 'cursor']);
+    flat.append(box);
+    setNow(box, 'translate', `${b.x}px ${b.y}px`); setNow(box, 'scale', `${b.w / W}`);
+    src.style.visibility = 'hidden';
+    hero = { box, src, s: s1, x: x1, y: y1 };
+    tween(box, 'translate', `${x1}px ${y1}px`, 633, E.lift);
+    tween(box, 'scale', `${s1}`, 633, E.lift);
+    go(world, [{ filter: 'blur(0px)' }, { filter: 'blur(3px)', offset: 0.53 }, { filter: 'blur(4.4px)' }], 430, 'linear');
+    tween(world, 'opacity', '0', 230, 'linear', { delay: 230 });
+    view = 'hero';
+    await wait(633);
+    world.getAnimations().forEach((a) => { if (!a.effect.getKeyframes().some((k) => 'transform' in k)) a.cancel(); });
+    setNow(world, 'filter', 'none'); setNow(world, 'opacity', '0');
+    return;
+  }
+  const gone = clear();
+  await wait(gone);
+  flat.append(box);
+  setNow(box, 'scale', `${s1}`);
+  hero = { box, src: null, s: s1, x: x1, y: y1 };
+  setNow(box, 'translate', `${x1}px ${y1 + 30}px`);
+  tween(box, 'translate', `${x1}px ${y1}px`, 400, E.out);
+  go(box, { opacity: [0, 1] }, 167, 'linear');
+  go(box, { filter: ['blur(8px)', 'blur(0px)'] }, 300, E.out);
+  view = 'hero';
+  await wait(400);
+}
+/** After the piece on screen grew or shrank, glide it back to the middle. */
+function recentre(ms = 300) {
+  if (!hero) return 0;
+  const c = hero.box.firstChild, y = 400 - (c.offsetHeight * hero.s) / 2;
+  if (Math.abs(y - hero.y) < 1) return 0;
+  hero.y = y;
+  tween(hero.box, 'translate', `${hero.x}px ${y}px`, ms, E.shift);
+  return ms;
+}
+
+/* ---------------- content building in ---------------- */
+const isLine = (n) => ![...n.children].some((k) => getComputedStyle(k).display !== 'inline' && !/^(svg|img)$/i.test(k.tagName)) && n.textContent.trim().length > 0;
+function lineH(n) { const cs = getComputedStyle(n); return parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3; }
+/** A line rises out of its own mask (no fade). */
+function maskRise(n, ms = 460) {
+  const d = Math.round(lineH(n) * 1.3);
+  go(n, [{ translate: `0 ${d}px`, clipPath: `inset(${-d - 6}px -60px ${d - 4}px -60px)` }, { translate: '0 0', clipPath: 'inset(-6px -60px -10px -60px)' }], ms, E.out);
+}
+/** A block fades in as it rises; its rows ([data-stagger] children) fade in one by one. */
+function blockIn(n) {
+  go(n, { opacity: [0, 1] }, 167, 'linear');
+  go(n, { translate: ['0 34px', '0 0'] }, 420, E.out);
+  const rows = $$('[data-stagger] > *', n).concat(n.matches('[data-stagger]') ? [...n.children] : []);
+  rows.forEach((r, i) => go(r, { opacity: [0, 1] }, 333, 'linear', { delay: 133 + i * 150 }));
+  return rows.length;
+}
+
+/** Bring in what appears next (an element with `hidden`): a line rises out of a mask, a
+ *  block fades up with its rows one by one. Up close, the feed scrolls to keep it in view. */
+async function show(sel) {
+  const t = pick(sel, 'show');
+  t.hidden = false;
+  if (getComputedStyle(t).display === 'none') t.style.display = '';
+  let lead = 0;
+  if (view === 'world') {
+    const { sc, dy } = scrollNeed(t);
+    const b = boxOf(t), sb = b.y + b.h - dy * cam.s;
+    const dc = sb > 630 ? sb - 600 : 0;
+    if (dy || dc) {
+      if (dy) scrollTo(sc, sc.scrollTop + dy, 600, E.scroll);
+      if (dc) camTo({ ...cam, y: cam.y - dc }, 600, E.scroll);
+      lead = 350;
+    }
+  } else if (view === 'hero') lead = recentre() ? 180 : 0;
+  else warn(`show('${sel}'): nothing is on screen to show it in (call scene(), focus() or isolate() first)`);
+  if (lead) { t.style.opacity = '0'; await wait(lead); t.style.opacity = ''; }
+  if (isLine(t)) { maskRise(t); await wait(460); return; }
+  const rows = blockIn(t);
+  glint(120);
+  await wait(420 + rows * 150);
+}
+
+/** Swap a status label's text: the old words leave up, the new ones rise into their place.
+ *  sel: the element holding only the label text. */
+async function status(sel, text) {
+  const t = pick(sel, 'status'), d = Math.round(lineH(t));
+  go(t, [{ translate: '0 0', opacity: 1, clipPath: 'inset(-6px -60px -10px -60px)' }, { translate: `0 ${-d}px`, opacity: 0, clipPath: `inset(${d - 6}px -60px ${-d - 10}px -60px)` }], 200, E.exit);
+  await wait(233);
+  t.textContent = text;
+  t.getAnimations().forEach((a) => a.cancel());
+  maskRise(t, 360);
+  glint();
+  await wait(360);
+}
+
+/** Take something away: it fades and the space it held closes up. */
+async function hide(sel) {
+  const t = pick(sel, 'hide');
+  const h = t.offsetHeight, cs = getComputedStyle(t);
+  go(t, { opacity: [1, 0], translate: ['0 0', '0 -12px'] }, 167, E.exit);
+  await wait(167);
+  t.style.overflow = 'hidden';
+  go(t, { height: [`${h}px`, '0px'], marginTop: [cs.marginTop, '0px'], marginBottom: [cs.marginBottom, '0px'], paddingTop: [cs.paddingTop, '0px'], paddingBottom: [cs.paddingBottom, '0px'] }, 300, E.shift);
+  if (view === 'hero') { await wait(300); t.hidden = true; t.getAnimations().forEach((a) => a.cancel()); recentre(); await wait(300); return; }
+  await wait(300);
+  t.hidden = true;
+  t.getAnimations().forEach((a) => a.cancel());
+  Object.assign(t.style, { overflow: '' });
+}
+
+/** Count the first number in `sel` to the one in `text`, one step at a time (at most 18
+ *  steps, `step` ms apart). It runs alongside what follows: it takes no time itself. */
+function count(sel, text, { step = 117 } = {}) {
+  const t = pick(sel, 'count');
+  const NUM = /-?\d[\d,]*(?:\.\d+)?/;
+  const a = t.textContent.match(NUM), b = String(text).match(NUM);
+  if (!b) { t.textContent = text; return; }
+  const from = a ? +a[0].replace(/,/g, '') : 0, to = +b[0].replace(/,/g, '');
+  const dec = (b[0].split('.')[1] || '').length, comma = b[0].includes(',');
+  const n = Math.min(18, Math.max(1, Math.round(Math.abs(to - from) * 10 ** dec)));
+  const fmt = (v) => { let s = v.toFixed(dec); if (comma) s = s.replace(/^-?\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ',')); return String(text).slice(0, b.index) + s + String(text).slice(b.index + b[0].length); };
+  for (let i = 1; i <= n; i++) setTimeout(() => { t.textContent = i === n ? String(text) : fmt(from + ((to - from) * i) / n); }, i * step);
+  for (let at = step; at < n * step; at += 500) sfx('count', at);
+}
+
+/* ---------------- the loader ---------------- */
+const RING = [-90, -30, 30, 90, 150, 210]; // build order: clockwise from the top
+/** The busy beat: six dots and a seventh build in the middle of the empty canvas and keep
+ *  turning. focus(…, { into }) flies it into its place in the app. */
+async function loader() {
+  const gone = clear();
+  await wait(gone);
+  const l = (ldr = el('div', 'rx-ldr')), ring = el('div', 'rx-ring');
+  const at = (a, r, s) => `rotate(${a}deg) translateX(${r}px) scale(${s})`;
+  const dots = RING.map(() => el('i'));
+  ring.append(...dots);
+  const mid = el('i');
+  l.append(ring, mid);
+  fx.append(l);
+  dots.forEach((d, k) => { d.style.transform = at(RING[k], 132, 0); go(d, { transform: [at(RING[k], 70, 0), at(RING[k], 132, 1)] }, 300, E.out, { delay: k * 67 }); });
+  mid.style.transform = 'scale(0)';
+  go(mid, { transform: ['scale(0)', 'scale(1)'] }, 400, E.out, { delay: 400 });
+  go(l, [{ rotate: '90deg', scale: 0.45 }, { rotate: '0deg', scale: 1.01, offset: 0.8 }, { rotate: '0deg', scale: 1 }], 1000, E.out);
+  view = 'loader';
+  const PINCH = [90, 150, 210, 270, 330, 30]; // the wave runs clockwise from the bottom dot
+  const spin = (k) => {
+    if (l._stop || !l.isConnected) return;
+    go(ring, { rotate: [`${-180 * k}deg`, `${-180 * (k + 1)}deg`] }, 933, 'cubic-bezier(.35,0,.1,1)');
+    dots.forEach((d, i) => {
+      const a = RING[i], j = PINCH.indexOf(((a % 360) + 360) % 360);
+      d.animate({ transform: [at(a, 132, 1), at(a, 85, 0.63), at(a, 132, 1)] }, { duration: 600, delay: j * 67, easing: 'ease-in-out' });
+    });
+    setTimeout(() => spin(k + 1), 1200);
+  };
+  setTimeout(() => spin(0), 1000);
+  await wait(1000);
+}
+
+/* ---------------- the press: the film's big moments ---------------- */
+/** Cut to one button alone, large, in the middle: the pointer sweeps in and presses it, its
+ *  face washes out, the brand's light blooms round it, and it is gone. For the one or two
+ *  actions the whole flow leads up to. The real state change it makes goes after it. */
+async function press(sel) {
+  const src = pick(sel, 'press');
+  const W = src.offsetWidth, H = src.offsetHeight;
+  if (H > 90 || W > 520) warn(`press('${sel}'): it is ${W}×${H}: press() is for one button`);
+  // a hard cut: whatever was on stage is gone on this frame
+  if (hero) { hero.box.remove(); if (hero.src) hero.src.style.visibility = ''; hero = null; }
+  if (ldr) { ldr._stop = true; ldr.remove(); ldr = null; }
+  if (wallEl) { wallEl.remove(); wallEl = null; }
+  if (card) { card.root.remove(); card = null; }
+  setNow(world, 'opacity', '0');
+  const s = clamp(132 / H, 1, 4.5), x = 640 - (W * s) / 2, y = 400 - (H * s) / 2;
+  const box = el('div', 'rx-iso'), c = src.cloneNode(true), cs = getComputedStyle(src);
+  c.classList.add('rx-hb');
+  Object.assign(c.style, { width: `${W}px`, height: `${H}px`, font: cs.font, color: cs.color, letterSpacing: cs.letterSpacing, isolation: 'isolate', visibility: 'visible' });
+  box.append(c);
+  const sweep = el('div', 'rx-sweep', '<b class="rx-veil"></b><b class="rx-shadebeam"></b><b class="rx-beam"></b><b class="rx-hot"></b>');
+  flat.append(sweep, box);
+  setNow(box, 'translate', `${x}px ${y}px`); setNow(box, 'scale', `${s}`);
+  view = 'empty';
+  // the pointer sweeps in from off the top left and settles on the button
+  const tip = { x: 640 + Math.min(14, (W * s) / 4), y: 400 + 17 };
+  place(-160, -60);
+  cursor.style.opacity = '1'; cursorOn = true;
+  const t0 = sinceStart();
+  await glide(tip.x, tip.y, 833, E.flyin, { sag: 360 });
+  __timeline.pointer.push({ type: 'move', time: t0, end: sinceStart(), box: boxOf(c) });
+  await wait(200);
+  // press
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: boxOf(c) });
+  go(glyph, [{ scale: 1 }, { scale: 0.8, offset: 0.29 }, { scale: 0.94, offset: 0.57 }, { scale: 1 }], 233, 'linear', { fill: 'none' });
+  sfx('press');
+  glint(170);
+  const F = 1000 / 30, bg = cs.backgroundColor, panel = getComputedStyle(stage).getPropertyValue('--sp-panel').trim();
+  c.style.transformOrigin = '50% 50%';
+  go(c, [{ scale: 1 }, { scale: 0.89, offset: 0.33 }, { scale: 1 }], 200, 'linear', { delay: F });
+  go(c, [{ backgroundColor: bg }, { backgroundColor: `color-mix(in srgb, ${bg} 38%, #fff)`, offset: 0.22 }, { backgroundColor: `color-mix(in srgb, ${bg} 18%, #fff)`, offset: 0.55 }, { backgroundColor: panel }], 300, 'linear');
+  go(c, { color: [cs.color, 'transparent'] }, 167, 'linear', { delay: 7 * F });
+  [...c.children].forEach((g) => go(g, { opacity: [1, 0] }, 167, 'linear', { delay: 7 * F }));
+  // the light blooms round it, sweeping clockwise
+  const cx = tip.x, cy = tip.y;
+  Object.assign(sweep.style, { left: `${cx}px`, top: `${cy}px` });
+  const D = 567;
+  go(sweep, [{ opacity: 0.08 }, { opacity: 0.64, offset: 0.12 }, { opacity: 1, offset: 0.35 }, { opacity: 0.95, offset: 0.47 }, { opacity: 0.63, offset: 0.59 }, { opacity: 0.31, offset: 0.76 }, { opacity: 0.15, offset: 0.88 }, { opacity: 0 }], D, 'linear');
+  for (const b of $$('.rx-beam, .rx-shadebeam', sweep)) go(b, [{ rotate: '185deg' }, { rotate: '230deg', offset: 0.29 }, { rotate: '295deg', offset: 0.53 }, { rotate: '335deg', offset: 0.76 }, { rotate: '352deg' }], D, 'linear');
+  go($('.rx-hot', sweep), [{ opacity: 0 }, { opacity: 1, offset: 0.35 }, { opacity: 0.6, offset: 0.5 }, { opacity: 0, offset: 0.65 }], D, 'linear');
+  go($('.rx-veil', sweep), [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0.6, offset: 0.5 }, { opacity: 0, offset: 0.7 }], D, 'linear');
+  // the pointer recoils, turns and leaves to the right
+  const p = { x: tip.x, y: tip.y };
+  go(cursor, [{ translate: `${p.x}px ${p.y}px`, rotate: `${REST}deg` }, { translate: `${p.x - 76}px ${p.y + 38}px`, rotate: `${REST}deg`, offset: 0.33 }, { translate: `${p.x - 70}px ${p.y + 36}px`, rotate: '-8deg', offset: 0.5 }, { translate: `${p.x + 700}px ${p.y - 60}px`, rotate: '-14deg' }], 900, 'linear');
+  cx0 = p.x + 700; cy0 = p.y - 60;
+  setTimeout(() => { cursor.style.opacity = '0'; cursorOn = false; }, 900);
+  // the washed-out button leaves as a smear of echoes to the left
+  await wait(11 * F);
+  const A = [0.95, 0.5, 0.4, 0.3, 0.2];
+  A.forEach((a, i) => { const e = c.cloneNode(false); e.style.backgroundColor = panel; e.style.boxShadow = 'none'; e.style.filter = 'blur(3px)'; e.style.position = 'absolute'; e.style.left = '0'; e.style.top = '0'; box.append(e); go(e, [{ translate: '0 0', opacity: i ? 0 : a }, { translate: `${(-i * 90) / s}px 0`, opacity: a * 0.55, offset: 0.35 }, { translate: `${(-i * 90 - 40) / s}px 0`, opacity: 0 }], 200, 'linear'); });
+  c.style.visibility = 'hidden';
+  await wait(220);
+  box.remove();
+  await wait(D - 11 * F - 220 + 60);
+  sweep.remove();
+}
+
+/* ---------------- the wall: the product, everywhere ---------------- */
+const INKS = ['#5ab472', '#5480cf', '#643f5f'];
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** Pull back from the piece on screen (or `hero`, lifted from the window) to a wall of the
+ *  product: copies of these screens (scene numbers) or elements (selectors) round it, with
+ *  pointers working in a few of them. Up to 8. */
+async function wall(items, { hero: heroSel } = {}) {
+  if (!hero) {
+    if (!heroSel) return warn('wall(): nothing is lifted out: isolate() a piece first, or pass { hero }');
+    const src = pick(heroSel, 'wall'), b = boxOf(src), W = src.offsetWidth;
+    const box = el('div', 'rx-iso'), c = src.cloneNode(true), cs = getComputedStyle(src);
+    Object.assign(c.style, { width: `${W}px`, font: cs.font, color: cs.color, visibility: 'visible' });
+    box.append(c); flat.append(box);
+    setNow(box, 'translate', `${b.x}px ${b.y}px`); setNow(box, 'scale', `${b.w / W}`);
+    hero = { box, src: null, s: b.w / W, x: b.x, y: b.y };
+  }
+  clear(['hero', 'cursor']);
+  hideCursor();
+  const h = hero; hero = null;
+  const c = h.box.firstChild, W = c.offsetWidth, H = c.offsetHeight;
+  const K = 0.5, s = h.s * K, hw = W * s, hh = H * s;
+  const hx = 640 - hw / 2, hy = 400 - hh / 2;
+  const now = { x: h.x + (W * h.s) / 2, y: h.y + (H * h.s) / 2 };
+  // the one point that stays put while the wall scales from 1/K to 1: the piece lands dead centre
+  const o = { x: (now.x - 640 / K) / (1 - 1 / K), y: (now.y - 400 / K) / (1 - 1 / K) };
+  const w = (wallEl = el('div', 'rx-wall'));
+  w.style.transformOrigin = `${o.x}px ${o.y}px`;
+  flat.append(w);
+  w.append(h.box);
+  setNow(h.box, 'translate', `${hx}px ${hy}px`); setNow(h.box, 'scale', `${s}`);
+  if (h.src) h.src.style.visibility = '';
+  // the bento: two columns either side, one tile above and one below the piece
+  const G = 40, M = 28, L = { x: M, w: hx - G - M }, R = { x: hx + hw + G, w: 1280 - M - (hx + hw + G) };
+  const tiles = [];
+  const shotOf = (it) => {
+    if (typeof it === 'number') { const sc = sceneOf(it); if (!sc) { warn(`wall(): there is no scene ${it}`); return null; } const a = sc.firstElementChild.cloneNode(true); Object.assign(a.style, { width: '1200px', height: '750px' }); return { node: a, w: 1200, h: 750 }; }
+    const n = pick(it, 'wall'), a = n.cloneNode(true);
+    a.removeAttribute('hidden');
+    Object.assign(a.style, { width: `${n.offsetWidth}px`, visibility: 'visible', font: getComputedStyle(n).font, color: getComputedStyle(n).color });
+    return { node: a, w: n.offsetWidth || 400, h: n.offsetHeight || 240 };
+  };
+  const slots = [], cols = [[], []];
+  items.slice(0, 8).forEach((it, i) => {
+    const shot = shotOf(it); if (!shot) return;
+    const col = [L, R, 'up', L, R, 'down', L, R][i];
+    const tw = typeof col === 'string' ? hw : col.w;
+    if (tw < 80) return;
+    const k = tw / shot.w, th = Math.min(shot.h * k, 300);
+    let x, y, dir;
+    if (col === 'up') { x = hx; y = hy - G - th; dir = [0, -1]; }
+    else if (col === 'down') { x = hx; y = hy + hh + G; dir = [0, 1]; }
+    else { const j = col === L ? 0 : 1; x = col.x; y = 0; dir = [j ? 1 : -1, 0]; }
+    const t = el('div', 'rx-tile'); Object.assign(t.style, { left: `${x}px`, top: `${y}px`, width: `${tw}px`, height: `${th}px` });
+    if (typeof col !== 'string') cols[col === L ? 0 : 1].push({ t, h: th });
+    const inner = el('div', 'rx-shot'); inner.append(shot.node); inner.style.transform = `scale(${k})`; inner.style.width = `${shot.w}px`;
+    t.append(inner); w.insertBefore(t, h.box);
+    go(t, { opacity: [0, 1] }, 167, 'linear', { delay: 330, fill: 'both' });
+    go(t, { translate: [`${dir[0] * 160}px ${dir[1] * 160}px`, '0 0'] }, 570, E.out, { delay: 352, fill: 'both' });
+    tiles.push(t); slots.push({ t, x, y, w: tw, h: th });
+  });
+  // each side column is a stack centred on the piece (it may run off the top and bottom)
+  for (const c of cols) {
+    let y = 400 - (c.reduce((a, b) => a + b.h, 0) + G * (c.length - 1)) / 2;
+    for (const it of c) { it.t.style.top = `${y}px`; slots.find((sl) => sl.t === it.t).y = y; y += it.h + G; }
+  }
+  if (items.length > 8) warn('wall(): it shows 8 tiles at most');
+  go(w, { scale: [1 / K, 1] }, 2070, E.wall);
+  whoosh(1300);
+  view = 'wall';
+  // pointers at work in three of the tiles
+  const R0 = mulberry(11);
+  slots.slice(0, 3).forEach((r, i) => {
+    const m = el('div', 'rx-mini', `<svg viewBox="-56 -26 62 52"><path d="M0 0 L-49 -19.75 L-44.3 0 L-49 19.75 Z" fill="${INKS[i]}" stroke="#fff" stroke-width="7" stroke-linejoin="round" paint-order="stroke"/></svg>`);
+    w.append(m);
+    const pts = [0, 1, 2, 3].map(() => ({ x: r.x + r.w * (0.25 + 0.5 * R0()), y: r.y + Math.max(10, r.h) * (0.3 + 0.4 * R0()) }));
+    // hold 600 ms, hop 600 ms, three times
+    const dur = 4200, off = 2070 + i * 330, pos = (p) => `${p.x}px ${p.y}px`;
+    const kf = [{ translate: pos(pts[0]), offset: 0 }];
+    for (let j = 1; j < 4; j++) kf.push({ translate: pos(pts[j - 1]), offset: (j * 1200 - 600) / dur }, { translate: pos(pts[j]), offset: (j * 1200) / dur });
+    kf.push({ translate: pos(pts[3]), offset: 1 });
+    m.style.rotate = `${REST}deg`;
+    go(m, kf, dur, E.move, { delay: off, fill: 'both' });
+    go(m, { opacity: [0, 1] }, 167, 'linear', { delay: off });
+  });
+  await wait(2100);
+}
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), glyph = $('#cursor svg');
+const REST = -131; // the arrow's heading at rest: up and to the left
+let cx0 = 760, cy0 = 560, cursorOn = false;
+function place(x, y) { cx0 = x; cy0 = y; setNow(cursor, 'translate', `${x}px ${y}px`); setNow(cursor, 'rotate', `${REST}deg`); }
+function hideCursor() { if (cursorOn) tween(cursor, 'opacity', '0', 160, 'linear'); cursorOn = false; }
+/** Glide along an arc that sags below the straight line; the arrow turns toward where
+ *  it is going while it is fast and settles back as it slows. */
+function glide(x, y, ms, easing, { sag } = {}) {
+  const a = { x: cx0, y: cy0 }, d = Math.hypot(x - a.x, y - a.y);
+  const ctl = { x: (a.x + x) / 2, y: (a.y + y) / 2 + (sag ?? Math.min(160, 0.3 * d)) };
+  const f = curve(easing), N = Math.max(2, Math.round(ms / 16)), kf = [];
+  const at = (u) => ({ x: (1 - u) ** 2 * a.x + 2 * u * (1 - u) * ctl.x + u * u * x, y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * ctl.y + u * u * y });
+  let prev = REST;
+  for (let i = 0; i <= N; i++) {
+    const p = at(f(i / N)), q = at(f(Math.min(1, (i + 1) / N))), r = at(f(Math.max(0, (i - 1) / N)));
+    const vx = (q.x - r.x) / (2 * ms / N / 1000), vy = (q.y - r.y) / (2 * ms / N / 1000), v = Math.hypot(vx, vy);
+    let dlt = ((Math.atan2(vy, vx) * 180) / Math.PI - REST + 540) % 360 - 180;
+    let h = REST + Math.min(1, (v / 1220) ** 2) * clamp(dlt, -150, 150);
+    while (h - prev > 180) h -= 360; while (prev - h > 180) h += 360;
+    prev = h;
+    kf.push({ translate: `${p.x}px ${p.y}px`, rotate: `${i === N ? REST : h}deg` });
+  }
+  cursor.getAnimations().forEach((an) => an.cancel());
+  cursor.style.translate = `${x}px ${y}px`; cursor.style.rotate = `${REST}deg`;
+  cursor.animate(kf, { duration: ms, easing: 'linear', fill: 'backwards' });
+  cx0 = x; cy0 = y;
+  return wait(ms);
+}
+/** Glide the pointer to the element's centre (it swoops in from off the bottom right when hidden). */
+async function moveTo(sel, ms = 700) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  if (!cursorOn) { place(Math.min(1340, x + 560), 900); cursor.getAnimations().forEach((a) => a.cancel()); cursor.style.opacity = '1'; cursorOn = true; }
+  const time = sinceStart(), far = Math.hypot(x - cx0, y - cy0) > 160;
+  await glide(x, y, ms, far ? E.move : E.near);
+  await wait(80);
+  const box = boxOf(t);
+  if (box.x < 0 || box.y < 0 || box.x + box.w > 1280 || box.y + box.h > 800) warn(`moveTo('${typeof sel === 'string' ? sel : t.tagName}'): its box ${JSON.stringify(box)} isn't inside the stage`);
+  __timeline.pointer.push({ type: 'move', time, end: sinceStart(-80), box });
+}
+/** Click: the arrow squashes about its tip, the element presses in. */
+async function click(sel) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx0) - 8, y: Math.round(cy0) - 8, w: 16, h: 16 } });
+  go(glyph, [{ scale: 1 }, { scale: 0.72, offset: 0.22 }, { scale: 1 }], 300, 'linear', { fill: 'none' });
+  if (t) { t.style.transformOrigin = '50% 50%'; t.animate({ scale: [1, 0.93, 1] }, { duration: 300, easing: 'cubic-bezier(.3,0,.2,1)' }); }
+  await wait(300);
+}
+async function tap(sel, ms = 700) { await moveTo(sel, ms); await click(sel); }
+
+/** Typing into an element, character by character with a caret: fast, slowing at the end. */
+async function type(sel, text, ms = 22) {
+  const t = pick(sel, 'type');
+  t.classList.remove('ph'); t.classList.add('rx-typing'); t.textContent = '';
+  const f = curve('cubic-bezier(.35,.2,.75,1)'), total = text.length * ms, t0 = performance.now();
+  for (let at = 0; at < total; at += 500) sfx('key', at);
+  await new Promise((done) => {
+    const tick = () => {
+      const u = clamp((performance.now() - t0) / total, 0, 1);
+      t.textContent = text.slice(0, Math.round(text.length * f(u)));
+      if (u < 1) requestAnimationFrame(tick); else done();
+    };
+    requestAnimationFrame(tick);
+  });
+  t.classList.replace('rx-typing', 'rx-typed');
+}
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor();
+  await title(PRODUCT.name, { over: 'Introducing', under: 'REPLACE: by the maker' });
+  await wait(900);
+  await scene(1);
+  await wait(700);
+  await isolate('#ask');
+  await wait(300);
+  await type('#ask-text', 'REPLACE: what the user asks for');
+  await wait(250);
+  await tap('#ask-send', 650);
+  await loader();
+  await wait(500);
+  await focus('#feed', { into: '#feed-icon' });
+  say('REPLACE: one plain sentence of voice-over.');
+  await wait(600);
+  await status('#feed-label', 'REPLACE: the next status');
+  await show('#feed-msg');
+  await wait(1000);
+  await show('#feed-card');
+  await wait(1100);
+  await look('#approve');
+  await wait(500);
+  await press('#approve');
+  hush();
+  await scene(2, { at: '#result' });
+  await wait(700);
+  await isolate('#result', { via: 'rise' });
+  count('#result-n', '24');
+  await wait(1400);
+  await tap('#done', 600);
+  await wait(700);
+  await hide('#done');
+  await wait(300);
+  await wall([1, 2, '#feed-card', '#ask']);
+  await wait(1600);
+  await tagline('REPLACE: the product tagline');
+  await wait(900);
+  await logo();
+  await wait(3000);
+}
+
+async function run() {
+  // Cards are built while playing: load the display face first, so they measure in it.
+  const face = getComputedStyle(stage).getPropertyValue('--font-display');
+  await Promise.all(['400', '500'].map((w) => document.fonts.load(`${w} 100px ${face}`, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

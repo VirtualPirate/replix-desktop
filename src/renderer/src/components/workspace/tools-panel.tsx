@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { Check, CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FORMATS, FPS_RATES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
-import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, ToolsTab, VideoFormat, Voice } from "@shared/types";
+import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, Style, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
 import { CLIP, hasFiles, pickMusic, useSample, type Sample } from "@/lib/music";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
@@ -38,6 +38,8 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
 }
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
+/** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. */
+const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo" };
 
 function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string; name?: string }[]; onChange: (v: T) => void; className?: string }) {
   return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
@@ -571,7 +573,7 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
 
 const lengths = LENGTHS.map((l) => ({ value: l === null ? "auto" : String(l), label: l === null ? "Auto" : `${l}s` }));
 
-function VideoTab({ o, set }: { o: Options; set: Set }) {
+function VideoTab({ o, style, set }: { o: Options; style: Style; set: Set }) {
   // What's typed in Custom; while it's there no preset is selected. It counts on blur or Enter, clamped to the range.
   const [draft, setDraft] = useState<string | null>(null);
   const preset = draft === null && LENGTHS.includes(o.length) ? (o.length === null ? "auto" : String(o.length)) : null;
@@ -623,15 +625,22 @@ function VideoTab({ o, set }: { o: Options; set: Set }) {
       </Section>
       <Section title="Format">
         <Seg label="Format" value={o.format} options={FORMATS.map((f) => ({ value: f, label: f }))} onChange={(f) => set({ format: f }, "format")} />
-        <Note>Your app fits inside the frame, with black bars.</Note>
+        <Note>{OWN_CAMERA[style] ? "The video fits inside the frame, with bars in its background colour." : "Your app fits inside the frame, with black bars."}</Note>
       </Section>
       <Section title="Frame rate">
         <Seg label="Frame rate" value={String(o.fps)} options={FPS_RATES.map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => set({ fps: Number(v) as Fps }, "fps")} />
         <Note>60 fps moves smoother. Rendering takes about a fifth longer.</Note>
       </Section>
-      <Section title="Auto zoom" aside={<SwitchButton label="Auto zoom" checked={o.autoZoom} onChange={(v) => set({ autoZoom: v }, "autoZoom")} />}>
-        <Note>Eases in on each click.</Note>
-      </Section>
+      {/* A launch, spotlight or neon video's page moves its own camera (its timeline's `camera`), so the render skips auto zoom. */}
+      {OWN_CAMERA[style] ? (
+        <Section title="Auto zoom">
+          <Note>{OWN_CAMERA[style]} moves its own camera.</Note>
+        </Section>
+      ) : (
+        <Section title="Auto zoom" aside={<SwitchButton label="Auto zoom" checked={o.autoZoom} onChange={(v) => set({ autoZoom: v }, "autoZoom")} />}>
+          <Note>Eases in on each click.</Note>
+        </Section>
+      )}
     </>
   );
 }
@@ -678,7 +687,7 @@ export function ToolsPanel({ demo }: { demo: Demo }) {
         <motion.div key={demo.tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
           {demo.tab === "audio" ? <AudioTab o={demo.options} set={set} /> : null}
           {demo.tab === "captions" ? <CaptionsTab demo={demo} set={set} /> : null}
-          {demo.tab === "video" ? <VideoTab o={demo.options} set={set} /> : null}
+          {demo.tab === "video" ? <VideoTab o={demo.options} style={demo.style} set={set} /> : null}
         </motion.div>
       </div>
     </aside>

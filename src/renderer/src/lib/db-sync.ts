@@ -8,7 +8,7 @@ import type { Demo, Options } from "@shared/types";
 import type { useStore } from "./store";
 
 type Store = typeof useStore;
-type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "codex" | "model" | "effort" | "defaultMusic">;
+type Saved = Pick<ReturnType<Store["getState"]>, "projects" | "demos" | "cli" | "codex" | "model" | "effort" | "defaultMusic" | "favoriteStyles">;
 
 const DEBOUNCE_MS = 300;
 
@@ -27,8 +27,8 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
   const demos = diffRows(prev.demos, next.demos);
   if (projects) changes.projects = projects;
   if (demos) changes.demos = demos;
-  if (prev.cli !== next.cli || prev.codex !== next.codex || prev.model !== next.model || prev.effort !== next.effort || prev.defaultMusic !== next.defaultMusic)
-    changes.settings = { cli: next.cli, codex: next.codex, model: next.model, effort: next.effort, defaultMusic: next.defaultMusic };
+  if (prev.cli !== next.cli || prev.codex !== next.codex || prev.model !== next.model || prev.effort !== next.effort || prev.defaultMusic !== next.defaultMusic || prev.favoriteStyles !== next.favoriteStyles)
+    changes.settings = { cli: next.cli, codex: next.codex, model: next.model, effort: next.effort, defaultMusic: next.defaultMusic, favoriteStyles: next.favoriteStyles };
   return Object.keys(changes).length ? changes : null;
 }
 
@@ -48,12 +48,12 @@ export async function startDbSync(api: ReplixApi, store: Store) {
         versions: d.versions.map(fps),
       }),
   );
-  const { cli, codex, model, effort, defaultMusic = null } = db.settings; // none in the dev stub's older data
-  store.setState({ projects: db.projects, demos, cli, codex, model, effort, defaultMusic, tracks, hydrated: true });
+  const { cli, codex, model, effort, defaultMusic = null, favoriteStyles = [] } = db.settings; // none in the dev stub's older data
+  store.setState({ projects: db.projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles, tracks, hydrated: true });
 
   const current = (): Saved => {
-    const { projects, demos, cli, codex, model, effort, defaultMusic } = store.getState();
-    return { projects, demos, cli, codex, model, effort, defaultMusic };
+    const { projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles } = store.getState();
+    return { projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles };
   };
   let saved = current();
   let timer: ReturnType<typeof setTimeout> | undefined;

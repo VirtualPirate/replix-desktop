@@ -1,14 +1,15 @@
 import { motion } from "motion/react";
-import { ArrowUp, CaretDown, Check, CircleNotch, Sparkle, Stop, X } from "@phosphor-icons/react/ssr";
+import { ArrowUp, CaretDown, Check, CircleNotch, Lock, Sparkle, SquaresFour, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, SIZES, STYLES, agentModels, agentOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
-import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, Style, ToolsTab } from "@shared/types";
+import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
 import { WIDE, useMedia } from "@/lib/use-media";
 import { captionPresets } from "@/lib/captions";
 import { canSend, export4k, retry, send, stop, stopExport } from "@/lib/orchestrator";
-import { agentCli, exportingNow, formatTime, lastCard, musicName, pendingRun, useStore } from "@/lib/store";
+import { agentCli, exportingNow, formatTime, lastCard, musicName, pendingRun, recentStyles, useStore } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { navigate } from "@/router/navigation";
 import { Button } from "@/components/ui/button";
@@ -16,11 +17,12 @@ import { Tag } from "@/components/ui/chip";
 import { Segmented, arrowKeys } from "@/components/ui/controls";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
+import { StyleBrowser, StyleMenu, StylePicture, styleOf, suggestedStyles } from "./style-picker";
 
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
 // with the settings they were sent with, progress (Stop while live), version, error and export cards,
 // then the composer: one pill per option (yellow once set since the last
-// Send), the reference images, the prompt, the model, the effort and Send.
+// Send), the reference images, the prompt, the style, the model, the effort and Send.
 // Images dropped anywhere on the chat (or pasted) go with the next prompt.
 
 /* ---------- pills ---------- */
@@ -39,8 +41,6 @@ const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options
 
 const PILL = "inline-flex h-(--rx-control-md) max-w-full items-center gap-2xs whitespace-nowrap rounded-pill border bg-surface px-sm text-footnote";
 const pill = (changed: boolean) => cn(PILL, changed ? "border-changed" : "border-border");
-
-const styleOf = (id: Style) => STYLES.find((s) => s.id === id) ?? STYLES[0];
 
 /** "Length: 60s", plus ", changed" for screen readers when it's yellow. */
 const pillLabel = (k: OptionKey, o: Options, changed: boolean) => `${PILLS[k].name}: ${PILLS[k].value(o)}${changed ? ", changed" : ""}`;
@@ -311,57 +311,56 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
   }
 }
 
-/** A tiny picture of each style (decoration). */
-const PICTURE = "relative aspect-[16/10] w-full overflow-hidden rounded-2xs bg-letterbox before:absolute after:absolute";
-const PICTURES: Record<Style, string> = {
-  walkthrough:
-    "before:inset-x-[8%] before:inset-y-[14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_6px_0_#dfe2e8] after:left-[58%] after:top-[52%] after:size-[7px] after:rounded-pill after:bg-[#111] after:shadow-[0_0_0_2px_#fff]",
-  polished:
-    "bg-[linear-gradient(135deg,#283a72,#5a3a7a_60%,#a0566e)] before:inset-[20%_16%_14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_5px_0_#dfe2e8,0_6px_14px_rgb(0_0_0/.45)] before:[transform:perspective(120px)_rotateY(-9deg)_rotateX(4deg)] after:right-[9%] after:top-[26%] after:h-[15%] after:w-[30%] after:rounded-pill after:bg-[#fff] after:shadow-[0_3px_8px_rgb(0_0_0/.4)]",
-};
-
-/** The demo's style, while it has no version and no run: a new demo, or after a failed or stopped v1 (then labelled). */
-function StyleCards({ demo }: { demo: Demo }) {
+/** The demo's style, while it has no version and no run: a new demo, or after a failed or stopped v1 (then labelled).
+ *  Three suggestions, then Browse for the rest. */
+function StyleCards({ demo, onBrowse }: { demo: Demo; onBrowse: () => void }) {
   const setStyle = useStore((s) => s.setStyle);
+  const demos = useStore((s) => s.demos);
   return (
-    <div role="radiogroup" aria-label="Style" onKeyDown={arrowKeys} className="flex flex-col gap-sm">
-      {demo.chat.length ? (
-        <span aria-hidden="true" className="text-footnote font-semibold text-subtle">
-          Style
-        </span>
-      ) : null}
-      {STYLES.map((s) => {
-        const on = s.id === demo.style;
-        return (
-          <button
-            key={s.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            aria-label={s.label}
-            aria-describedby={`style-${s.id}`}
-            tabIndex={on ? 0 : -1}
-            onClick={() => setStyle(demo.id, s.id)}
-            className={cn(
-              "grid grid-cols-[104px_minmax(0,1fr)] items-center gap-md rounded-[12px] border p-sm text-left transition-[border-color,background-color] duration-(--rx-dur)",
-              on ? "border-selected-border bg-selected-fill" : "border-border bg-surface-muted hover:border-border-strong",
-            )}
-          >
-            <span aria-hidden="true" className={cn(PICTURE, PICTURES[s.id])} />
-            <span className="min-w-0">
-              <span className="block text-callout font-semibold text-text">{s.label}</span>
-              <span id={`style-${s.id}`} className="mt-inset block text-footnote text-subtle">
-                {s.description}
+    <>
+      <div role="radiogroup" aria-label="Style" onKeyDown={arrowKeys} className="flex flex-col gap-sm">
+        {demo.chat.length ? (
+          <span aria-hidden="true" className="text-footnote font-semibold text-subtle">
+            Style
+          </span>
+        ) : null}
+        {suggestedStyles(demo.style, recentStyles(demos)).map((id) => {
+          const s = styleOf(id);
+          const on = s.id === demo.style;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={s.label}
+              aria-describedby={`style-${s.id}`}
+              tabIndex={on ? 0 : -1}
+              onClick={() => setStyle(demo.id, s.id)}
+              className={cn(
+                "grid grid-cols-[104px_minmax(0,1fr)] items-center gap-md rounded-[12px] border p-sm text-left transition-[border-color,background-color] duration-(--rx-dur)",
+                on ? "border-selected-border bg-selected-fill" : "border-border bg-surface-muted hover:border-border-strong",
+              )}
+            >
+              <StylePicture style={s.id} className="aspect-[16/10] w-full rounded-2xs" />
+              <span className="min-w-0">
+                <span className="block text-callout font-semibold text-text">{s.label}</span>
+                <span id={`style-${s.id}`} className="mt-inset block text-footnote text-subtle">
+                  {s.description}
+                </span>
               </span>
-            </span>
-          </button>
-        );
-      })}
-    </div>
+            </button>
+          );
+        })}
+      </div>
+      <Button variant="ghost" icon={<SquaresFour aria-hidden="true" weight="bold" className="size-3.5" />} data-cmd="browse-styles" onClick={onBrowse} className="self-start pl-xs">
+        Browse all {STYLES.length} styles
+      </Button>
+    </>
   );
 }
 
-function Thread({ demo }: { demo: Demo }) {
+function Thread({ demo, onBrowse }: { demo: Demo; onBrowse: () => void }) {
   const viewport = useRef<HTMLDivElement>(null);
   // Messages that existed on mount don't animate in.
   const [initial] = useState(() => new Set(demo.chat.map((m) => m.id)));
@@ -411,7 +410,7 @@ function Thread({ demo }: { demo: Demo }) {
             <Message demo={demo} m={m} last={m === last} />
           </motion.div>
         ))}
-        {!demo.versions.length && !pendingRun(demo) ? <StyleCards demo={demo} /> : null}
+        {!demo.versions.length && !pendingRun(demo) ? <StyleCards demo={demo} onBrowse={onBrowse} /> : null}
       </div>
     </div>
   );
@@ -419,7 +418,7 @@ function Thread({ demo }: { demo: Demo }) {
 
 /* ---------- composer ---------- */
 
-/** The model and effort buttons next to Send. */
+/** The style, model and effort buttons next to Send. */
 const barMenuTrigger =
   "inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted transition-colors duration-(--rx-dur) hover:bg-surface-sunken hover:text-text aria-expanded:bg-surface-sunken aria-expanded:text-text disabled:pointer-events-none disabled:opacity-45";
 
@@ -499,7 +498,7 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const current = EFFORTS.find((e) => e.id === demo.effort) ?? EFFORTS.find((e) => e.id === DEFAULT_EFFORT)!;
   return (
     <Menu
-      // The visible text, so voice control's "click High effort" finds it.
+      // The button shows the level alone (room for Style in the 400px chat).
       label={`${current.label} effort`}
       disabled={disabled}
       header="Effort"
@@ -509,7 +508,7 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       triggerClassName={barMenuTrigger}
       trigger={
         <>
-          {current.label} effort
+          {current.label}
           <CaretDown aria-hidden="true" weight="bold" className="size-3" />
         </>
       }
@@ -551,7 +550,7 @@ function useAttach(demo: Demo): Attach {
   return { images, add: (files) => void add(files), set };
 }
 
-function Composer({ demo, onPill, attach }: { demo: Demo; onPill: (tab: ToolsTab) => void; attach: Attach }) {
+function Composer({ demo, onPill, attach, onBrowse }: { demo: Demo; onPill: (tab: ToolsTab) => void; attach: Attach; onBrowse: () => void }) {
   const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
   const can = canSend(demo, text, attach.images.length);
@@ -630,6 +629,16 @@ function Composer({ demo, onPill, attach }: { demo: Demo; onPill: (tab: ToolsTab
           className="no-ring block max-h-44 w-full resize-none bg-transparent px-lg pb-2xs pt-sm text-body text-text wrap-anywhere [field-sizing:content] placeholder:text-subtle focus:outline-none"
         />
         <div className="flex items-center justify-end gap-2xs px-sm pb-sm">
+          {/* The style is fixed from v1 on: then it's text, not a control. */}
+          {demo.versions.length ? (
+            <span title="A demo keeps the style of its first version. Start a new demo for another style." className="mr-auto inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted">
+              <Lock aria-hidden="true" weight="bold" className="size-3" />
+              <span aria-hidden="true">{styleOf(demo.style).short}</span>
+              <span className="sr-only">Style: {styleOf(demo.style).short}, locked</span>
+            </span>
+          ) : (
+            <StyleMenu demo={demo} disabled={running} onBrowse={onBrowse} triggerClassName={cn(barMenuTrigger, "mr-auto")} />
+          )}
           <ModelMenu demo={demo} disabled={running} />
           <EffortMenu demo={demo} disabled={running} />
           <button
@@ -654,6 +663,9 @@ const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
   const attach = useAttach(demo);
   const [over, setOver] = useState(false);
+  // The style browser: from the thread's Browse button, the Style menu and ⌘/.
+  const [browsing, setBrowsing] = useState(false);
+  const browse = () => setBrowsing(true);
   return (
     // Below `wide` the chat is one of the workspace's panes (full width); from `wide` it's the left column.
     <aside
@@ -674,13 +686,15 @@ export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) 
       }}
       className="relative flex min-h-0 w-full shrink-0 flex-col bg-surface wide:w-(--rx-chat-w) wide:border-r wide:border-border"
     >
-      <Thread demo={demo} />
-      <Composer demo={demo} onPill={onPill} attach={attach} />
+      <Thread demo={demo} onBrowse={browse} />
+      <Composer demo={demo} onPill={onPill} attach={attach} onBrowse={browse} />
       {over ? (
         <div aria-hidden="true" className="pointer-events-none absolute inset-sm grid place-items-center rounded-md border-2 border-dashed border-selected-border bg-surface/90 p-lg text-center text-body font-semibold text-text">
           Drop images for {agentOf(modelAgent(demo.model)).name} to use as reference
         </div>
       ) : null}
+      {/* On body: below 1000px a resize can hide the Chat pane, which would hide the open dialog but leave it modal. */}
+      {browsing ? createPortal(<StyleBrowser demo={demo} onClose={() => setBrowsing(false)} />, document.body) : null}
     </aside>
   );
 }

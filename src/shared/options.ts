@@ -43,15 +43,19 @@ export const EFFORTS: { id: Effort; label: string; description: string }[] = [
 ];
 export const DEFAULT_EFFORT: Effort = "high";
 
-/** `label` on the cards, `short` on tags and pills. Each style's skill folder: skillDir in src/main/paths.ts. */
-export const STYLES: { id: Style; label: string; short: string; description: string }[] = [
-  { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step." },
-  { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts." },
+/** `label` on the cards, `short` on tags and pills. `purpose`, `bestFor` and `length` (the skill's Auto length) in the
+ *  style browser. Each style's skill folder: skillDir in src/main/paths.ts. */
+export const STYLES: { id: Style; label: string; short: string; description: string; purpose: string; bestFor: string; length: string }[] = [
+  { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step.", purpose: "Walkthrough", bestFor: "Docs, onboarding, how-tos", length: "30–60 s" },
+  { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts.", purpose: "Walkthrough", bestFor: "Product pages, sales demos", length: "30–60 s" },
+  { id: "launch", label: "Launch video", short: "Launch", description: "A promo cut: kinetic type, your screens in 3D, a logo end card.", purpose: "Launch", bestFor: "Launch day, social posts", length: "25–35 s" },
+  { id: "spotlight", label: "Spotlight", short: "Spotlight", description: "One task told by your UI, one piece at a time, with big button presses.", purpose: "Launch", bestFor: "Product announcements, landing pages", length: "35–50 s" },
+  { id: "neon", label: "Neon promo", short: "Neon", description: "A dark promo: glowing type, your screens lit in neon, a logo sting.", purpose: "Launch", bestFor: "Launch day, social posts", length: "30–50 s" },
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
 /** Download needs an email verified on this computer (a magic link: main/verify.ts, components/workspace/verify-email.tsx). */
-export const VERIFY_EMAIL_TO_DOWNLOAD = true;
+export const VERIFY_EMAIL_TO_DOWNLOAD = false;
 
 /** Pictures the chat takes as reference (the ones Claude Code's Read shows as images) → their file extension. */
 export const IMAGE_TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };

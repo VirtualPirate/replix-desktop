@@ -52,7 +52,7 @@ portrait format. The page is always the 1280×800 stage.
 When the prompt asks only for something the page must not do (another style, or one of these render options:
 voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
 for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Polished walkthrough, and its
-style can't change. To get a walkthrough of the same flow, start a new demo and pick Walkthrough."
+style can't change. For another style, start a new demo and pick Walkthrough or Launch video."
 For a render option, name the option in the Tools panel that does it.
 Asking for more or less motion, emphasis or a different title is not a style change: do it.
 
