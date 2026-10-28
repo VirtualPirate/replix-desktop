@@ -42,7 +42,7 @@ desktop/
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
 - **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
-  `polished`, `launch`, `spotlight` or `neon`, one skill each. It can change only while the demo has no version and no run in progress
+  `polished`, `launch`, `spotlight`, `neon` or `airy`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
@@ -197,7 +197,7 @@ the saved file), `error` (its message) or `stopped` (the user's Stop; a timeout 
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`, `launch` → `create-launch-demo-video`,
-`spotlight` → `create-spotlight-demo-video`, `neon` → `create-neon-demo-video`),
+`spotlight` → `create-spotlight-demo-video`, `neon` → `create-neon-demo-video`, `airy` → `create-airy-demo-video`),
 copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version and
 its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
 
@@ -270,7 +270,7 @@ new demo and pick <Full name>."; a render option request names the option in the
 
 ```jsonc
 {
-  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon: the skill running
+  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
@@ -311,10 +311,11 @@ start of `play()`, boxes in stage px of the 1280×800 stage):
 { started: true, duration: 41.2,
   captions: [{ text: "Pick the Classic template.", start: 2.8, end: 6.1 }],     // say() … hush() / next say() / end
   pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }],
-  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon), so no auto zoom
-  sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch, spotlight, neon): swish whoosh pop press chime sparkle ting
+  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon, airy), so no auto zoom
+  sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch, spotlight, neon, airy): swish whoosh pop press chime sparkle ting
                                                   //   glint key count (key and count are half-second rolls, cued every 0.5 s)
                                                   //   impact riser (a hit a hard cut lands on; a 1.9 s build ending on its cue)
+                                                  //   boom (a sub whoomp peaking on its cue: airy's change of shot) puff (a shape pops in) cheer (2.4 s of clapping)
 ```
 
 The app reads it without the agent (`timeline` command, and pass 1 of every render) and uses it for the voice, the
@@ -349,7 +350,7 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
   1280×800 stage scaled to fit and centred with black bars (or the colour of the page's
-  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight and neon skeletons set to their background), in a same-origin `srcdoc` iframe whose `<base>` is the
+  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight, neon and airy skeletons set to their background), in a same-origin `srcdoc` iframe whose `<base>` is the
   page's folder (so `assets/…` loads); auto zoom inside
   the letterbox rect; captions on top in frame coordinates, in the user's style: main resolves it with
   `src/shared/captions.ts` (`k = min(W, H) / 540`, the render's bundled fonts) and passes it to `__frame.setup`.
@@ -377,7 +378,12 @@ told by the UI one piece at a time on an empty canvas, its own engine: `title`, 
 letterbox meta too) and `create-neon-demo-video` (neon: a dark promo reel, one huge word then the thought small, the
 real screens as neon-rimmed windows in 3D swapped through an echo stack, white interludes, its own engine: `big`,
 `line`, `prompt`, `brand`, `scene`, `look`, `swap`, `light`, `dark`, `count`, `orb`, `verbs`, `wheel`, `collage`,
-`deck`, `logo`; it sets `camera`, `sfx` and the letterbox meta too). Each has the same layout and job contract:
+`deck`, `logo`; it sets `camera`, `sfx` and the letterbox meta too) and `create-airy-demo-video` (airy: a SaaS explainer on
+a brand-tinted haze, a flat illustrated persona from problem to outcome, the brand ring becoming the logo, a step strand and
+converging lines, then the real screens on a floating app card cut on motion, its own engine: `persona`, `clutter`, `feel`,
+`brand`, `steps`, `converge`, `node`, `scene`, `highlight`, `focus`, `show`, `confetti`, `windows`, `next`, `word`, `team`,
+`logo`; it sets `camera`, `sfx` and the letterbox meta too; `assets/REFERENCE.md` names the video it was modelled on).
+Each has the same layout and job contract:
 
 ```
 SKILL.md                 what the agent does with a job.json: map the flow, read the source, write/edit index.html, verify stills

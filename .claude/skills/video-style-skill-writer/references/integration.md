@@ -42,9 +42,9 @@ Prefer what exists; extend the contract only when the style cannot work without 
 | `src/shared/types.ts` | Add the id to `Style` |
 | `src/shared/options.ts` | Add `{ id, label, short, description }` to `STYLES` |
 | `src/main/paths.ts` | Add the folder to `SKILLS` |
-| `src/renderer/src/components/workspace/chat-bar.tsx` | Add a decorative entry to `PICTURES` (Tailwind on `before:`/`after:`) |
-| `src/renderer/src/components/workspace/tools-panel.tsx` | Only if an option means something else for the style (the launch style: Auto zoom note, bars note) |
-| Every other style's `SKILL.md` | The "another style" reply names the new style |
+| `src/renderer/src/components/workspace/style-picker.tsx` | Add a decorative entry to `PICTURES` (Tailwind on `before:`/`after:`) |
+| `src/renderer/src/components/workspace/tools-panel.tsx` | A style whose page moves its own camera: add it to `OWN_CAMERA` (the Auto zoom and bars notes); e2e asserts the note's text |
+| Every other style's `SKILL.md` | Nothing. A skill never knows about other skills: it names no other style or skill folder, not even in its "another style" reply ("…start a new demo and pick that style."). Never edit another style's skill to add a new one |
 | `e2e/full-flow.mjs` | Style phase: card count, a run of the new skill (prompt, `r.skill`, `job.style`), the version tag, any Tools change; add its demo id to the cleanup loop |
 | Per-style default options | None exist: `DEFAULT_OPTIONS` (`src/shared/options.ts`) is global, so a new demo of any style starts with Ava, Soft focus and Minimal (white) captions. A style that needs other defaults is a product change: ask the user first |
 | A new music track | The file in `resources/music/`, an entry in `TRACKS` in `src/shared/options.ts` and in `src/main/render/audio.ts` (with its measured `lufs`); licence it |
@@ -102,6 +102,17 @@ voice and captions on once, to check them.
 - **Dark and light in one film:** `replix-letterbox` is read once, so a white interlude in a dark style keeps black
   bars: fade the white stage's edges into the bar colour, and tell the agent to `hush()` captions there (the default
   caption is white text).
+- **Sampled easings:** a `curve('cubic-bezier(…)')` helper that matches numbers with `/[-\d.]+/` also matches the
+  hyphen in "cubic-bezier" and returns 0 until the end (the spotlight skeleton has this bug). Parse after the `(`:
+  `css.slice(css.indexOf('(')).match(/-?[\d.]+/g)`. Every loop-driven move froze, then jumped, until this was fixed.
+- **A layer's animations outlive its beat:** `go()` holds its end (`fill: 'forwards'`), and a later inline style or
+  `setNow()` does not cancel it, so a fade-out of the story layer kept every later diagram invisible. When a beat drops
+  a shared layer, cancel that layer's animations (`getAnimations().forEach(a => a.cancel())`) and reset its style.
+- **Zero-size helper classes:** a full-stage `overflow: hidden` container must not carry a `width: 0; height: 0`
+  anchor class; `inset: 0` does not beat an explicit width, and everything inside is clipped away.
+- **Inline elements ignore width and height:** particles made of `<i>` need `display: block` when shown.
+- **A light style with white interludes:** one letterbox colour for haze and white scenes; pick a pale one (the haze
+  at ~7 %) and fade a wider stage edge (~9 %) into it, or the bars read as blue bands on the white scenes.
 - **Content the screens don't show** (terminal commands, code, logs): the generated SKILL.md must say where it comes
   from (the README, `package.json` `bin` and `scripts`, the docs) and what to do for a product without it, or the
   agent invents it.

@@ -1,0 +1,1873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour; the engine sets it from the sky. -->
+<meta name="replix-letterbox" content="#d7e1f5" />
+<title>REPLACE: product — airy explainer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the airy look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 255);
+  --brand: oklch(56% 0.17 255);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The airy look. A soft haze in one hue (the sky) with four accent hues
+     around it (the arcs), all derived from --brand by the engine. --ai-sky:
+     auto follows --brand; set a colour here only when the brand is near-black
+     or grey and the product has a lighter accent. --font-display sets every
+     word the engine draws (labels, the wordmark, the reaction word, the CTA). ---- */
+  --font-display: 'Poppins', var(--font-sans);
+  --ai-sky: auto;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: var(--ai-lb, #d7e1f5); -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame. Layers, back to front: #ai-bg (the haze), #ai-story
+   (the motion-graphic world: the persona, the diagrams; moved by its camera),
+   #rx-world (the app card with the scenes; moved by its camera), #ai-fx (the
+   brand ring, the logo, the reaction word, the windows, confetti), #cursor.
+   The engine owns all of them; you write scenes. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--ai-h6); transform-origin: center center; }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#ai-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+#ai-sz, #ai-push { position: absolute; inset: 0; transform-origin: 640px 400px; pointer-events: none; }
+#ai-sz { z-index: 1; }
+#ai-push { z-index: 2; }
+#ai-story, #rx-world { transform-origin: 0 0; }
+#rx-world { opacity: 0; }
+#ai-fx { z-index: 4; }
+#rx-edges { position: absolute; inset: 0; z-index: 65; pointer-events: none;
+  background: linear-gradient(90deg, var(--ai-lb), transparent 9%, transparent 91%, var(--ai-lb)); }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser),
+   shown as a bare app card: no browser bar, a soft shadow, rounded corners. */
+.scene {
+  position: absolute; left: 0; top: 0; width: 1200px; height: 750px; visibility: hidden;
+  overflow: hidden; border-radius: 17px; background: var(--background);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .6), 0 14px 52px rgb(30 55 120 / .28);
+}
+.scene.on { visibility: visible; }
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.btn.brand { background: var(--brand); color: var(--brand-foreground); }
+.card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--border); font-size: 14px; }
+.row:first-child { border-top: 0; }
+
+/* ---------------- the airy look: what the engine draws (all prefixed ai-) ----------------
+   Every colour comes from the sky (--ai-sky) and the four arc hues (--ai-a0…3),
+   which the engine sets on #stage from --brand. */
+#stage {
+  --ai-h1: var(--ai-sky);
+  --ai-h2: color-mix(in oklab, var(--ai-sky) 80%, #fff);
+  --ai-h3: color-mix(in oklab, var(--ai-sky) 50%, #fff);
+  --ai-h4: color-mix(in oklab, var(--ai-sky) 38%, #fff);
+  --ai-h5: color-mix(in oklab, var(--ai-sky) 27%, #fff);
+  --ai-h6: color-mix(in oklab, var(--ai-sky) 17%, #fff);
+  --ai-h7: color-mix(in oklab, var(--ai-sky) 6%, #fff);
+  --ai-hot: var(--ai-a1);                                          /* the colour-disc reveals, the red rings */
+  --ai-ink: #3d3d3d;
+  --ai-word: #606060;                                              /* the wordmark */
+  --ai-cur: color-mix(in oklab, var(--ai-sky) 82%, #0a2a7a);      /* the pointer */
+  --ai-gold: color-mix(in oklab, var(--ai-a2) 78%, #5a4a10);       /* the highlight outline */
+}
+.ai-bgl { position: absolute; inset: 0; opacity: 0; }
+#ai-base { opacity: 1; background: linear-gradient(120deg, var(--ai-h4), var(--ai-h5) 50%, var(--ai-h6)); }
+#ai-disc { inset: auto; left: 226px; top: 14px; width: 808px; height: 808px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--ai-h1) 10%, var(--ai-h2) 40%, var(--ai-h3) 75%, var(--ai-h4) 100%);
+  -webkit-mask: radial-gradient(circle closest-side, #000 78%, transparent 100%); mask: radial-gradient(circle closest-side, #000 78%, transparent 100%); }
+#ai-mid { background:
+  radial-gradient(38% 46% at 50% 50%, color-mix(in oklab, var(--ai-sky) 52%, #fff) 0 30%, color-mix(in oklab, var(--ai-sky) 40%, #fff) 55%, transparent 100%),
+  radial-gradient(40% 50% at 52% -8%, color-mix(in oklab, var(--ai-sky) 34%, #fff), transparent 75%),
+  radial-gradient(40% 45% at 94% 98%, color-mix(in oklab, var(--ai-sky) 30%, #fff), transparent 75%),
+  linear-gradient(120deg, var(--ai-h7), var(--ai-h6)); }
+#ai-white { background: linear-gradient(164deg, #fff 0%, #fff 44%, var(--ai-h7) 50%, color-mix(in oklab, var(--ai-sky) 13%, #fff) 66.6%, color-mix(in oklab, var(--ai-sky) 19%, #fff) 74.8%, var(--ai-h5) 82.8%, var(--ai-h4) 100%); }
+#ai-glow { inset: auto; width: 960px; height: 770px; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--ai-sky) 78%, #fff) 0%, color-mix(in oklab, var(--ai-sky) 62%, #fff) 25%, color-mix(in oklab, var(--ai-sky) 45%, #fff) 48%, color-mix(in oklab, var(--ai-sky) 28%, #fff) 70%, transparent 100%); }
+
+/* the persona: a flat person in a circle; tiles; badges; message cards; chips */
+.ai-at { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.ai-pc { position: absolute; border-radius: 50%; overflow: hidden; box-shadow: 0 14px 38px color-mix(in oklab, var(--ai-sky) 45%, rgb(20 40 90 / .5)); }
+.ai-pc > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ai-red { position: absolute; border-radius: 50%; background: var(--ai-hot); }
+.ai-tf { position: absolute; left: 0; top: 0; background: #fff; overflow: hidden; display: grid; place-items: center; box-shadow: 0 15px 32px rgb(28 58 140 / .28); }
+.ai-tf > .ai-ti { width: 46%; height: 46%; display: grid; place-items: center; color: var(--ai-ink); }
+.ai-ti :is(svg, img) { width: 100%; height: 100%; object-fit: contain; }
+.ai-badge { position: absolute; left: 0; top: 0; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--ai-hot) 88%, #fff); color: #fff; font: 700 1px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ai-chip { position: absolute; left: 0; top: 0; white-space: nowrap; background: var(--brand); color: var(--brand-foreground); font: 500 14.5px/1 var(--font-display); padding: 12px 18px; border-radius: 6px; box-shadow: 0 8px 20px color-mix(in oklab, var(--brand) 25%, transparent); }
+.ai-msg { position: absolute; left: 0; top: 0; width: 170px; background: #fff; border-radius: 3px; padding: 9px 14px 10px 34px; font: 400 10.5px/1.5 var(--font-display); color: #3f3f46; box-shadow: 0 12px 27px rgb(30 50 90 / .16); }
+.ai-msg::before { content: ""; position: absolute; left: -6px; top: 0; width: 10px; height: 8px; background: #fff; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.ai-msg::after { content: ""; position: absolute; left: 10px; top: 10px; width: 16px; height: 16px; border-radius: 50%; background: color-mix(in oklab, var(--ai-sky) 22%, #eef1f6); }
+.ai-msg b { display: block; font-weight: 500; color: #2e2e33; margin-bottom: 2px; }
+.ai-streak { position: absolute; left: 0; top: 0; height: 7px; border-radius: 4px; background: color-mix(in oklab, var(--ai-sky) 55%, #fff); }
+
+/* the brand moment and the end card (screen space, in #ai-fx) */
+.ai-fxsvg { position: absolute; left: 0; top: 0; overflow: visible; }
+.ai-word { position: absolute; left: 0; top: 0; white-space: nowrap; font: 500 118px/1 var(--font-display); color: var(--ai-word); }
+.ai-word > span { display: inline-block; }
+.ai-rmark { position: absolute; left: 0; top: 0; display: grid; place-items: center; }
+.ai-rmark :is(svg, img) { width: 100%; height: 100%; object-fit: contain; }
+.ai-cta { position: absolute; left: 0; top: 0; display: grid; place-items: center; overflow: hidden; background: var(--brand); color: var(--brand-foreground); font: 500 34px/1 var(--font-display); white-space: nowrap; padding: 0 48px; height: 86px; border-radius: 15px; }
+.ai-ctash { position: absolute; left: 0; top: 0; border-radius: 15px; box-shadow: 0 21px 37px rgb(45 65 105 / .32); }
+.ai-url { position: absolute; left: 0; width: 1280px; top: 0; text-align: center; font: 500 32px/1 var(--font-display); color: #555a66; }
+
+/* the step nodes, the hub and the product node */
+.ai-node { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.ai-nclip { position: absolute; }
+.ai-ndisc, .ai-nface { position: absolute; inset: 0; border-radius: 50%; }
+.ai-nface { background: #fff; display: flex; flex-direction: column; align-items: center; box-shadow: -4px 16px 34px -4px rgb(40 60 100 / .34), 0 0 16px rgb(40 60 100 / .10); }
+.ai-nicon { overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.ai-nlabel { font: 600 20px/1.2 var(--font-display); color: var(--ai-ink); text-align: center; white-space: nowrap; }
+.ai-nlabel > span { display: inline-block; white-space: pre; }
+.ai-lens { position: absolute; border-radius: 50%; overflow: hidden; box-shadow: 0 13px 37px rgb(25 45 110 / .35); }
+.ai-lens > div { position: absolute; inset: 0; border-radius: 50%; }
+
+/* lifted copies, the highlight, the tag chip, phrases, the border beam, slabs */
+.ai-lift { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
+.ai-lift > * { margin: 0 !important; }
+.ai-ol { position: absolute; pointer-events: none; background: var(--ai-gold); }
+.ai-slot { display: inline-flex; justify-content: flex-end; overflow: hidden; vertical-align: middle; flex: none; }
+.ai-tag { flex: none; background: var(--ai-a2); color: #1f1f1f; font: 500 12px/20px var(--font-display); padding: 0 7px; border-radius: 3px; white-space: nowrap; }
+.ai-ph { display: inline-block; white-space: pre; transform-origin: 0 50%; }
+.ai-beam { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.ai-slab { position: absolute; left: 0; top: 0; width: 1200px; height: 750px; border-radius: 17px; }
+.ai-veil { position: absolute; inset: 0; border-radius: 17px; background: color-mix(in oklab, var(--ai-sky) 22%, #fff); opacity: 0; pointer-events: none; }
+
+/* the reaction word */
+.ai-wrow, .ai-wghost { position: absolute; left: 0; top: 0; white-space: nowrap; color: #fff; line-height: 1; }
+.ai-wrow { font: 500 237px/1 var(--font-display); }
+.ai-wrow > span { display: inline-block; }
+.ai-wghost { font: 650 748px/1 var(--font-display); opacity: .4; filter: blur(3px); }
+
+/* the windows (works everywhere) and the team */
+.ai-win { position: absolute; left: 0; top: 0; background: #fff; border-radius: 18px; box-shadow: 0 20px 60px rgb(40 60 110 / .25); }
+.ai-wclip { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; }
+.ai-wbadge { position: absolute; left: -18px; top: -26px; width: 92px; height: 92px; border-radius: 18px; background: #fff; display: grid; place-items: center; box-shadow: 0 14px 30px rgb(28 58 140 / .28); }
+.ai-wbadge > :is(svg, img) { width: 52%; height: 52%; object-fit: contain; }
+.ai-tcard { position: absolute; left: 0; top: 0; background: #fff; border-radius: 9px; padding: 7px; box-shadow: 0 12px 30px rgb(20 50 140 / .25); transform-origin: 50% 100%; }
+.ai-tin { background: #f4f5f9; border-radius: 6px; padding: 10px 12px 18px; font: 500 13px/1.6 var(--font-display); color: #2e3038; }
+.ai-tin i { display: block; height: 7px; border-radius: 4px; background: #e2e5ec; margin-bottom: 8px; }
+.ai-tsend { position: absolute; left: 20px; bottom: -14px; height: 28px; padding: 0 14px; border-radius: 6px; background: var(--brand); color: var(--brand-foreground); font: 500 12px/28px var(--font-display); }
+.ai-spark { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+
+/* ---------------- cursor: a solid notched arrowhead in the sky's deep blue ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#cursor svg { position: absolute; left: -6px; top: -6px; width: 58px; height: 58px; overflow: visible; transform-origin: 6px 6px; filter: drop-shadow(2px 4px 5px rgb(20 40 90 / .3)); }
+.ai-shard { position: absolute; left: 0; top: 0; width: 0; height: 0; border-left: 3px solid transparent; border-right: 3px solid transparent; border-top: 15px solid var(--ai-cur); transform-origin: 50% 0; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="ai-bg"><div class="ai-bgl" id="ai-base"></div><div class="ai-bgl" id="ai-mid"></div><div class="ai-bgl" id="ai-disc"></div><div class="ai-bgl" id="ai-glow"></div><div class="ai-bgl" id="ai-white"></div></div>
+  <div id="ai-sz"><div class="rx-layer" id="ai-story"><svg class="ai-fxsvg" id="ai-sv" width="1" height="1"></svg></div></div>
+  <div id="ai-push">
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs
+         data-build on the blocks that build in when the screen arrives (in order);
+         `hidden` on what appears later; show() brings it in.            -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="home"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead" data-build><div><h1>REPLACE: page title</h1><div class="desc">REPLACE: page description</div></div></div>
+            <div class="card" id="list" data-build style="width:760px">
+              <div data-stagger>
+                <div class="row" id="row-1"><span>REPLACE: item one</span><span data-tag></span><span class="hint">REPLACE</span></div>
+                <div class="row" id="row-2"><span>REPLACE: item two</span><span data-tag></span><span class="hint">REPLACE</span></div>
+                <div class="row" id="row-3"><span>REPLACE: item three</span><span data-tag></span><span class="hint">REPLACE</span></div>
+                <div class="row" id="row-4"><span>REPLACE: item four</span><span data-tag></span><span class="hint">REPLACE</span></div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============== 2 · EXAMPLE DETAIL SCREEN =============== -->
+    <section class="scene" data-scene="2">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead" data-build><div><h1>REPLACE: detail</h1><div class="desc">REPLACE: its description</div></div></div>
+            <div class="card" id="draft" data-build style="width:700px;padding:20px">
+              <p style="font-size:15px;line-height:1.6">REPLACE: the thing the user starts from, two lines of the app's real copy.</p>
+            </div>
+            <div class="card" id="reply" style="width:700px;margin-top:20px;padding:20px" hidden>
+              <p style="font-size:15px;line-height:1.6">REPLACE: what the app gives back, a few lines of its real output, written in as phrases.</p>
+              <div style="display:flex;gap:8px;margin-top:14px"><button class="btn sm brand" id="insert">REPLACE: Insert</button><button class="btn sm outline">REPLACE: Dismiss</button></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  </div>
+  <div class="rx-layer" id="ai-fx"></div>
+  <div id="rx-edges"></div>
+  <div id="cursor"><svg viewBox="-6 -6 112 112"><path d="M0 0 L96 28 L52 52 L28 96 Z" fill="var(--ai-cur)" stroke="var(--ai-cur)" stroke-width="9" stroke-linejoin="round"/></svg></div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+// The engine draws these too (tiles, step nodes, the hub): 24-unit stroke paths.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name, host and mark are written down.
+   The mark is the app's actual logo svg (no width/height attributes), or
+   <img src="assets/…" alt=""> of the file tools.image copied. The topbar, the
+   brand moment and the end card use them; `url` is the address the end card shows. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  url: 'example.com',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), world = $('#rx-world'), story = $('#ai-story'), fx = $('#ai-fx');
+const push = $('#ai-push'), sz = $('#ai-sz'), sv = $('#ai-sv');
+const scenes = $$('.scene');
+const NS = 'http://www.w3.org/2000/svg';
+const BOLT = '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>';   // the engine's fallback glyph
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds
+   from the start of play(), boxes in stage px. `camera`: this page moves its own
+   camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const svgEl = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------------- colour: the sky and the four arc hues, from --brand ---------------- */
+function rgbOf(css) {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = '#000'; c.fillStyle = css; c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
+function oklchOf([R, G, B]) {
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = [lin(R), lin(G), lin(B)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, Bb), ((Math.atan2(Bb, A) * 180) / Math.PI + 360) % 360];
+}
+const ARC = [];
+(function paint() {
+  const root = getComputedStyle(document.documentElement);
+  const [, C, H0] = oklchOf(rgbOf(root.getPropertyValue('--brand').trim()));
+  const H = C < 0.05 ? 262 : H0;
+  const own = root.getPropertyValue('--ai-sky').trim();
+  const sky = own && own !== 'auto' ? own : `oklch(0.6 ${clamp(C, 0.14, 0.19).toFixed(3)} ${H.toFixed(1)})`;
+  stage.style.setProperty('--ai-sky', sky);
+  [0, 90, 180, 270].forEach((d, k) => {
+    const h = (H + d) % 360, L = h > 60 && h < 115 ? 0.83 : h > 115 && h < 175 ? 0.74 : 0.68;
+    ARC[k] = `oklch(${L} 0.15 ${h.toFixed(1)})`;
+    stage.style.setProperty(`--ai-a${k}`, ARC[k]);
+  });
+  const lb = `color-mix(in oklab, ${sky} 7%, #fff)`;
+  stage.style.setProperty('--ai-lb', lb);
+  document.body.style.setProperty('--ai-lb', lb);
+  // The bars of the video take the haze's edge colour (the render reads this meta).
+  const probe = el('div'); probe.style.background = lb; stage.append(probe);
+  $('meta[name="replix-letterbox"]').content = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+})();
+const [A0, A1, A2, A3] = [0, 1, 2, 3].map((k) => `var(--ai-a${k})`);
+const RING8 = [A1, A3, A0, A2, A3, A1, A2, A0];   // the brand ring's emission order
+
+/* Motion language: every engine move uses these curves (fitted to the reference frames). */
+const E = {
+  outCubic: 'cubic-bezier(.33,1,.68,1)',
+  outQuart: 'cubic-bezier(.25,1,.5,1)',
+  outQuint: 'cubic-bezier(.22,1,.36,1)',
+  outExpo: 'cubic-bezier(.16,1,.3,1)',
+  inExpo: 'cubic-bezier(.7,0,.84,0)',
+  inCubic: 'cubic-bezier(.55,0,1,.45)',
+  inOutExpo: 'cubic-bezier(.85,0,.15,1)',
+  pop: 'cubic-bezier(.4,.6,.3,1)',          // a colour disc grows from a dot
+  iris: 'cubic-bezier(.3,.4,.4,1)',          // the persona opens inside it
+  settle: 'cubic-bezier(.4,0,.2,1)',
+  unfold: 'cubic-bezier(.2,.2,.1,1)',        // a tile opens from a flat pill
+  badge: 'cubic-bezier(.2,.6,.4,1)',
+  swoop: 'cubic-bezier(.45,0,.35,1)',        // the camera's push and pendulum
+  feed: 'cubic-bezier(.6,.25,.15,.8)',
+  pan: 'cubic-bezier(.65,.1,.15,1)',         // the long pan along the steps
+  whipZoom: 'cubic-bezier(.85,0,1,.9)',
+  whip: 'cubic-bezier(.9,.05,.55,.95)',      // following a line to the next node
+  deck: 'cubic-bezier(.16,.12,.2,.94)',      // the slabs dealing the app card in
+  deckCam: 'cubic-bezier(.93,0,.31,.92)',
+  rise: 'cubic-bezier(.25,.55,.35,.95)',     // a node's colour disc rising
+  face: 'cubic-bezier(.2,.5,.3,.95)',
+  outCirc: 'cubic-bezier(0,.55,.45,1)',
+  draw: 'cubic-bezier(.25,.25,.25,.9)',      // an outline drawing on
+  slot: 'cubic-bezier(.15,.05,.25,.85)',
+  swing: 'cubic-bezier(.2,.8,.3,1)',         // a phrase swinging into its line
+  btn: 'cubic-bezier(.34,1.3,.64,1)',
+  lock: 'cubic-bezier(.6,.2,.25,.95)',       // the logo sliding left
+  letter: 'cubic-bezier(.12,.2,.15,.9)',
+  lift: 'cubic-bezier(.5,0,.2,1)',
+  morph: 'cubic-bezier(.65,0,.35,1)',
+  wordIn: 'cubic-bezier(.15,.1,.15,.95)',
+  wordOut: 'cubic-bezier(.7,.05,.9,.35)',
+  arrive: 'cubic-bezier(.15,.2,.2,.95)',
+  move: 'cubic-bezier(.25,.4,.15,1)',        // the pointer's glide
+  near: 'cubic-bezier(.1,.25,.25,1)',
+};
+/** Animate and hold the end. */
+const go = (n, kf, ms, easing = E.outCubic, o = {}) => n.animate(kf, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+/** One property, one chain: the move starts from where the last one is now. */
+function tween(n, prop, to, ms, easing = E.outCubic, o = {}) {
+  const from = getComputedStyle(n)[prop];
+  n.style[prop] = from;
+  if (n._tw?.[prop]) n._tw[prop].cancel();
+  const a = n.animate({ [prop]: [from, to] }, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+  (n._tw || (n._tw = {}))[prop] = a;
+  return a;
+}
+function setNow(n, prop, v) { if (n._tw?.[prop]) { n._tw[prop].cancel(); delete n._tw[prop]; } n.style[prop] = v; }
+/** A CSS cubic-bezier as a function (for the moves the engine samples itself). */
+function curve(css) {
+  const [x1, y1, x2, y2] = css.slice(css.indexOf('(')).match(/-?[\d.]+/g).map(Number);
+  const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x) => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (B(x1, x2, t) < x) lo = t; else hi = t; }
+    return B(y1, y2, t);
+  };
+}
+const seg = (t, a, b, f = (x) => x) => f(clamp((t - a) / (b - a), 0, 1));
+/** Run fn(ms since start) every frame until it returns false. */
+function loop(fn) { const t0 = performance.now(); const tick = () => { if (fn(performance.now() - t0) !== false) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+const P = (r, deg) => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+/** A clockwise arc of radius r from a0 to a1 (degrees, 0 = 3 o'clock) about (ox, oy). */
+function arcD(r, a0, a1, ox = 0, oy = 0) {
+  const s = Math.max(0.01, a1 - a0), [x0, y0] = P(r, a0), [x1, y1] = P(r, a0 + Math.min(s, 359.9));
+  return `M${(ox + x0).toFixed(1)} ${(oy + y0).toFixed(1)}A${r.toFixed(1)} ${r.toFixed(1)} 0 ${s > 180 ? 1 : 0} 1 ${(ox + x1).toFixed(1)} ${(oy + y1).toFixed(1)}`;
+}
+
+/* Sound: the app mixes these in. boom: a sub whoomp on every change of shot (twice at a logo);
+   puff: a shape popping into a diagram; cheer: the payoff; swish: a fast pan. */
+let lastBoom = -Infinity;
+function sfx(type, at = 0) { __timeline.sfx.push({ type, time: sinceStart(at) }); }
+function boom(at = 0, twice = false) {
+  const t = sinceStart(at); if (t - lastBoom < 0.6) return; lastBoom = t;
+  sfx('boom', at); if (twice) sfx('boom', at);
+}
+
+/* ---------------- the cameras ----------------
+   The story world (#ai-story) and the app card (#rx-world) each have a pose
+   (transform: translate + scale, origin top left) and a drift: a slow linear
+   push or pull about the stage centre (+ a pan), on their wrappers. Nothing is
+   ever still: every hold drifts. */
+const drifts = new Map();
+const driftNow = (d) => { const s = (performance.now() - d.t0) / 1000; return { k: d.k * (1 + d.rate * s), x: d.x + d.vx * s }; };
+function drift(n, rate = 0, vx = 0, reset = false) {
+  const d = drifts.get(n), now = d && !reset ? driftNow(d) : { k: 1, x: 0 };
+  drifts.set(n, { k: now.k, x: now.x, rate, vx, t0: performance.now() });
+}
+(function driftTick() {
+  for (const [n, d] of drifts) { const { k, x } = driftNow(d); n.style.scale = k.toFixed(5); n.style.translate = `${x.toFixed(2)}px 0`; }
+  requestAnimationFrame(driftTick);
+})();
+let scam = { x: 0, y: 0, s: 1 };
+const camCss = (c) => `translate(${c.x}px, ${c.y}px) scale(${c.s})`;
+function scamSet(c) { scam = c; setNow(story, 'transform', camCss(c)); }
+function scamTo(c, ms, easing) { scam = c; return tween(story, 'transform', camCss(c), ms, easing); }
+/** The story camera framing world point (wx, wy) at the stage centre, at scale s. */
+const scamAt = (wx, wy, s) => ({ s, x: 640 - s * wx, y: 400 - s * wy });
+/** The story pose that puts world (wx, wy) at screen (sx, 400) `ms` from now, with the drift as it goes. */
+function scamLand(wx, wy, sx, ms, s = scam.s) {
+  const d = drifts.get(sz), now = d ? driftNow({ ...d, t0: d.t0 - ms }) : { k: 1, x: 0 };
+  const p = 640 + (sx - 640 - now.x) / now.k;
+  return { s, x: p - s * wx, y: 400 - s * wy };
+}
+const CARD = { s: 0.92, x: 88, y: 55 };   // the app card, whole: 1104×690 in the middle of the stage
+let cam = { ...CARD };
+function camSet(c) { cam = c; setNow(world, 'transform', camCss(c)); }
+function camTo(c, ms, easing) { cam = c; return tween(world, 'transform', camCss(c), ms, easing); }
+
+/* ---------------- the haze ---------------- */
+const bgl = { base: $('#ai-base'), mid: $('#ai-mid'), disc: $('#ai-disc'), glow: $('#ai-glow'), white: $('#ai-white') };
+let bgNow = 'none';
+/** deep: a big blue disc behind the persona. mid: a pale field with soft blobs (the product).
+ *  white: white falling to the sky at the bottom right (the brand, the steps, the end). */
+function haze(mode, ms = 300) {
+  bgNow = mode;
+  const on = { deep: ['base', 'disc'], mid: ['mid'], white: ['white'], glow: ['mid', 'glow'] }[mode] || [];
+  for (const k of ['mid', 'disc', 'glow', 'white']) tween(bgl[k], 'opacity', on.includes(k) ? '1' : '0', ms, 'linear');
+}
+
+/* ---------------- the persona: a flat person ----------------
+   Six looks (skin, hair, shirt, style); four moods. 200-unit art, framed by its circle. */
+const LOOKS = [
+  { skin: '#f2c4a0', shade: '#e0a982', hair: '#2b2233', shirt: '#f2683c', style: 'long', disc: A3 },
+  { skin: '#8d5a3b', shade: '#774a30', hair: '#1d1716', shirt: '#3a64c8', style: 'short', disc: A0 },
+  { skin: '#f6d2b8', shade: '#e6b597', hair: '#c9772f', shirt: '#2f9e7a', style: 'curly', disc: A2 },
+  { skin: '#c78d63', shade: '#b0774f', hair: '#3a2a22', shirt: '#7a4fc9', style: 'bun', disc: A1 },
+  { skin: '#e9b48e', shade: '#d39a72', hair: '#6b4a35', shirt: '#e0a43a', style: 'short', disc: A3 },
+  { skin: '#5e3b27', shade: '#4d301f', hair: '#141010', shirt: '#d9475d', style: 'curly', disc: A0 },
+];
+function personSVG(look, mood) {
+  const { skin, shade, hair, shirt, style } = look, ink = '#2a2230';
+  const back = {
+    long: `<path d="M57 96 C52 46 148 46 143 96 L150 156 C128 166 72 166 50 156 Z" fill="${hair}"/>`,
+    bun: `<circle cx="100" cy="44" r="17" fill="${hair}"/>`,
+    curly: `<g fill="${hair}">${[[64, 76], [72, 58], [88, 48], [106, 46], [124, 52], [136, 66], [140, 84], [60, 94], [142, 100]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="15"/>`).join('')}</g>`,
+    short: '',
+  }[style];
+  const front = {
+    long: `<path d="M63 92 C60 58 82 47 102 48 C124 48 141 62 138 94 C128 76 114 70 99 70 C86 70 72 77 63 92 Z" fill="${hair}"/>`,
+    bun: `<path d="M63 90 C61 58 82 48 101 48 C122 48 140 60 138 90 C126 72 113 66 100 66 C86 66 73 73 63 90 Z" fill="${hair}"/>`,
+    curly: '',
+    short: `<path d="M63 88 C60 56 80 44 102 45 C126 46 141 60 138 86 C134 74 124 66 110 64 C98 70 80 70 63 88 Z" fill="${hair}"/>`,
+  }[style];
+  const eyes = (r = 3.8, dy = 0) => `<circle cx="86" cy="${96 + dy}" r="${r}" fill="${ink}"/><circle cx="114" cy="${96 + dy}" r="${r}" fill="${ink}"/>`;
+  const line = `stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"`;
+  const face = {
+    swamped: `${eyes(3.6)}<path d="M78 84 Q85 79 92 83 M108 83 Q115 79 122 84" ${line}/><path d="M90 118 Q95 114 100 117 Q105 120 110 116" ${line}/>
+      <path d="M139 70 Q144 79 139 83 Q134 79 139 70 Z" fill="#9fd3ff" stroke="#6bb4f0" stroke-width="1"/>`,
+    thinking: `<circle cx="88" cy="93" r="3.6" fill="${ink}"/><circle cx="116" cy="93" r="3.6" fill="${ink}"/>
+      <path d="M78 83 Q85 81 92 84 M108 80 Q115 75 122 79" ${line}/><path d="M93 118 Q101 116 108 118" ${line}/>`,
+    wow: `${eyes(4.6, -1)}<path d="M77 78 Q85 70 93 76 M107 76 Q115 70 123 78" ${line}/>
+      <ellipse cx="100" cy="121" rx="7" ry="9" fill="${ink}"/><ellipse cx="100" cy="125" rx="4" ry="3" fill="#e9737a"/>`,
+    happy: `<path d="M81 97 Q86 91 91 97 M109 97 Q114 91 119 97" stroke="${ink}" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+      <path d="M79 84 Q86 80 92 83 M108 83 Q114 80 121 84" ${line}/>
+      <path d="M86 112 Q100 128 114 112 Z" fill="${ink}"/><path d="M89 113 Q100 118 111 113 L110 114 Q100 120 90 114 Z" fill="#fff"/>`,
+  }[mood] || '';
+  const hand = mood === 'thinking'
+    ? `<path d="M116 204 L119 162 C120 148 146 146 149 160 L156 204 Z" fill="${shirt}"/><path d="M116 204 L119 162 C120 148 146 146 149 160 L156 204 Z" fill="#000" opacity=".08"/>
+       <rect x="107" y="126" width="34" height="27" rx="13" fill="${skin}"/><path d="M112 133 Q124 129 136 133 M112 141 Q124 137 135 141" stroke="${shade}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`
+    : '';
+  return `<svg viewBox="16 22 168 168">${back}
+    <path d="M28 202 C32 162 60 146 100 146 C140 146 168 162 172 202 Z" fill="${shirt}"/><path d="M86 147 L100 166 L114 147 Z" fill="#fff" opacity=".9"/>
+    <rect x="89" y="120" width="22" height="32" rx="10" fill="${shade}"/><circle cx="63" cy="100" r="7.5" fill="${shade}"/><circle cx="137" cy="100" r="7.5" fill="${shade}"/>
+    <ellipse cx="100" cy="96" rx="37" ry="42" fill="${skin}"/>${front}
+    <circle cx="80" cy="110" r="6" fill="#ff8a8a" opacity=".25"/><circle cx="120" cy="110" r="6" fill="#ff8a8a" opacity=".25"/>${face}${hand}</svg>`;
+}
+/** A person in a circle of diameter d, centred on its anchor (.ai-at). */
+function personEl(look, mood, d) {
+  const at = el('div', 'ai-at'), pc = el('div', 'ai-pc', personSVG(look, mood));
+  Object.assign(pc.style, { left: `${-d / 2}px`, top: `${-d / 2}px`, width: `${d}px`, height: `${d}px`, background: `color-mix(in oklab, ${look.disc} 62%, #fff)` });
+  at.append(pc);
+  return { at, pc, look };
+}
+let hero = null;   // the persona on screen: { at, pc, look }
+/** Change the persona's mood (swamped, thinking, wow, happy): a quick cross-fade. */
+function feel(mood) {
+  if (!hero) return warn(`feel('${mood}'): there is no persona on screen`);
+  const old = hero.pc.firstElementChild, next = el('div', '', personSVG(hero.look, mood)).firstElementChild;
+  hero.pc.append(next);
+  go(next, { opacity: [0, 1] }, 150, 'linear');
+  setTimeout(() => old.remove(), 160);
+}
+
+/* ---------------- what is on stage ----------------
+   view: 'none' | 'persona' | 'clutter' | 'lock' (the logo) | 'steps' | 'converge' | 'node'
+   | 'card' (an app screen) | 'focus' | 'word' | 'team' | 'windows' | 'end'. Each beat clears what it doesn't build on. */
+let view = 'none';
+let beat = null;        // the story beat's own nodes and state
+let current = null;     // the scene on screen
+let lifts = [];         // copies lifted above a dimmed screen (focus)
+let lock = null;        // the logo on screen: { root, svg, arcs, word, real, … }
+function newBeat(kind) {
+  const b = { kind, root: el('div', 'ai-at'), g: svgEl('g'), stops: [] };
+  story.append(b.root); sv.append(b.g);
+  return b;
+}
+function dropBeat() {
+  if (!beat) return;
+  beat.stops.forEach((f) => f());
+  beat.root.remove(); beat.g.remove(); beat = null; hero = null;
+  story.getAnimations().forEach((a) => a.cancel()); story._tw = {};
+  story.style.opacity = '1'; story.style.filter = 'none'; story.style.transform = camCss(scam);
+  sz.style.maskImage = sz.style.webkitMaskImage = '';
+}
+/** A selector is looked up in what is on stage first: the lifted copies, the windows, then the scene, then every scene. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  const found = lifts.map((l) => (l.box.matches(sel) ? l.box : $(sel, l.box))).find(Boolean)
+    || (wins && wins.map((w) => $(sel, w.box)).find(Boolean)) || (current && $(sel, current)) || $(sel, world) || $(sel, fx);
+  if (!found) throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+  return found;
+}
+const sceneOf = (n) => scenes.find((s) => +s.dataset.scene === n);
+function setScene(s) {
+  if (current === s) return;
+  if (current) { current.classList.remove('on'); setNow(current, 'translate', '0px 0px'); setNow(current, 'filter', 'none'); }
+  current = s;
+  s.classList.add('on');
+}
+function dropLifts() { lifts.forEach((l) => { l.box.remove(); if (l.src) l.src.style.visibility = ''; }); lifts = []; $$('.ai-veil', world).forEach((v) => v.remove()); if (current) setNow(current, 'filter', 'none'); }
+/** Take the app card away (to the story world or the windows). */
+function cardOut(ms = 250) {
+  if (view !== 'card' && view !== 'focus') return 0;
+  dropLifts(); hideCursor();
+  tween(world, 'opacity', '0', ms, 'linear');
+  setTimeout(() => { if (view !== 'card' && view !== 'focus' && current) { current.classList.remove('on'); current = null; } }, ms + 10);
+  return ms;
+}
+
+/* ---------------- 1 · persona: the problem ---------------- */
+// Tile slots round the persona (angle°, size, radius factor) in the order tiles are given.
+const ORBIT = [[206, 135, 1], [-27, 136, 1], [103, 128, 1], [21, 118, 1.06], [-104, 105, 1.02], [58, 98, 1.05], [156, 103, 1], [134, 61, 1.2], [-66, 67, 1.05]];
+const iconHTML = (icon) => (!icon ? '' : /^\s*</.test(icon) ? (/^\s*<path|^\s*<circle|^\s*<rect|^\s*<g/.test(icon) ? svg(icon) : icon) : `<img src="${icon}" alt="">`);
+/** The persona appears on the deep haze: a coloured dot grows into a disc, the person opens
+ *  inside it, and tiles (the tools they juggle: { icon, badge }) fly into an orbit round them;
+ *  badges count up. mood: swamped (default), thinking, wow, happy. */
+async function persona(mood = 'swamped', { tiles = [] } = {}) {
+  const gone = Math.max(cardOut(), endOut());
+  await wait(gone);
+  dropBeat(); dropLock(); dropWins();
+  const b = (beat = newBeat('persona')), T0 = performance.now();
+  view = 'persona';
+  haze('deep', 200);
+  scamSet({ x: 0, y: 0, s: 1 }); drift(sz, 0, 0, true);
+  setNow(bgl.disc, 'scale', '1.55'); tween(bgl.disc, 'scale', '1', 1150, E.outCubic);
+  // two white ring arcs burst from the centre and settle into faint guides
+  [[0, 460, 9, 0.15], [100, 300, 6, 0.08]].forEach(([d, r, w, a]) => {
+    const c = svgEl('circle', { cx: 640, cy: 400, r, fill: 'none', stroke: '#fff', 'stroke-width': w, pathLength: 360, 'stroke-dasharray': '200 360', opacity: 0 });
+    b.g.append(c);
+    go(c, [{ r: 0, strokeDasharray: '200 360', opacity: 0 }, { r: r * 0.15, opacity: a, offset: 0.12 }, { r: r * 0.6, strokeDasharray: '360 0', offset: 0.55 }, { r, strokeDasharray: '360 0', opacity: a * 0.5 }], (r / 1.29) * 1.25, 'cubic-bezier(.25,.6,.35,1)', { delay: d });
+  });
+  // the person: a red dot → disc → the person opens inside it → the red is squeezed away
+  const p = personEl(LOOKS[0], mood, 380), red = el('div', 'ai-red');
+  Object.assign(red.style, { left: '-220px', top: '-220px', width: '440px', height: '440px' });
+  p.at.prepend(red);
+  const guide = svgEl('svg', { class: 'ai-fxsvg', width: 1, height: 1 });
+  guide.innerHTML = `<circle r="259" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="27"/><circle r="380" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="11"/>`;
+  p.at.prepend(guide);
+  p.at.style.translate = '640px 400px';
+  b.root.append(p.at); hero = p;
+  go(red, { scale: [0, 1] }, 333, E.pop, { delay: 200, fill: 'both' });
+  go(red, { scale: [1, 0.864] }, 300, 'cubic-bezier(.4,0,.6,1)', { delay: 533, composite: 'add' });
+  go(p.pc, { clipPath: ['circle(0% at 50% 50%)', 'circle(50% at 50% 50%)'] }, 313, E.iris, { delay: 300, fill: 'both' });
+  go(p.pc.firstElementChild, { scale: [1.6, 1] }, 600, E.iris, { delay: 300, fill: 'both' });
+  go(guide, { opacity: [0, 1] }, 400, 'linear', { delay: 500, fill: 'both' });
+  go(p.at, { scale: [1, 0.792] }, 733, E.settle, { delay: 600 });
+  go(p.at, { scale: [0.792, 0.69] }, 1967, 'linear', { delay: 1333 });
+  // the tiles: each unfolds from a flat pill and joins one spinning, shrinking orbit
+  const R = rnd(7);
+  b.tiles = tiles.slice(0, 9).map((t, i) => {
+    t = typeof t === 'string' ? { icon: t } : t;
+    const [ang, size, rf] = ORBIT[i], s = size, at = el('div', 'ai-at'), f = el('div', 'ai-tf'), ic = el('div', 'ai-ti', iconHTML(t.icon));
+    f.append(ic); at.append(f); b.root.append(at);
+    Object.assign(f.style, { width: `${s}px`, height: `${s}px`, left: `${-s / 2}px`, top: `${-s / 2}px`, borderRadius: `${0.2 * s}px`, opacity: 0 });
+    const d = 333 + i * 54;
+    go(f, [{ opacity: 1, width: `${1.25 * s}px`, height: `${0.1 * s}px`, left: `${-0.625 * s}px`, top: `${-0.05 * s}px` }, { opacity: 1, width: `${s}px`, height: `${s}px`, left: `${-s / 2}px`, top: `${-s / 2}px` }], 480, E.unfold, { delay: d, fill: 'both' });
+    springUp(ic, s, d + 130);
+    return { at, f, ic, ang, rf, s, badge: t.badge, far: false };
+  });
+  // badges: pop on their tiles and count up on hard cuts at their own rates
+  let nb = 0;
+  b.tiles.forEach((t) => {
+    if (!(t.badge > 0)) return;
+    const bd = el('div', 'ai-badge'), D = 0.36 * t.s, born = nb ? 1283 : 1000, rate = [175, 92, 115][nb % 3];
+    nb++;
+    Object.assign(bd.style, { width: `${D}px`, height: `${D}px`, left: `${-0.46 * t.s - D / 2}px`, top: `${-0.48 * t.s - D / 2}px`, fontSize: `${D * 0.5}px`, scale: 0 });
+    bd.textContent = '1'; t.at.append(bd); t.bd = bd;
+    go(bd, { scale: [0, 1] }, 420, E.badge, { delay: born });
+    go(bd, { scale: [1, 1.55] }, 2400 - born, 'linear', { delay: born + 420, composite: 'add' });
+    const n = t.badge, step = Math.max(60, Math.min(rate, (3400 - born) / n));
+    for (let i = 2; i <= n; i++) setTimeout(() => { if (bd.isConnected) bd.textContent = String(i); }, born + 100 + (i - 1) * step);
+  });
+  // the far tiles go out of focus so the counting ones stand out
+  b.tiles.filter((t, i) => !t.badge && i >= 3).slice(0, 3).forEach((t) => {
+    t.far = true;
+    go(t.f, [{ filter: 'blur(0px)', opacity: 1, scale: 1 }, { filter: 'blur(2.9px)', opacity: 0.81, scale: 0.9, offset: 0.6 }, { filter: 'blur(3.5px)', opacity: 0.76, scale: 0.88 }], 1300, E.settle, { delay: 1667 });
+  });
+  // the orbit: 22.6°/s clockwise, spun in and pulled in on arrival, shrinking with the dolly
+  b.orbit = true;
+  loop(() => {
+    if (!b.orbit || !b.root.isConnected) return false;
+    const t = (performance.now() - T0) / 1000;
+    const th = 22.6 * t - 56 * Math.exp(-(t - 0.3) / 0.27), dl = t < 1.333 ? 1 : 1 - 0.069 * Math.min(t - 1.333, 1.967);
+    const rk = (1 + 0.59 * Math.exp(-Math.max(0, t - 0.333) / 0.29)) * dl;
+    b.tiles.forEach((tl) => { const [x, y] = P(300 * tl.rf * rk, tl.ang + th); tl.at.style.translate = `${(640 + x).toFixed(1)}px ${(400 + y).toFixed(1)}px`; });
+  });
+  if (b.tiles.length) boom(1020);
+  await wait(1400);
+}
+/** An icon springs up from below inside its clipped tile (ζ≈0.3, ~1 Hz). */
+function springUp(ic, s, delay) {
+  const K = [[0.65, 0], [0, 0.13], [-0.23, 0.3], [0, 0.48], [0.045, 0.62], [-0.02, 0.82], [0, 1]];
+  go(ic, K.map(([v, o]) => ({ translate: `0 ${(v * s).toFixed(1)}px`, offset: o })), 1350, 'ease-in-out', { delay, fill: 'both' });
+}
+const rnd = (seed) => mulberry(seed);
+
+/* ---------------- 2 · clutter: the problem grows ---------------- */
+// Where the clutter sits round the persona (stage px, centres): chips, then cards (near → far).
+const CHIP_AT = [[326, 106], [1097, 259], [569, 613], [50, 475]];
+const CARD_AT = [[992, 299, 1], [1050, 372, 1.19], [1021, 446, 0.96], [303, 522, 1.05], [828, 112, 0.92], [704, 695, 1.2], [431, 200, 1], [1225, 87, 0.8, true]];
+const TILE_AT = [[81, 179, 121], [1220, 339, 100], [293, 708, 128], [1162, 558, 91], [1049, 92, 106, true], [995, 668, 89], [227, 359, 96], [87, 646, 81, true], [560, 46, 80]];
+/** The camera pushes in on the persona and swings; the tiles scatter; then the things that
+ *  pile up on them (items: { chip: 'Email' } labels, { name, text } messages; up to 12) burst
+ *  out from behind the persona into a crowd round them, and keep drifting. */
+async function clutter(items = [], { mood = 'thinking' } = {}) {
+  if (view !== 'persona') await persona(mood);
+  const b = beat; view = 'clutter';
+  const p = hero, T = performance.now();
+  b.orbit = false;
+  // the camera push and pendulum on the persona (D 260 → 377 → 348)
+  go(p.pc, [{ translate: '0 0', scale: 1, offset: 0 }, { translate: '-12px -78px', scale: 1.33, offset: 0.31 }, { translate: '5px 56px', scale: 1.45, offset: 0.58 }, { translate: '0 0', scale: 1.34, offset: 1 }], 2467, E.swoop);
+  // the tiles scatter outward (ease-in), then glide into new slots
+  b.tiles.forEach((t, i) => {
+    const [x, y] = getComputedStyle(t.at).translate.split(' ').map(parseFloat);
+    const ox = 640 + (x - 640) * 2.4, oy = 400 + (y - 400) * 2.4;
+    tween(t.at, 'translate', `${ox}px ${oy}px`, 700, E.inCubic, { delay: 270 });
+    const [sx, sy, ss, far] = TILE_AT[i];
+    setTimeout(() => {
+      tween(t.at, 'translate', `${sx}px ${sy}px`, 1350, E.outCubic);
+      tween(t.f, 'scale', `${ss / t.s}`, 1350, E.outCubic);
+      if (t.bd) go(t.bd, { opacity: [1, 0] }, 200, 'linear');
+      go(t.f, { filter: [far ? 'blur(4.4px)' : 'blur(0px)'], opacity: [far ? 0.8 : 1] }, 1350, E.outCubic);
+    }, 1570);
+  });
+  // the haze slides away and turns pale; speed lines cross
+  tween(bgl.disc, 'translate', '-700px -60px', 650, 'cubic-bezier(.55,0,.9,.4)', { delay: 270 });
+  setTimeout(() => haze('mid', 700), 700);
+  for (let i = 0; i < 5; i++) streak(b.root, 150 + ((i * 137) % 500), 870 + i * 150);
+  setTimeout(() => feel(mood), 900);
+  boom(950);
+  // the salvo: chips and messages burst out from behind the persona's rim
+  const ring = el('div', 'ai-at'); ring.style.zIndex = 0; b.root.insertBefore(ring, p.at);
+  b.crowd = ring; ring.style.transformOrigin = '640px 400px';
+  const chips = items.filter((x) => x.chip).slice(0, 4), cards = items.filter((x) => !x.chip).slice(0, 8);
+  const STAG = [0, 1, 3, 3, 4, 4, 7, 9, 13, 15, 16, 16];
+  const all = [...chips.map((c, i) => ({ c, at: CHIP_AT[i] })), ...cards.map((c, i) => ({ c, at: CARD_AT[i] }))];
+  all.forEach(({ c, at }, i) => {
+    const n = c.chip ? el('div', 'ai-chip') : el('div', 'ai-msg');
+    if (c.chip) n.textContent = c.chip; else { n.innerHTML = '<b></b><span></span>'; n.firstChild.textContent = c.name || ''; n.lastChild.textContent = c.text || ''; }
+    ring.append(n);
+    const w = n.offsetWidth, h = n.offsetHeight, k = c.chip ? 1 : at[2], fr = !c.chip && at[3];
+    const x = at[0] - w / 2, y = at[1] - h / 2;
+    n.style.translate = `${x}px ${y}px`; n.style.scale = k;
+    if (fr) n.style.filter = 'blur(2.2px)';
+    const dist = Math.hypot(at[0] - 640, at[1] - 400), ang = Math.atan2(at[1] - 400, at[0] - 640);
+    const sx = 640 + Math.cos(ang) * 150 - w / 2, sy = 400 + Math.sin(ang) * 150 - h / 2;
+    const s0 = dist > 480 ? 0.15 : dist > 350 ? 0.3 : 0.6;
+    go(n, [{ translate: `${sx}px ${sy}px`, scale: s0 * k, opacity: 0 }, { opacity: 1, offset: 0.04 }, { translate: `${x}px ${y}px`, scale: k, opacity: 1 }], 867, E.outCubic, { delay: 1570 + STAG[i % 12] * 33.3, fill: 'both' });
+  });
+  // a ripple leaves the persona once the crowd is out
+  setTimeout(() => ripple(b.g, 640, 400, 174, 2.6, 500, color('--ai-h2')), 2200);
+  // the hold keeps moving: the crowd comes closer while the persona and its rings recede
+  const softRing = svgEl('circle', { cx: 640, cy: 400, r: 330, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.3, 'stroke-width': 19 });
+  const dash = svgEl('circle', { cx: 640, cy: 400, r: 285, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.85, 'stroke-width': 2.2, 'stroke-dasharray': '2.6 1.8', 'stroke-linecap': 'round' });
+  const rings = svgEl('g', { opacity: 0 }); rings.append(softRing, dash); b.g.prepend(rings);
+  rings.style.transformOrigin = '640px 400px'; dash.style.transformOrigin = '640px 400px';
+  go(rings, { opacity: [0, 1] }, 600, 'linear', { delay: 1600 });
+  go(dash, { rotate: ['0deg', '80deg'] }, 8000, 'linear', { delay: 1600 });
+  go(rings, { scale: [1, 0.78] }, 8000, 'linear', { delay: 2400 });
+  go(ring, { scale: [1, 1.16] }, 8000, 'linear', { delay: 2400 });
+  go(p.at, { scale: [0.69, 0.69 * 0.6] }, 8000, 'linear', { delay: 2467 });
+  await wait(2700);
+}
+/** A pale speed line streaks right to left. */
+function streak(root, y, delay) {
+  const s = el('i', 'ai-streak'); root.append(s);
+  Object.assign(s.style, { top: `${y}px`, width: '240px', opacity: 0 });
+  go(s, [{ translate: '1300px 0', scaleX: 0.3, opacity: 0 }, { opacity: 1, offset: 0.2 }, { translate: '500px 0', scaleX: 1.2, opacity: 0.9, offset: 0.6 }, { translate: '-300px 0', scaleX: 0.2, opacity: 0 }], 330, 'cubic-bezier(.4,.3,.65,.95)', { delay, fill: 'both' });
+}
+const color = (v) => getComputedStyle(stage).getPropertyValue(v).trim();
+/** A ring leaves a circle of radius r and fades as it grows to k·r. */
+function ripple(g, cx, cy, r, k, ms, stroke = '#fff') {
+  const c = svgEl('circle', { cx, cy, r, fill: 'none', stroke, 'stroke-width': 26, opacity: 0.9 });
+  g.append(c);
+  go(c, [{ r, strokeWidth: 26, opacity: 0.9 }, { r: r * k, strokeWidth: 5, opacity: 0 }], ms, E.outCubic);
+  setTimeout(() => c.remove(), ms + 30);
+}
+
+/* ---------------- 3 · brand: the ring, the swoosh, the logo ---------------- */
+// The ring's rotation (° clockwise) by time (ms), measured; the swoosh's path (stage px from the centre).
+const THETA = [[0, 0], [67, 28], [133, 66], [200, 110], [267, 156], [333, 202], [400, 249], [467, 288], [533, 324.5], [600, 361.5], [667, 396], [733, 430], [800, 460.5], [867, 487.5], [933, 510.5], [1000, 531], [1067, 550], [1200, 585], [1400, 634], [1533, 669.5], [1733, 713.5], [1867, 735.5], [2000, 752], [2133, 765], [2267, 774.5], [2567, 783], [2867, 789], [3367, 793]];
+const SWOOSH = [[710, -400], [376, -24], [-28, 274], [-293, 381], [-427, 381], [-539, 311], [-616, 238], [-661, 62], [-616, -20], [-532, -130], [-419, -165], [-364, -161], [-278, -122], [-213, -81], [-170, -36], [-111, -4], [-16, -1]];
+const table = (tab, t) => { if (t <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (t <= tab[i][0]) { const [a, va] = tab[i - 1], [b, vb] = tab[i]; return va + ((vb - va) * (t - a)) / (b - a); } return tab[tab.length - 1][1]; };
+function catmull(pts, k = 1) {
+  const p = pts.map(([x, y]) => [x * k, y * k]);
+  let d = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
+    d += `C${(b[0] + (c[0] - a[0]) / 6).toFixed(1)} ${(b[1] + (c[1] - a[1]) / 6).toFixed(1)} ${(c[0] - (e[0] - b[0]) / 6).toFixed(1)} ${(c[1] - (e[1] - b[1]) / 6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+  }
+  return d;
+}
+function dropLock() { if (lock) { lock.root.remove(); lock = null; } }
+/** The ring module (reference: 3.9 s): 8 brand pills race round the stage centre and close a ring,
+ *  burst arcs fly off, four swooshes sweep in and gather, and the ring becomes the logo; the
+ *  wordmark slides out from under it letter by letter. Returns the lock. */
+function ringToLogo(T0) {
+  dropLock();
+  const root = el('div', 'ai-at'), s = svgEl('svg', { class: 'ai-fxsvg', width: 1, height: 1 });
+  fx.append(root);
+  // the wordmark (under the mark) and the real mark (crossfaded in at the end)
+  const word = el('div', 'ai-word'); root.append(word);
+  [...PRODUCT.name].forEach((ch) => { const sp = el('span'); sp.textContent = ch === ' ' ? ' ' : ch; sp.style.opacity = 0; word.append(sp); });
+  let fs = 118; word.style.fontSize = `${fs}px`;
+  const maxW = 1100 - 197;
+  if (word.offsetWidth > maxW) { fs = Math.floor((fs * maxW) / word.offsetWidth); word.style.fontSize = `${fs}px`; }
+  const total = 137 + 60 + word.offsetWidth, left = 640 - total / 2 - 6;
+  const MX = left + 68.4 - 640, MY = -11.9;
+  Object.assign(word.style, { left: `${left + 197}px`, top: `${400 + MY - fs * 0.56}px` });
+  root.append(s);
+  const real = el('div', 'ai-rmark', PRODUCT.mark); root.append(real);
+  Object.assign(real.style, { left: `${640 + MX - 62}px`, top: `${400 + MY - 62}px`, width: '124px', height: '124px', opacity: 0 });
+  const gSw = svgEl('g'), gOrb = svgEl('g'), gRing = svgEl('g');
+  s.append(gSw, gOrb, gRing);
+  const dash = RING8.map((c) => { const p = svgEl('path', { fill: 'none', stroke: c, 'stroke-linecap': 'round' }); gRing.append(p); return p; });
+  const orb = [[370, A1, 500], [370, A1, 500], [296, A3, 733], [296, A3, 733]].map(([r, c, t0], i) => { const e = svgEl('path', { fill: 'none', stroke: c, 'stroke-width': 12.6, 'stroke-linecap': 'round', opacity: 0 }); gOrb.append(e); return { e, r, t0, base: 99 + (i % 2) * 180 }; });
+  const SW = [[A3, 1300, 1533, 2333, 61, 1], [A1, 1433, 1667, 2533, 39, 0.82], [A0, 1467, 1700, 2533, 28, 1.12], [A2, 1600, 1733, 2667, 30, 0.95]].map(([c, h0, t0, end, w, k]) => {
+    const e = svgEl('path', { d: catmull(SWOOSH, k), fill: 'none', stroke: c, 'stroke-linecap': 'round', pathLength: 1, opacity: 0 });
+    e.setAttribute('transform', `translate(${640 + (1 - k) * -16} ${400})`);
+    gSw.append(e); return { e, h0, t0, end, w };
+  });
+  const eA = curve('cubic-bezier(.8,.3,.7,.9)'), eB = curve('cubic-bezier(.25,.1,.4,.85)'), eL = curve(E.lock), eO = curve('cubic-bezier(.45,0,.55,1)');
+  const eH = curve('cubic-bezier(.2,.15,.2,.85)'), eT = curve('cubic-bezier(.25,.2,.25,.9)'), eR = curve('cubic-bezier(.4,0,.2,1)'), eM = curve('cubic-bezier(.3,0,.2,1)');
+  const L = (lock = { root, s, word, real, MX, MY, R: 68.4, cx: 640 + MX, cy: 400 + MY, spin: 0, arcsOn: true });
+  const born = (k) => 67 * k;
+  const local0 = dash.map((_, k) => 205 - table(THETA, born(k)));
+  L.draw = (t) => {
+    const th = table(THETA, t) + L.spin;
+    const R = t < 867 ? 343 - 115 * eA(t / 867) : t < 933 ? 228 - 2.9 * seg(t, 867, 933) : t < 2267 ? 225 - 125 * eB(seg(t, 933, 2267)) : 100 - 31.6 * eL(seg(t, 2267, 3900));
+    const lk = eL(seg(t, 2267, 3900)), cx = 640 + L.MX * lk, cy = 400 + L.MY * lk;
+    const rg = eR(seg(t, 867, 1400)), pw = eM(seg(t, 1067, 2267));
+    dash.forEach((p, k) => {
+      if (t < born(k)) { p.setAttribute('opacity', 0); return; }
+      const main = k % 2 === 0, m = k >> 1;
+      let len = 22 * seg(t, born(k), born(k) + 333) + 20 * seg(t, 467, 767);
+      len = main ? len + (74 - len) * rg : len * (1 - rg);
+      if (!main && len < 0.3) { p.setAttribute('opacity', 0); return; }
+      const ideal = 205 - 90 * m - 30, loc = local0[k] + (main ? (ideal - local0[k]) * rg : (ideal - local0[k]) * rg);
+      const sweep = main ? len + (103.4 - len) * pw : len, a1 = loc + th + (main ? 0 : 12), a0 = a1 - sweep;
+      const off = 0.217 * R * pw, [ox, oy] = P(off, a0 - 30 + 30 * (1 - pw));
+      p.setAttribute('d', arcD(R * (1 - 0.012 * pw), a0, a1, cx + ox, cy + oy));
+      p.setAttribute('stroke-width', ((0.205 + 0.025 * pw) * R).toFixed(1));
+      p.setAttribute('opacity', 1);
+    });
+    orb.forEach((o) => {
+      const h = o.base + 7 + 345 * eO(seg(t, o.t0, o.t0 + 800)), tl = o.base + 349 * eO(seg(t, o.t0 + 133, o.t0 + 933));
+      o.e.setAttribute('opacity', t > o.t0 && t < o.t0 + 933 ? 1 : 0);
+      o.e.setAttribute('d', arcD(o.r, tl, Math.max(h, tl + 0.5), 640, 400));
+    });
+    SW.forEach((w) => {
+      const hd = eH(seg(t, w.h0 - 33, w.end)), tl = eT(seg(t, w.t0, w.end));
+      w.e.setAttribute('opacity', hd > tl + 0.001 ? 1 : 0);
+      w.e.style.strokeDasharray = `${Math.max(0.0001, hd - tl)} 2`; w.e.style.strokeDashoffset = `${-tl}`;
+      w.e.setAttribute('stroke-width', (w.w * Math.max(0.25, Math.exp(-0.06 * Math.max(0, (t - 1467) / 33.3)))).toFixed(1));
+    });
+  };
+  loop((t) => { if (!root.isConnected || L.handoff) return false; L.draw(t); if (t > 4000) return false; });
+  // the letters slide out from under the mark, right to left
+  [...word.children].reverse().forEach((sp, i) => {
+    go(sp, { translate: ['-58px 0', '0 0'] }, 867, E.letter, { delay: 2533 + i * 200, fill: 'both' });
+    go(sp, [{ opacity: 0, filter: 'blur(4px)' }, { opacity: 0.6, filter: 'blur(1.5px)', offset: 0.25 }, { opacity: 1, filter: 'blur(0px)' }], 700, 'cubic-bezier(.2,.7,.3,1)', { delay: 2533 + i * 200, fill: 'both' });
+  });
+  // the drawn mark hands over to the product's own logo
+  go(real, [{ opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1 }], 367, E.outCubic, { delay: 3750 });
+  go(gRing, { opacity: [1, 0] }, 300, 'linear', { delay: 3820 });
+  L.done = 2533 + word.children.length * 200 + 600;
+  boom(1920, true);
+  return L;
+}
+/** The brand moment: brand pills race round the persona and close a ring while everything
+ *  behind blurs and irises away to white; burst arcs, four swooshes, the logo, the wordmark. */
+async function brand() {
+  cardOut(150); dropWins();
+  const T = performance.now(), b = beat;
+  view = 'lock';
+  if (b) {
+    b.orbit = false;
+    go(story, { filter: ['blur(0px)', 'blur(4.4px)'] }, 267, 'cubic-bezier(.2,.6,.3,1)');
+    go(sz, [{ scale: 1 }, { scale: 0.967, offset: 0.19 }, { scale: 0.923, offset: 0.39 }, { scale: 0.878, offset: 0.52 }, { scale: 0.779, offset: 0.68 }, { scale: 0.696, offset: 0.77 }, { scale: 0.558, offset: 0.87 }, { scale: 0.45 }], 1033, 'linear', { fill: 'none' });
+    drifts.delete(sz);
+    const IR = [[333, 980], [483, 815], [600, 667], [683, 519], [767, 370], [833, 222], [900, 74], [967, -110]];
+    loop((t) => {
+      const r = table(IR, t);
+      sz.style.maskImage = sz.style.webkitMaskImage = `radial-gradient(circle at 50% 50%, #000 ${Math.max(0, r - 130)}px, transparent ${Math.max(1, r + 130)}px)`;
+      if (t > 1000) { dropBeat(); sz.style.scale = ''; drift(sz, 0, 0, true); return false; }
+    });
+  }
+  setTimeout(() => haze('white', 1), b ? 333 : 0);
+  ringToLogo(T);
+  await wait(Math.max(3900, lock.done) - 100);
+}
+
+/* ---------------- 4 · steps: how it works ---------------- */
+/** The logo unravels into ribbons, the camera pans along them, and they twist into a strand
+ *  with a white node for each step ({ icon, label }, 2–4) rising out of it, a second apart. */
+async function steps(items = []) {
+  items = items.slice(0, 4);
+  const n = Math.max(1, items.length), T = performance.now();
+  const fromLock = view === 'lock' && lock;
+  if (!fromLock) { await wait(Math.max(cardOut(), endOut())); dropLock(); }
+  dropBeat(); dropWins();
+  const b = (beat = newBeat('steps'));
+  view = 'steps';
+  haze('white', fromLock ? 1 : 300);
+  scamSet({ x: 0, y: 0, s: 1 }); drift(sz, 0, 0, true);
+  let t0 = 0;
+  if (fromLock) {
+    // the logo spins a full turn, comes back to the middle and grows; the wordmark whips off right
+    const L = lock; L.handoff = true;
+    go(L.word, [{ translate: '0 0', opacity: 1, filter: 'blur(0px)' }, { translate: '311px 0', opacity: 0, filter: 'blur(6px)' }], 433, 'cubic-bezier(.95,0,.6,.6)', { delay: 567 });
+    const mk = el('div', 'ai-at'); fx.append(mk);
+    const g = svgEl('svg', { class: 'ai-fxsvg', width: 1, height: 1 }); mk.append(g);
+    const arcs = [A1, A2, A3, A0].map((c, k) => { const p = svgEl('path', { d: arcD(68.4 * 0.988, 90 * k + 6.3, 90 * k + 109.7, ...P(0.217 * 68.4, 90 * k - 30)), fill: 'none', stroke: c, 'stroke-width': 15.6, 'stroke-linecap': 'round' }); g.append(p); return p; });
+    mk.style.translate = `${L.cx}px ${L.cy}px`;
+    go(mk, { opacity: [0, 1] }, 250, 'linear');
+    go(L.real, { opacity: [1, 0] }, 250, 'linear');
+    go(mk, { rotate: ['0deg', '460deg'] }, 2100, 'cubic-bezier(.9,.1,.35,.7)');
+    go(mk, [{ translate: `${L.cx}px ${L.cy}px`, scale: 1 }, { translate: '640px 400px', scale: 1.446 }], 633, 'cubic-bezier(.8,-.05,.25,1.05)', { delay: 567 });
+    go(mk, { opacity: [1, 0] }, 300, 'linear', { delay: 1450 });
+    setTimeout(() => { L.root.remove(); mk.remove(); lock = null; }, 1800);
+    t0 = 1367;
+    // four ribbons unspool to the right
+    [A0, A1, A3, A2].forEach((c, k) => ribbon(b.g, c, k, t0 + k * 133));
+  } else {
+    const ln = svgEl('path', { d: 'M-200 400 L2400 400', fill: 'none', stroke: A2, 'stroke-width': 21, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1, opacity: 0.85 });
+    b.g.append(ln); go(ln, { strokeDashoffset: [1, 0] }, 900, E.outCubic);
+  }
+  // the camera pans along the strand to the steps (the nodes land centred), then drifts
+  const PAN = 1674, P0 = (n >= 4 ? 300 : 378), pan0 = t0 + 133;
+  scamTo({ x: -PAN, y: 0, s: 1 }, 3800, E.pan, { delay: pan0 });
+  setTimeout(() => drift(sz, 0, -17.8, true), pan0 + 3800);
+  if (fromLock) boom(t0 + 1180);
+  const X = (k) => 640 + PAN + (k - (n - 1) / 2) * P0, CY = 400;
+  const T0 = (k) => pan0 + 1867 + k * 1000;
+  helix(b.g, n, X, CY, P0, T0);
+  items.forEach((it, k) => stepNode(b, it, X(k), CY, k, T0(k), P0 / 378));
+  b.nodes = items.length;
+  b.lastX = X(n - 1);
+  await wait(T0(n - 1) + 830);
+}
+/** A wavy ribbon from the logo's centre running right, tapering to its head. */
+function ribbon(g, c, k, delay) {
+  const pts = [];
+  for (let i = 0; i <= 60; i++) { const u = i / 60, x = 640 + u * 1700, A = 120 * (1 - u) ** 1.2; pts.push(`${x.toFixed(1)},${(400 + A * Math.sin(u * 23 + (k * Math.PI) / 2)).toFixed(1)}`); }
+  const p = svgEl('polyline', { points: pts.join(' '), fill: 'none', stroke: c, 'stroke-width': 22, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1, opacity: 0.55 });
+  g.append(p);
+  go(p, { strokeDashoffset: [1, 0] }, 900, 'cubic-bezier(.45,0,.25,1)', { delay, fill: 'both' });
+  go(p, { opacity: [0.55, 0.25] }, 1500, 'linear', { delay: delay + 1200 });
+}
+/** Two strands twisting round the node row: front arcs saturated, back arcs pale and soft. */
+function helix(g, n, X, CY, P0, T0) {
+  const A = 158.5 * (P0 / 378), L = 252, x1 = X(0), xn = X(n - 1);
+  const y = (x, s) => {
+    if (x < x1) { const u = Math.max(0, 1 - (x1 - x) / L); return CY + s * A * Math.sin((Math.PI / 2) * u) ** 1.1; }
+    if (x > xn) { const u = Math.min(1, (x - xn) / (L * 1.3)), last = s * ((n - 1) % 2 ? -1 : 1); return CY + last * A * Math.cos((Math.PI / 2) * u) ** 1.3; }
+    const c = Math.cos((Math.PI * (x - x1)) / P0); return CY + s * A * Math.sign(c) * Math.abs(c) ** 0.75;
+  };
+  const path = (s, a, b) => { const pts = []; for (let x = a; x <= b + 0.1; x += 8) pts.push(`${x.toFixed(1)},${y(x, s).toFixed(1)}`); return pts.join(' '); };
+  const soft = svgEl('g', { filter: 'url(#ai-soft)', opacity: 0.85 }), sharp = svgEl('g');
+  if (!$('#ai-soft')) { const d = svgEl('defs'); d.innerHTML = '<filter id="ai-soft" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2.6"/></filter>'; sv.prepend(d); }
+  g.append(soft, sharp);
+  const pale = (c) => `color-mix(in oklab, ${c} 32%, #fff)`;
+  const lineIn = (pts, stroke, w, at, ms = 700, parent = sharp) => {
+    const p = svgEl('polyline', { points: pts, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1 });
+    parent.append(p); go(p, { strokeDashoffset: [1, 0] }, ms, 'cubic-bezier(.45,0,.25,1)', { delay: at, fill: 'both' });
+  };
+  // the entry line, then the split before the first node
+  const ent = svgEl('polyline', { points: `${x1 - 1500},${CY} ${x1 - L},${CY}`, fill: 'none', stroke: pale(A2), 'stroke-width': 26, 'stroke-linecap': 'round' });
+  soft.append(ent);
+  go(ent, { opacity: [0, 1] }, 600, 'linear', { delay: Math.max(0, T0(0) - 1700), fill: 'both' });
+  [1, -1].forEach((s, i) => lineIn(path(s, x1 - L, x1), i ? pale(A1) : A3, i ? 14 : 22, T0(0) - 900, 900, i ? soft : sharp));
+  for (let k = 0; k < n - 1; k++) [1, -1].forEach((s) => {
+    const front = (s * (k % 2 ? -1 : 1)) < 0, c = [A3, A1, A0, A2][(k + 1) % 4];
+    lineIn(path(s, X(k), X(k + 1)), front ? c : pale(c), front ? 20 : 12, T0(k + 1) - 780, 760, front ? sharp : soft);
+  });
+  [1, -1].forEach((s, i) => lineIn(path(s, xn, xn + L * 1.3), pale([A0, A2][i]), 12, T0(n - 1) + 100, 700, soft));
+}
+/** A step node: its colour disc rises out of the strand like a sunrise, the white face rises
+ *  over it (a crescent thins away), the icon turns in and draws on, the label scatters in. */
+function stepNode(b, it, x, y, k, T0, sc = 1) {
+  const D = 233, c = [A3, A0, A1, A2][k % 4];
+  const n = el('div', 'ai-node'), clip = el('div', 'ai-nclip'), disc = el('div', 'ai-ndisc'), face = el('div', 'ai-nface');
+  n.style.translate = `${x}px ${y}px`; n.style.scale = sc;
+  Object.assign(clip.style, { left: `${-D / 2}px`, top: `${-D / 2}px`, width: `${D}px`, height: `${D}px`, clipPath: 'inset(-300px -80px -42px -80px)' });
+  disc.style.background = c;
+  face.innerHTML = `<svg class="ai-nicon" viewBox="0 0 24 24" width="81" height="80" style="margin-top:56px">${it.icon || BOLT}</svg><div class="ai-nlabel" style="margin-top:20px"></div>`;
+  clip.append(disc, face); n.append(clip); b.root.append(n);
+  [...face.querySelectorAll('.ai-nicon > *')].forEach((p, i) => { p.setAttribute('stroke', i ? '#454c55' : c); p.setAttribute('stroke-width', 1.15); p.setAttribute('pathLength', 1); p.style.strokeDasharray = '1 1'; p.style.strokeDashoffset = 1; go(p, { strokeDashoffset: [1, 0] }, 500, 'cubic-bezier(.3,0,.2,1)', { delay: T0 + 300 + i * 25, fill: 'both' }); });
+  const icon = $('.ai-nicon', face);
+  go(icon, { rotate: ['-28deg', '0deg'], translate: ['0 8px', '0 0'] }, 200, 'cubic-bezier(.2,.6,.3,1)', { delay: T0 + 300, fill: 'both' });
+  go(disc, { translate: ['0 264px', '0 0'] }, 613, E.rise, { delay: T0, fill: 'both' });
+  go(face, { translate: ['0 264px', '0 0'] }, 567, E.face, { delay: T0 + 227, fill: 'both' });
+  setTimeout(() => { clip.style.clipPath = 'none'; }, T0 + 800);
+  scatterIn($('.ai-nlabel', face), it.label || '', T0 + 530, 330, k);
+  sfx('puff', T0 + 70);
+}
+/** A label's letters fade in, in a scattered order, with a little blur. */
+function scatterIn(lab, text, delay, span, seed = 0) {
+  lab.textContent = '';
+  const sp = [...text].map((ch) => { const s = el('span'); s.textContent = ch; s.style.opacity = 0; lab.append(s); return s; });
+  const R = mulberry(31 + seed), order = sp.map((_, i) => [R(), i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  order.forEach((i, j) => go(sp[i], [{ opacity: 0, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0px)' }], 160, 'ease-out', { delay: delay + (j * span) / Math.max(1, sp.length), fill: 'both' }));
+}
+
+/* ---------------- 5 · converge: everything into one view ---------------- */
+const CONV_AT = [[213, 399], [341, 309], [341, 490], [213, 224], [213, 579], [341, 130], [341, 671]];
+/** The sources (tiles: icons, up to 7) send white lines that converge into a hub (a disc with
+ *  `hub.icon` drawn in the arc colours and `hub.label`, 1–2 short lines) on a blue glow. */
+async function converge(sources = [], hub = {}) {
+  let lead = 0;
+  if (view === 'steps' && beat) {
+    // push through the last step: the labels blur, the camera dives right into the node
+    $$('.ai-nlabel', beat.root).forEach((l) => go(l, { filter: ['blur(0px)', 'blur(7px)'], opacity: [1, 0.5] }, 170, 'ease-in'));
+    drifts.delete(sz); sz.style.translate = ''; sz.style.scale = '';
+    const s = scam.s * 2.1, wx = beat.lastX;
+    scamTo({ s, x: -260 - s * wx + 0, y: 400 - s * 400 }, 600, E.whipZoom);
+    go(story, { opacity: [1, 0] }, 170, 'linear', { delay: 430 });
+    lead = 600;
+  } else lead = Math.max(cardOut(), endOut(), lock ? 250 : 0);
+  if (lock) go(lock.root, { opacity: [1, 0] }, 250, 'linear');
+  await wait(lead);
+  dropBeat(); dropLock(); dropWins();
+  const b = (beat = newBeat('converge'));
+  view = 'converge';
+  setNow(story, 'opacity', '1');
+  haze('glow', 450);
+  setNow(bgl.glow, 'translate', '1700px 0'); tween(bgl.glow, 'translate', `${803 - 560}px ${400 - 385}px`, 800, E.outCubic, { delay: 370 });
+  scamSet(scamAt(396, 400, 1.057)); drift(sz, 0, 0, true);
+  for (let i = 0; i < 5; i++) streak(b.root, 330 + ((i * 53) % 240), 60 + i * 40);
+  boom(150);
+  const conv = [803, 400], hubC = [1013, 405];
+  const pos = sources.slice(0, 7).map((s, i) => ({ s: typeof s === 'string' ? { icon: s } : s, at: CONV_AT[i] }));
+  // the lines: centre first, then pairs outward; bright while drawing, then they settle
+  pos.forEach(({ at }, i) => {
+    const [x, y] = at, x0 = x + 46, ring = i === 0 ? 0 : i < 3 ? 1 : 2;
+    const d = `M${x0} ${y} C${x0 + 170} ${y} ${640} ${400 + (y - 400) * 0.35} ${conv[0]} ${conv[1]} L871 400`;
+    const ln = svgEl('path', { d, fill: 'none', stroke: '#fff', 'stroke-width': 22, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1, opacity: 0.95 });
+    b.g.append(ln);
+    const dl = [0, 300, 670][ring], ms = [1100, 830, 750][ring];
+    go(ln, { strokeDashoffset: [1, 0] }, ms, 'cubic-bezier(.1,.4,.95,1.05)', { delay: dl, fill: 'both' });
+    go(ln, [{ opacity: 0.95 }, { opacity: 0.95, offset: 0.55 }, { opacity: 0.38 }], ms + 670, 'linear', { delay: dl });
+  });
+  // dotted accents beside the outer rails
+  [['M662 259 C700 285 760 330 825 361 L845 362'], ['M529 544 C590 510 700 440 760 410 L790 404']].forEach(([d], i) => {
+    const p = svgEl('path', { d, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.9, 'stroke-width': 1.5, 'stroke-dasharray': '2.2 3.3', 'stroke-linecap': 'round', opacity: 0 });
+    b.g.append(p); go(p, { opacity: [0, 1] }, 500, 'linear', { delay: 1000 + i * 100, fill: 'both' });
+  });
+  // the tiles grow out of the line ends, centre-out, 133 ms apart; their icons spring up
+  pos.forEach(({ s, at }, i) => {
+    const ring = i === 0 ? 0 : i < 3 ? 1 : 2, at0 = 1167 + ring * 133 + (i > 4 ? 133 : 0);
+    const a = el('div', 'ai-at'), f = el('div', 'ai-tf'), ic = el('div', 'ai-ti', iconHTML(s.icon));
+    f.append(ic); a.append(f); b.root.append(a);
+    a.style.translate = `${at[0]}px ${at[1]}px`;
+    Object.assign(f.style, { left: '-46px', top: '-46px', width: '92px', height: '92px', borderRadius: '18px', opacity: 0 });
+    go(f, [{ opacity: 1, height: '18px', top: '-9px' }, { opacity: 1, height: '92px', top: '-46px' }], 400, 'cubic-bezier(.5,1,.89,1)', { delay: at0, fill: 'both' });
+    springUp(ic, 92, at0 + 60);
+  });
+  // the hub: an accent disc slides in and grows, the white face slides over it
+  hubNode(b, hub, hubC, 1440);
+  sfx('puff', 1500);
+  // the living camera: a pan to the hub, then a slow pan right and pull back
+  scamTo(scamAt(537, 400, 1.033), 900, E.outCubic, { delay: 1140 });
+  setTimeout(() => { if (beat === b) drift(sz, -0.027, -82, true); }, 2040);
+  b.hub = hubC;
+  await wait(2040);
+}
+/** A disc that wipes in: an accent disc slides and grows, then the white face slides across it
+ *  from the right, carrying the icon (in four marching colours) and the label. */
+function hubNode(b, hub, [x, y], at, D = 284) {
+  const n = el('div', 'ai-node'), lens = el('div', 'ai-lens'), red = el('div'), face = el('div');
+  n.style.translate = `${x}px ${y}px`;
+  Object.assign(lens.style, { left: `${-D / 2}px`, top: `${-D / 2}px`, width: `${D}px`, height: `${D}px`, opacity: 0 });
+  red.style.background = 'var(--ai-hot)'; face.style.background = '#fff';
+  Object.assign(face.style, { display: 'flex', flexDirection: 'column', alignItems: 'center' });
+  face.innerHTML = `${marching(hub.icon || BOLT, 96)}<div class="ai-nlabel" style="margin-top:12px;font-size:21px;line-height:1.2;color:#333"></div>`;
+  $('.ai-nlabel', face).innerHTML = (hub.label || '').split('\n').map((l) => `<div>${l.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</div>`).join('');
+  $('svg', face).style.marginTop = `${D * 0.2}px`;
+  lens.append(red, face); n.append(lens); b.root.append(n);
+  go(lens, [{ opacity: 1, translate: '140px 0', scale: 0.45 }, { opacity: 1, translate: '0 0', scale: 1 }], 600, E.outCubic, { delay: at, fill: 'both' });
+  go(face, { translate: ['100% 0', '0 0'] }, 430, 'cubic-bezier(.3,.9,.95,.95)', { delay: at + 100, fill: 'both' });
+  return n;
+}
+/** An icon drawn as four copies in the arc colours whose dashes keep marching round it. */
+function marching(icon, size) {
+  const g = [A1, A2, A3, A0].map((c, i) => `<g stroke="${c}" style="--o:${-i * 12}">${icon}</g>`).join('');
+  return `<svg class="ai-nicon ai-march" viewBox="0 0 24 24" width="${size}" height="${size}" stroke-width="1.3">${g}</svg>`;
+}
+(function marchTick() {
+  const t = performance.now();
+  $$('.ai-march > g').forEach((g) => { const o = parseFloat(g.style.getPropertyValue('--o')) || 0; g.querySelectorAll('*').forEach((p) => { p.setAttribute('pathLength', 48); p.style.strokeDasharray = '12 36'; p.style.strokeDashoffset = `${o - ((t / 1000) * 30) % 48}`; }); });
+  requestAnimationFrame(marchTick);
+})();
+
+/* ---------------- 6 · node: the product itself ---------------- */
+/** The camera whips right along a line out of the hub to the product's node (`icon` in
+ *  marching colours, `label`: its name or its engine's): it opens as a lens and a white face
+ *  slides in from the left. */
+async function node(icon, label = PRODUCT.name) {
+  if (view !== 'converge' || !beat) { await converge([], { icon, label: '' }); }
+  const b = beat; view = 'node';
+  const [hx, hy] = b.hub, nx = hx + 814, R = 131.5;
+  const out = svgEl('path', { d: `M${hx + 143} ${hy} L${nx - R} ${hy}`, fill: 'none', stroke: '#fff', 'stroke-width': 21, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1, opacity: 0.8 });
+  b.g.append(out);
+  go(out, { strokeDashoffset: [1, 0.66] }, 600, E.outCubic);
+  go(out, { strokeDashoffset: [0.66, 0] }, 1100, 'cubic-bezier(.3,.6,.4,1)', { delay: 650, composite: 'replace' });
+  drift(sz, 0, -100, false);
+  scamTo(scamLand(nx, hy, 690, 1270), 1170, E.whip, { delay: 100 });
+  sfx('swish', 750);
+  // the lens: an accent disc slides into a round window, then the white face
+  const n = el('div', 'ai-node'), lens = el('div', 'ai-lens'), red = el('div'), face = el('div');
+  n.style.translate = `${nx}px ${hy}px`;
+  Object.assign(lens.style, { left: `${-R}px`, top: `${-R}px`, width: `${2 * R}px`, height: `${2 * R}px`, boxShadow: 'none' });
+  red.style.background = 'var(--ai-hot)'; face.style.background = '#fff';
+  Object.assign(face.style, { display: 'flex', flexDirection: 'column', alignItems: 'center', boxShadow: '0 13px 37px rgb(25 45 110 / .35)' });
+  face.innerHTML = `${marching(icon || BOLT, 110)}<div class="ai-nlabel" style="margin-top:8px;font-size:28px;color:#1e1e1e"></div>`;
+  $('svg', face).style.marginTop = '44px';
+  $('.ai-nlabel', face).textContent = label;
+  const dots = svgEl('svg', { class: 'ai-fxsvg', width: 1, height: 1 });
+  dots.innerHTML = `<circle r="153" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.6" stroke-dasharray="1.5 4.5" stroke-linecap="round"/>`;
+  lens.append(red, face); n.append(dots, lens); b.root.append(n);
+  const at = 1230;
+  go(red, { translate: [`${-2 * R}px 0`, '7px 0', '0 0'] }, 850, E.outCubic, { delay: at, fill: 'both' });
+  go(face, { translate: [`${-2 * R}px 0`, '0 0'] }, 450, E.outCirc, { delay: at + 233, fill: 'both' });
+  go(dots, [{ opacity: 0, rotate: '-40deg' }, { opacity: 1, rotate: '0deg' }], 500, E.outQuint, { delay: at + 250, fill: 'both' });
+  boom(at + 200);
+  b.node = [nx, hy];
+  await wait(at + 700);
+}
+
+/* ---------------- 7 · scenes: the app card ---------------- */
+/** Show screen n on the app card. via: 'deck' (the card is dealt in on coloured slabs while the
+ *  camera whips right; the default after a diagram), 'arrive' (the card swells in, already moving;
+ *  the default after the persona, the word or the team), 'cut' (a vertical whip cut; the default
+ *  between screens), 'swap' (the content collapses up and the next screen builds in the same card).
+ *  The screen's [data-build] blocks then build in, in order. */
+async function scene(n, { via } = {}) {
+  const next = sceneOf(n);
+  if (!next) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  const fromCard = view === 'card' || view === 'focus';
+  via = via || (fromCard ? 'cut' : ['steps', 'converge', 'node'].includes(view) ? 'deck' : 'arrive');
+  if (via === 'cut' && !fromCard) via = 'arrive';
+  if (via === 'swap' && !fromCard) via = 'arrive';
+  dropWins();
+  if (via === 'cut' || via === 'swap') {
+    const old = current, zoomed = view === 'focus';
+    if (via === 'cut') { go(old, { translate: ['0 0', '0 -59px'] }, 467, E.inExpo); await wait(467); }
+    else { const m = $('.main', old) || old; go(m, { clipPath: ['inset(0 0 0% 0)', 'inset(0 0 100% 0)'] }, 550, 'cubic-bezier(1,0,.8,.6)'); await wait(550); m.getAnimations().forEach((a) => a.cancel()); }
+    dropLifts();
+    setScene(next);
+    if (zoomed) camSet({ ...CARD });
+    view = 'card';
+    drift(push, 0.025, 0, true);
+    if (via === 'cut') go(next, { translate: ['0 66px', '0 0'] }, 467, E.outExpo, { fill: 'both' });
+    boom(150);
+    buildIn(next, via === 'cut' ? 'cascade' : 'rise', false);
+    await wait(via === 'cut' ? 467 : 300);
+    return;
+  }
+  const fromStory = beat && ['steps', 'converge', 'node'].includes(view);
+  const lead = Math.max(endOut(), via === 'arrive' ? exitStory() : 0);
+  await wait(lead);
+  if (lock) { go(lock.root, { opacity: [1, 0] }, 200, 'linear'); setTimeout(dropLock, 220); }
+  haze('mid', 400);
+  setScene(next); camSet({ ...CARD });
+  setNow(world, 'opacity', '1');
+  view = 'card';
+  drift(push, 0.025, 0, true);
+  if (via === 'deck') {
+    const b = beat, T = 430;
+    if (b && b.node) fork(b.g, b.node[0] + 131.5, b.node[1]);
+    // the slabs: sky, accent, then the card itself, unrolled from the left 67 ms apart
+    const slabs = [color('--ai-h3'), color('--ai-hot')].map((c) => { const s = el('div', 'ai-slab'); s.style.background = c; world.prepend(s); return s; });
+    [...slabs, next].forEach((s, i) => go(s, { clipPath: ['inset(0 calc(100% - 54px) 0 0 round 17px)', 'inset(0 0 0 0 round 17px)'] }, 948, E.deck, { delay: T + i * 67, fill: 'both' }));
+    setNow(world, 'translate', '1107px 0');
+    tween(world, 'translate', '0px 0px', 1130, E.deckCam, { delay: T - 280 });
+    if (fromStory) { drifts.delete(sz); scamTo({ ...scam, x: scam.x - 1018 }, 1130, E.deckCam, { delay: T - 280 }); }
+    setTimeout(() => { slabs.forEach((s) => s.remove()); next.getAnimations().forEach((a) => { if (a.effect.getKeyframes().some((k) => 'clipPath' in k)) a.cancel(); }); }, T + 1300);
+    setTimeout(() => { if (view === 'card' || view === 'focus') dropBeat(); }, T + 1200);
+    boom(T + 600);
+    buildIn(next, 'rise', true, T + 533);
+    await wait(T + 133 + 948);
+    return;
+  }
+  // arrive: the card swells in still carrying the last move, and unrolls from its middle
+  go(next, [{ scale: 0.773, translate: '0 0' }, { scale: 0.817, translate: '-22px 0', offset: 0.09 }, { scale: 1, translate: '0 0' }], 1100, E.arrive, { fill: 'none' });
+  go(next, { clipPath: ['inset(17.5% 0 17.5% 0 round 17px)', 'inset(0 0 0 0 round 17px)'] }, 433, 'cubic-bezier(.1,.55,.4,1)', { fill: 'none' });
+  boom(150);
+  buildIn(next, 'rise', true, 0);
+  await wait(900);
+}
+/** The story world leaves for the card: a hard cut (ms 0) or a short fade. */
+function exitStory() {
+  if (!beat && !lock) return 0;
+  if (beat) { go(story, { opacity: [1, 0] }, 200, 'linear'); const b = beat; setTimeout(() => { if (beat === b) dropBeat(); }, 220); }
+  if (lock) { go(lock.root, { opacity: [1, 0] }, 200, 'linear'); setTimeout(dropLock, 220); }
+  return 120;
+}
+/** Three prongs fork out of a node's right side toward the card. */
+function fork(g, x, y) {
+  ['M0 0 L390 0', 'M0 0 C120 0 200 -60 370 -62', 'M0 0 C120 0 200 60 370 62'].forEach((d) => {
+    const p = svgEl('path', { d, transform: `translate(${x} ${y})`, fill: 'none', stroke: '#fff', 'stroke-width': 14, 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': '1 1', 'stroke-dashoffset': 1, opacity: 0.85 });
+    g.append(p); go(p, { strokeDashoffset: [1, 0] }, 430, E.outQuint);
+  });
+}
+/** A screen builds in: its sidebar slides in as a drawer (sidebar), its [data-build] blocks rise
+ *  from behind the card's bottom edge 100 ms apart ('rise') or unfold upward ('cascade'), and
+ *  the rows of a [data-stagger] list gather into place on one clock. */
+function buildIn(sc, mode, sidebar, at = 0) {
+  const sb = $('.sidebar', sc);
+  if (sidebar && sb) {
+    go(sb, { translate: ['-196px 0', '0 0'] }, 405, E.outCubic, { delay: at + 100, fill: 'none' });
+    $$('.sb-items, .sb-section', sb).slice(0, 1).forEach((x) => go(x, { translate: ['0 167px', '0 0'] }, 480, E.outQuint, { delay: at + 100, fill: 'none' }));
+  }
+  const blocks = $$('[data-build]', sc).filter((b) => !b.hidden);
+  blocks.forEach((b, i) => {
+    const top = b.getBoundingClientRect().top, bottom = sc.getBoundingClientRect().bottom, k = boxOf(sc).h / 750 || 1;
+    const dy = mode === 'cascade' ? 130 + i * 30 : (bottom - top) / k + 20;
+    go(b, { translate: [`0 ${dy}px`, '0 0'] }, mode === 'cascade' ? 330 : 970, mode === 'cascade' ? 'cubic-bezier(.25,.6,.3,1)' : E.outQuart, { delay: at + 100 + i * 100, fill: 'backwards' });
+  });
+  $$('[data-stagger]', sc).forEach((list) => [...list.children].forEach((r, i) => {
+    go(r, { translate: [`0 ${230 * (1 + 0.3 * i)}px`, '0 0'] }, 1150, E.outQuint, { delay: at + 160, fill: 'backwards' });
+  }));
+}
+
+/* ---------------- on the card: highlight, focus, show, type ---------------- */
+/** Mark rows the app singles out: each gets a gold outline drawn on from the left and, with
+ *  `tag`, a chip that slides open in its [data-tag] slot (or at its start). 267 ms apart. */
+async function highlight(sels, { tag } = {}) {
+  const list = (Array.isArray(sels) ? sels : [sels]).map((s) => pick(s, 'highlight'));
+  list.forEach((row, i) => {
+    const t0 = i * 267, cs = getComputedStyle(row);
+    if (cs.position === 'static') row.style.position = 'relative';
+    go(row, { backgroundColor: [cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? 'transparent' : cs.backgroundColor, '#ffffff'] }, 330, 'linear', { delay: t0 + 33 });
+    const ol = ['l', 't', 'b', 'r'].map((k) => {
+      const o = el('i', 'ai-ol'); row.append(o);
+      Object.assign(o.style, k === 'l' || k === 'r' ? { top: '0', bottom: '0', width: '2px', [k === 'l' ? 'left' : 'right']: '0' } : { left: '0', right: '0', height: '2px', [k === 't' ? 'top' : 'bottom']: '0' });
+      return [k, o];
+    });
+    ol.forEach(([k, o]) => {
+      if (k === 't' || k === 'b') go(o, { clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] }, 533, E.draw, { delay: t0 + (k === 'b' ? 25 : 0), fill: 'both' });
+      else go(o, { opacity: [0, 1] }, 1, 'linear', { delay: t0 + (k === 'r' ? 520 : 0), fill: 'both' });
+    });
+    if (tag) {
+      const slot = el('span', 'ai-slot'), chip = el('span', 'ai-tag'); chip.textContent = tag; slot.append(chip);
+      const host = $('[data-tag]', row);
+      if (host) host.append(slot); else row.prepend(slot);
+      const w = chip.offsetWidth + 7;
+      go(slot, [{ width: '0px', marginRight: '0px' }, { width: `${w - 7}px`, marginRight: '7px' }], 500, E.slot, { delay: t0, fill: 'both' });
+    }
+  });
+  await wait(533 + 267 * (list.length - 1) + 100);
+}
+/** Come close to what the app produced. via 'zoom' (default): everything else blurs and fades,
+ *  the pieces (one selector, or a list of them) lift a little with a shadow, and the camera
+ *  zooms (2× by default) so they sit left of centre. via 'cut': an ease-in zoom that cuts on
+ *  its fastest frame to the piece centred, larger, over a frosted screen. */
+async function focus(sels, { scale, via = 'zoom' } = {}) {
+  if (view !== 'card' && view !== 'focus') return warn('focus(): there is no app screen on stage (call scene() first)');
+  const list = (Array.isArray(sels) ? sels : [sels]).map((s) => pick(s, 'focus'));
+  dropLifts();
+  view = 'focus';
+  // lifted copies above the dimmed screen, at the same place in the card
+  const W = (n) => { const r = n.getBoundingClientRect(), c = current.getBoundingClientRect(), k = c.width / 1200; return { x: (r.left - c.left) / k, y: (r.top - c.top) / k, w: r.width / k, h: r.height / k }; };
+  const boxes = list.map(W);
+  lifts = list.map((src, i) => {
+    const r = boxes[i], box = el('div', 'ai-lift'), c = src.cloneNode(true), cs = getComputedStyle(src);
+    c.removeAttribute('hidden');
+    Object.assign(c.style, { width: `${r.w}px`, height: `${r.h}px`, font: cs.font, color: cs.color, background: cs.backgroundColor === 'rgba(0, 0, 0, 0)' ? '#fff' : cs.backgroundColor, borderRadius: cs.borderRadius, visibility: 'visible', position: 'relative' });
+    box.append(c); world.append(box);
+    Object.assign(box.style, { translate: `${r.x}px ${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    src.style.visibility = 'hidden';
+    return { box, src };
+  });
+  const u = boxes.reduce((a, r) => ({ x: Math.min(a.x, r.x), y: Math.min(a.y, r.y), r: Math.max(a.r, r.x + r.w), b: Math.max(a.b, r.y + r.h) }), { x: 1e9, y: 1e9, r: -1e9, b: -1e9 });
+  if (via === 'cut') {
+    const veil = el('div', 'ai-veil'); current.append(veil);
+    tween(world, 'transform', camCss({ s: cam.s * 1.155, x: 640 - (640 - cam.x) * 1.155, y: 400 - (400 - cam.y) * 1.155 }), 467, E.inCubic);
+    await wait(467);
+    const s = scale || clamp(Math.min(700 / (u.r - u.x), 560 / (u.b - u.y)), 1.2, 2.6);
+    const c1 = { s: s / 1.09, x: 640 - (s / 1.09) * ((u.x + u.r) / 2), y: 400 - (s / 1.09) * ((u.y + u.b) / 2) };
+    camSet(c1);
+    current.style.filter = 'blur(7.4px)'; veil.style.opacity = 0.52;
+    lifts.forEach((l) => { l.box.style.boxShadow = '0 14px 40px rgb(40 60 130 / .22)'; });
+    camTo({ s, x: 640 - s * ((u.x + u.r) / 2), y: 400 - s * ((u.y + u.b) / 2) }, 470, E.outExpo);
+    drift(push, 0.035, 0, true);
+    boom(100);
+    await wait(470);
+    return;
+  }
+  go(current, { filter: ['blur(0px)', 'blur(1.8px)'], opacity: [1, 0.55] }, 450, 'cubic-bezier(.3,0,.2,1)');
+  lifts.forEach((l) => go(l.box, [{ scale: 1, boxShadow: '0 0 0 rgb(25 45 90 / 0)' }, { scale: 1.03, boxShadow: '0 10px 18px -4px rgb(25 45 90 / .28)' }], 450, 'cubic-bezier(.3,0,.2,1)'));
+  const s = scale || clamp(Math.min(2.03, 1130 / (u.r - u.x), 520 / (u.b - u.y)), 1.15, 3);
+  camTo({ s, x: 154 - s * u.x, y: 384 - s * ((u.y + u.b) / 2) }, 300, E.inOutExpo, { delay: 130 });
+  drift(push, 0.03, -26, true);
+  await wait(450);
+}
+/** Bring in what the app writes or adds (an element with `hidden`): a box grows from its centre
+ *  line with two comet strokes running round its border; its text arrives as half-lines that
+ *  swing level, bottom up; its buttons rise in. A single line just swings in. */
+async function show(sel) {
+  const t = pick(sel, 'show');
+  t.hidden = false;
+  if (getComputedStyle(t).display === 'none') t.style.display = '';
+  const leaves = textLeaves(t);
+  const phrases = leaves.flatMap(splitPhrases);
+  const isBox = t.children.length > 0 && t.offsetHeight > 40;
+  let T = 0;
+  if (isBox) {
+    go(t, { clipPath: ['inset(50% 0 50% 0 round 9px)', 'inset(0 0 0 0 round 9px)'] }, 650, E.outExpo, { fill: 'none' });
+    beam(t, 1800);
+    T = 100;
+  }
+  [...phrases].reverse().forEach((p, i) => {
+    const right = p.dataset.side === 'r', sign = right ? 1 : -1;
+    go(p, [{ opacity: 0, transform: `translateY(-30px) rotate(${sign * 40}deg)`, offset: 0 }, { opacity: 1, transform: `translateY(-24px) rotate(${sign * 30}deg)`, offset: 0.01 }, { opacity: 1, transform: 'none' }], 230, E.swing, { delay: T + i * 80, fill: 'backwards' });
+  });
+  const btns = $$('button, .btn', t);
+  btns.forEach((b, i) => go(b, { translate: ['0 56px', '0 0'] }, 230, E.btn, { delay: T + 300 + i * 100, fill: 'backwards' }));
+  await wait(Math.max(isBox ? 650 : 0, T + phrases.length * 80 + 230, btns.length ? T + 300 + btns.length * 100 + 230 : 0));
+}
+/** The elements of t that hold text directly. */
+function textLeaves(t) {
+  return [t, ...$$('*', t)].filter((n) => !n.closest('button, .btn, svg') && [...n.childNodes].some((c) => c.nodeType === 3 && c.data.trim()) && ![...n.children].some((k) => getComputedStyle(k).display === 'block'));
+}
+/** Wrap a leaf's words in two half-line phrases per line (left and right). */
+function splitPhrases(n) {
+  if (n.dataset.aiSplit) return $$('.ai-ph', n);
+  n.dataset.aiSplit = '1';
+  const words = [];
+  [...n.childNodes].forEach((c) => {
+    if (c.nodeType !== 3) return;
+    const frag = document.createDocumentFragment();
+    c.data.split(/(\s+)/).forEach((w) => { if (!w) return; if (/^\s+$/.test(w)) frag.append(document.createTextNode(w)); else { const s = el('span'); s.textContent = w; frag.append(s); words.push(s); } });
+    c.replaceWith(frag);
+  });
+  const lines = [];
+  words.forEach((w) => { const top = Math.round(w.offsetTop); const l = lines.find((x) => Math.abs(x.top - top) < 4); if (l) l.w.push(w); else lines.push({ top, w: [w] }); });
+  const out = [];
+  lines.forEach(({ w }) => {
+    const half = Math.ceil(w.length / 2);
+    [w.slice(0, half), w.slice(half)].forEach((part, side) => {
+      if (!part.length) return;
+      const ph = el('span', 'ai-ph'); ph.dataset.side = side ? 'r' : 'l';
+      part[0].before(ph);
+      let x = part[0];
+      while (x) { const nx = x.nextSibling; ph.append(x); if (x === part[part.length - 1]) break; x = nx; }
+      out.push(ph);
+    });
+  });
+  return out;
+}
+/** Two comet strokes (accent and sky) run counter-clockwise round a box's border, half a lap apart. */
+function beam(box, ms = 1800) {
+  if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+  const w = box.offsetWidth, h = box.offsetHeight, r = parseFloat(getComputedStyle(box).borderTopLeftRadius) || 9;
+  const s = svgEl('svg', { class: 'ai-beam', viewBox: `0 0 ${w} ${h}`, preserveAspectRatio: 'none' });
+  [[A1, 0, 160], [A0, 500, 150]].forEach(([c, o, len]) => {
+    const rc = svgEl('rect', { x: 1, y: 1, width: w - 2, height: h - 2, rx: r, fill: 'none', stroke: c, 'stroke-width': 1.6, pathLength: 1000, 'stroke-dasharray': `${len} ${1000 - len}`, 'stroke-dashoffset': o });
+    s.append(rc);
+    go(rc, { strokeDashoffset: [o, o + 1000] }, ms, 'cubic-bezier(.35,0,.25,1)');
+    go(rc, { strokeDashoffset: [o + 1000, o + 1400] }, 4000, 'linear', { delay: ms, composite: 'replace' });
+  });
+  box.append(s);
+}
+/** Typing into a <span>, a steady 45 ms a character (fast and even). */
+async function type(sel, text, ms = 45) {
+  const t = pick(sel, 'type');
+  t.classList.remove('ph'); t.textContent = '';
+  for (let at = 0; at < text.length * ms; at += 500) sfx('key', at);
+  for (let i = 1; i <= text.length; i++) { await wait(ms); t.textContent = text.slice(0, i); }
+}
+/** The payoff: a confetti cannon fires from the stage's bottom-left corner, up and to the right,
+ *  430 ms after it is called (call it right after the decisive click). ~150 pieces in the arc
+ *  colours, a quarter of them out of focus, carried right by a wind, shrinking out mid-air.
+ *  It runs alongside what follows: it takes no time itself. */
+function confetti({ n = 150 } = {}) {
+  const box = el('div'); box.style.cssText = 'position:absolute;inset:0;overflow:hidden'; fx.append(box);
+  const R = mulberry(11), pal = [A0, A1, A2, A3].flatMap((c) => [c, `color-mix(in oklab, ${c} 60%, #fff)`]).concat(['var(--brand)', '#c6f06a', '#69e6cc']);
+  const k = 4.52, g = 400, vT = 667, tc = vT / g, O = [-30, 830];
+  const ps = Array.from({ length: n }, () => {
+    const p = el('i'), deep = R() < 0.25, L = 10 + R() * 12, W = L * (0.3 + R() * 0.15);
+    Object.assign(p.style, { position: 'absolute', left: '0', top: '0', width: `${L}px`, height: `${W}px`, display: 'none', background: pal[Math.floor(R() * pal.length)], opacity: deep ? 0.65 : 0.9, filter: deep ? `blur(${(1 + R() * 1.2).toFixed(1)}px)` : 'none' });
+    box.append(p);
+    const a = ((32 + R() * 50) * Math.PI) / 180, v = 3780 * (0.35 + 0.65 * Math.sqrt(R()));
+    return { p, vx: v * Math.cos(a), vy: -v * Math.sin(a), w: 330 + R() * 340, delay: R() * 0.11, life: 0.7 + 0.9 * R() ** 2, rot: R() * 360, spin: (R() < 0.5 ? -1 : 1) * (300 + R() * 600), flip: 2 + R() * 3, fax: R(), wob: 6 + R() * 8, wf: 1.5 + R() * 1.5, ph: R() * 6.28 };
+  });
+  sfx('cheer', 380);
+  setTimeout(() => loop((ms) => {
+    const T = ms / 1000; let alive = 0;
+    for (const q of ps) {
+      const s = T - q.delay;
+      if (s < 0 || s > q.life) { q.p.style.display = 'none'; if (s < 0) alive++; continue; }
+      q.p.style.display = 'block'; alive++;
+      const d = (1 - Math.exp(-k * s)) / k, fall = s < tc ? 0.5 * g * s * s : 0.5 * g * tc * tc + vT * (s - tc);
+      const wob = q.wob * Math.sin(2 * Math.PI * q.wf * s + q.ph) * (1 - Math.exp(-k * s));
+      const x = O[0] + q.vx * d + q.w * s + wob, y = O[1] + q.vy * d + fall, u = s / q.life, sc = u < 0.65 ? 1 : Math.max(0, 1 - (u - 0.65) / 0.35);
+      q.p.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(q.rot + q.spin * s).toFixed(1)}deg) rotate3d(${q.fax.toFixed(2)},1,0,${(360 * q.flip * s).toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+    }
+    if (!alive || !box.isConnected) { box.remove(); return false; }
+  }), 430);
+}
+
+/* ---------------- 8 · windows: it works where you work ---------------- */
+let wins = null;   // the windows on stage
+function dropWins() { if (wins) { wins.forEach((w) => w.box.remove()); wins = null; } }
+/** A carousel of floating windows: each a copy of a piece of the product (item.sel, an element
+ *  in a scene; or item.scene, a whole screen) with a badge tile (item.badge, an icon) on its
+ *  corner. The first arrives sharp in the middle; each next() call swaps the next one in while
+ *  the last recedes, blurred, to the left. Returns after the first lands. */
+async function windows(items = []) {
+  const lead = Math.max(cardOut(200), exitStory(), endOut());
+  await wait(lead);
+  if (lock) dropLock();
+  dropWins();
+  haze('mid', 300);
+  view = 'windows';
+  wins = items.slice(0, 4).map((it, i) => {
+    const box = el('div', 'ai-win'), clip = el('div', 'ai-wclip');
+    box.append(clip); fx.append(box);
+    let src = it.scene != null ? sceneOf(it.scene)?.firstElementChild : it.sel ? pick(it.sel, 'windows') : null;
+    const wide = src && src.offsetWidth > src.offsetHeight * 1.2, W = wide ? 660 : 440, H = wide ? 480 : 600;
+    Object.assign(box.style, { width: `${W}px`, height: `${H}px`, left: `${640 - W / 2}px`, top: `${400 - H / 2 + 20}px`, opacity: 0 });
+    if (src) {
+      const c = src.cloneNode(true), sw = src.offsetWidth || 1200, sh = src.offsetHeight || 750;
+      c.removeAttribute('hidden');
+      const k = clamp(Math.min((W - 40) / sw, (H - 110) / sh), 0.25, 1.4), h = Math.max(320, sh * k + 110);
+      Object.assign(c.style, { position: 'absolute', left: `${(W - sw * k) / 2}px`, top: '86px', width: `${sw}px`, height: `${sh}px`, transformOrigin: '0 0', transform: `scale(${k})`, visibility: 'visible', margin: '0' });
+      clip.append(c);
+      box.style.height = `${h}px`; box.style.top = `${400 - h / 2 + 20}px`;
+    }
+    if (it.badge) { const bd = el('div', 'ai-wbadge', iconHTML(it.badge)); box.append(bd); }
+    return { box, i };
+  });
+  winAt = -1;
+  await next();
+}
+let winAt = -1;
+const WSLOT = { front: { x: 0, s: 1, f: 0, o: 1 }, left: { x: -447, s: 0.72, f: 7.4, o: 0.75 }, right: { x: 447, s: 0.72, f: 7.4, o: 0.75 }, gone: { x: -900, s: 0.6, f: 9, o: 0 } };
+/** Swap the next window in (630 ms): the front one recedes to the back left, the next comes
+ *  forward from the back right. */
+async function next() {
+  if (!wins) return warn('next(): there are no windows on stage (call windows() first)');
+  winAt++;
+  if (winAt >= wins.length) return warn('next(): no more windows');
+  const place = (w, slot, ms, z) => {
+    const s = WSLOT[slot];
+    w.box.style.zIndex = z;
+    if (!ms) { Object.assign(w.box.style, { translate: `${s.x}px 0`, scale: s.s, filter: `blur(${s.f}px)`, opacity: s.o }); return; }
+    tween(w.box, 'translate', `${s.x}px 0px`, ms, 'cubic-bezier(.8,0,.2,1)');
+    tween(w.box, 'scale', `${s.s}`, ms, 'cubic-bezier(.8,0,.2,1)');
+    tween(w.box, 'filter', `blur(${s.f}px)`, ms, 'cubic-bezier(.8,0,.2,1)');
+    tween(w.box, 'opacity', `${s.o}`, ms, 'cubic-bezier(.8,0,.2,1)');
+  };
+  wins.forEach((w) => {
+    const d = w.i - winAt;
+    const slot = d === 0 ? 'front' : d === 1 ? 'right' : d === -1 ? 'left' : d < -1 ? 'gone' : 'right';
+    const first = winAt === 0;
+    if (first) { place(w, slot === 'front' ? 'right' : slot, 0, 1); }
+    if (d > 1) { place(w, 'right', 0, 0); w.box.style.opacity = 0; return; }
+    place(w, slot, first && slot !== 'front' ? 0 : 630, slot === 'front' ? 3 : 1);
+    if (slot === 'front') setTimeout(() => { w.box.style.zIndex = 3; }, 350);
+  });
+  drift(push, 0.01, 0, true);
+  boom(200);
+  await wait(630);
+}
+
+/* ---------------- 9 · word: the reaction ---------------- */
+/** One big word (wow, done, yes…) whips in as a strip of white letters with a giant ghost copy
+ *  behind; the persona (in `mood`) grows out of its round letter, the frame punches in with a
+ *  red shockwave, holds, punches again, and whips out left. A fixed 3.9 s. */
+async function word(text = 'WOW', { mood = 'wow' } = {}) {
+  hideCursor();
+  const lead = Math.max(cardOut(0), endOut(), exitStory());
+  await wait(lead); dropLock(); dropWins(); dropBeat();
+  const b = (beat = newBeat('word'));
+  view = 'word';
+  haze('mid', 1);
+  scamSet({ x: 0, y: 0, s: 1 }); drift(sz, 0, 0, true);
+  text = String(text).toUpperCase();
+  const fi = Math.max(0, [...text].findIndex((c) => 'OQDCG0'.includes(c)));
+  const p2 = el('div', 'ai-at'), p1 = el('div', 'ai-at'), dr = el('div', 'ai-at');
+  p2.style.transformOrigin = '640px 400px';
+  b.root.append(p2); p2.append(p1); p1.append(dr);
+  const ghost = el('div', 'ai-wghost'); ghost.textContent = text.repeat(3);
+  const row = el('div', 'ai-wrow');
+  const left = (text.slice(0, fi + 1) + text.slice(fi) + text).split(''), right = text.slice(fi + 1) + text + text;
+  [...left, '*', ...right].forEach((ch, i) => { const s = el('span'); s.textContent = ch === '*' ? text[fi] : ch; s.style.opacity = ch === '*' ? 1 : i < left.length ? (i === left.length - 1 ? 1 : 0.78) : 0.45; if (ch === '*') s.className = 'ai-focal'; row.append(s); });
+  dr.append(ghost, row);
+  const focal = $('.ai-focal', row);
+  focal.style.scale = 1.2;
+  const fx0 = focal.offsetLeft + focal.offsetWidth / 2, rowY = 493 - row.offsetHeight / 2;
+  const X = 860 - fx0;
+  Object.assign(row.style, { left: `${X}px`, top: `${rowY}px` });
+  Object.assign(ghost.style, { left: `${X - 200}px`, top: `${438 - ghost.offsetHeight / 2}px` });
+  const cx = 860, cy = 493 + 0.06 * 237;
+  p1.style.transformOrigin = `${cx}px ${cy}px`;
+  go(row, { translate: ['1224px 0', '0 0'] }, 700, E.wordIn);
+  go(ghost, { translate: ['1410px 0', '0 0'] }, 633, E.wordIn);
+  go(dr, { translate: ['0 0', '-532px 0'] }, 4000, 'linear', { delay: 700 });
+  // the persona grows out of the round letter, a red disc behind it
+  const pz = personEl(LOOKS[0], mood, 368), red = el('div', 'ai-red');
+  pz.at.style.translate = `${cx - 532 * 0}px ${cy}px`;
+  Object.assign(red.style, { left: '-165px', top: '-165px', width: '330px', height: '330px', opacity: 0 });
+  pz.at.prepend(red); dr.append(pz.at); hero = pz;
+  go(pz.pc, { scale: [0.019, 0.52] }, 267, 'linear', { delay: 733, fill: 'both' });
+  go(focal, { scale: [1.2, 1.49] }, 233, 'cubic-bezier(.5,0,.9,.5)', { delay: 767 });
+  go(red, [{ opacity: 1, scale: 0.46 }, { opacity: 1, scale: 1 }], 67, 'linear', { delay: 933, fill: 'both' });
+  // punch ×1.51 about the letter, the persona settles up to the centre, a shockwave and a white ring
+  setTimeout(() => { p1.style.scale = 1.51; red.style.opacity = 0; }, 1000);
+  go(pz.pc, { scale: [0.52, 1] }, 333, 'cubic-bezier(.15,.55,.45,1)', { delay: 1000, composite: 'replace' });
+  go(pz.at, { translate: [`${cx}px ${cy}px`, `${cx}px ${cy - 62}px`] }, 333, 'cubic-bezier(.15,.55,.45,1)', { delay: 1000 });
+  shock(b.g, 1000, cx, cy - 31);
+  // a second punch, then the whip out to the left
+  setTimeout(() => { p2.style.scale = 1.25; }, 2333);
+  go(dr, { translate: ['0 0', '-422px 0'] }, 467, E.wordOut, { delay: 3400, composite: 'add' });
+  boom(120);
+  await wait(3867);
+}
+/** The red annulus racing off-frame and the white ring released from the persona's edge. */
+function shock(g, at, x, y) {
+  const r = svgEl('circle', { cx: x, cy: y, r: 0, fill: 'none', stroke: 'var(--ai-hot)', 'stroke-width': 0 });
+  const w = svgEl('circle', { cx: x, cy: y, r: 0, fill: 'none', stroke: '#fff', 'stroke-width': 0 });
+  g.append(r, w);
+  go(r, [{ r: 83, strokeWidth: 165 }, { r: 270, strokeWidth: 81 }, { r: 366, strokeWidth: 157 }, { r: 492, strokeWidth: 142 }, { r: 606, strokeWidth: 158 }, { r: 720, strokeWidth: 152 }, { r: 811, strokeWidth: 96 }, { r: 880, strokeWidth: 0 }], 233, 'linear', { delay: at - 33, fill: 'forwards' });
+  go(w, [{ r: 227, strokeWidth: 34 }, { r: 267, strokeWidth: 44, offset: 0.125 }, { r: 299, strokeWidth: 39, offset: 0.25 }, { r: 336, strokeWidth: 21, offset: 0.45 }, { r: 363, strokeWidth: 7, offset: 0.7 }, { r: 378, strokeWidth: 0 }], 533, 'linear', { delay: at + 33, fill: 'forwards' });
+}
+
+/* ---------------- 10 · team: the happy ending ---------------- */
+const TEAM_AT = [[228, 364, 237, 90, 33], [22, 430, 341, 53, 133], [174, 431, 385, 39, 233], [107.5, 336, 228, 37, 233], [313, 411, 279, 15, 433]];
+/** A hard cut to the persona, happy, rising into place; the messages it sends (cards: { name,
+ *  text }, up to 5) spiral in round it and flip open; then each card turns into a person (the
+ *  people it reached), the frame punches in, a ripple, sparkles. */
+async function team(cards = [], { mood = 'happy' } = {}) {
+  hideCursor();
+  if (view === 'card' || view === 'focus') { go(current, { translate: ['0 0', '0 -300px'] }, 467, E.inExpo); await wait(467); }
+  setNow(world, 'opacity', '0'); if (current) { current.classList.remove('on'); current = null; } dropLifts();
+  dropBeat(); dropLock(); dropWins();
+  const b = (beat = newBeat('team')), T = performance.now();
+  view = 'team';
+  haze('deep', 1);
+  setNow(bgl.disc, 'translate', '0px 0px'); setNow(bgl.disc, 'scale', '1');
+  scamSet({ x: 0, y: 0, s: 1 }); drift(sz, -0.029, 0, true);
+  boom(120);
+  const grp = el('div', 'ai-at'); grp.style.transformOrigin = '640px 400px'; b.root.append(grp);
+  const p = personEl(LOOKS[0], mood, 302); p.at.style.translate = '640px 400px'; grp.append(p.at); hero = p;
+  const a = go(p.at, [{ translate: '640px 791px', scale: 1.42 }, { translate: '640px 400px', scale: 1 }], 767, E.outExpo, { fill: 'both' });
+  a.currentTime = 117;
+  // two arcs close into 12 o'clock in opposite directions
+  [[186, 3.6, 'var(--ai-hot)', 347, 270, 188], [208, 6, A0, 4, 263, 191]].forEach(([r, w, c, s0, s1, span]) => {
+    const e = svgEl('circle', { cx: 640, cy: 400, r, fill: 'none', stroke: c, 'stroke-width': w, pathLength: 360 });
+    e.style.transformOrigin = '640px 400px'; b.g.append(e);
+    go(e, [{ rotate: `${s0}deg`, strokeDasharray: `${span} 360` }, { rotate: `${s1}deg`, strokeDasharray: '0 360' }], 400, E.outCubic);
+  });
+  // the cards spiral in clockwise, flipping up as they come
+  const orbit = el('div', 'ai-at'); orbit.style.transformOrigin = '640px 400px'; grp.append(orbit);
+  go(orbit, { rotate: ['0deg', '27deg'] }, 6000, 'linear');
+  b.cards = cards.slice(0, 5).map((c, i) => {
+    const [ang, r, w, dth, dl] = TEAM_AT[i], fs = 13 * (w / 300);
+    const box = el('div', 'ai-at'), card = el('div', 'ai-tcard'), inn = el('div', 'ai-tin'), send = el('div', 'ai-tsend');
+    inn.innerHTML = '<i style="width:46%"></i><i style="width:22%;margin-bottom:10px"></i><span></span>';
+    inn.lastChild.textContent = `${c.name ? `${c.name} – ` : ''}${c.text || ''}`;
+    inn.style.fontSize = `${fs}px`;
+    send.textContent = 'Send';
+    card.style.width = `${w}px`;
+    card.append(inn, send); box.append(card); orbit.append(box);
+    go(box, { rotate: ['0deg', '-27deg'] }, 6000, 'linear');
+    const h = card.offsetHeight;
+    card.style.left = `${-w / 2}px`; card.style.top = `${-h / 2}px`;
+    const kf = [];
+    for (let j = 0; j <= 12; j++) {
+      const u = j / 12, e = 1 - (1 - u) ** 4, th = ang - dth * (1 - e), rr = r * (1 + 0.45 * (1 - e)), [x, y] = P(rr, th);
+      kf.push({ offset: u, translate: `${(640 + x).toFixed(1)}px ${(400 + y).toFixed(1)}px`, transform: `perspective(900px) rotateX(${(85 * Math.max(0, 1 - u * 1.7)).toFixed(1)}deg) scale(${(1 + 0.42 * (1 - e)).toFixed(3)})` });
+    }
+    go(box, kf, 800, 'linear', { delay: dl, fill: 'both' });
+    go(send, { scale: [0.4, 1], opacity: [0, 1] }, 130, 'cubic-bezier(.34,1.56,.64,1)', { delay: dl + 200, fill: 'both' });
+    go(inn.lastChild, { opacity: [0, 1] }, 67, 'linear', { delay: dl + 300, fill: 'both' });
+    return { box, card, send, w, h, i };
+  });
+  // each card turns into a person; the frame punches in; a ripple; sparkles
+  const MOR = [0, 300, 467, 567, 567];
+  b.cards.forEach((c) => {
+    const t0 = 1700 + MOR[c.i], D = Math.min(c.h * 1.1, 150), lk = LOOKS[(c.i + 1) % LOOKS.length];
+    go(c.send, { translate: ['0 0', '-33px 0'], opacity: [1, 1, 0] }, 170, E.inCubic, { delay: t0 - 70 });
+    go(c.card, [{ width: `${c.w}px`, height: `${c.h}px`, left: `${-c.w / 2}px`, top: `${-c.h / 2}px`, borderRadius: '9px', padding: '7px' }, { width: `${D}px`, height: `${D}px`, left: `${-D / 2}px`, top: `${-D / 2}px`, borderRadius: `${D / 2}px`, padding: '0px' }], 400, E.morph, { delay: t0 });
+    c.card.style.overflow = 'hidden';
+    go(c.card.firstElementChild, { opacity: [1, 0] }, 200, 'linear', { delay: t0 + 100 });
+    const face = el('div', '', personSVG(lk, 'happy'));
+    Object.assign(face.style, { position: 'absolute', left: '50%', top: '50%', width: `${D}px`, height: `${D}px`, marginLeft: `${-D / 2}px`, marginTop: `${-D / 2}px`, borderRadius: '50%', overflow: 'hidden', background: `color-mix(in oklab, ${lk.disc} 62%, #fff)` });
+    face.firstElementChild.style.cssText = 'width:100%;height:100%';
+    c.card.append(face);
+    go(face, { translate: ['0 100%', '0 0'] }, 300, 'cubic-bezier(.45,0,.55,1)', { delay: t0 + 200, fill: 'both' });
+    sparkle(c.box, D / 2, 1700 + 770 + MOR[c.i] * 1.2, c.i);
+  });
+  go(grp, { scale: [1, 1.156] }, 530, 'cubic-bezier(.6,0,.25,1)', { delay: 2200 });
+  setTimeout(() => ripple(b.g, 640, 400, 151, 1.75, 600, 'rgb(255 255 255 / .35)'), 2400);
+  await wait(3200);
+}
+/** A four-point star pops at an avatar's outer edge and shrinks away. */
+function sparkle(box, r, at, i) {
+  const s = el('div', 'ai-spark', `<svg class="ai-fxsvg" width="1" height="1"><path d="M0,-21 C3,-3 3,-3 21,0 C3,3 3,3 0,21 C-3,3 -3,3 -21,0 C-3,-3 -3,-3 0,-21Z" fill="var(--ai-a2)"/></svg>`);
+  const [x, y] = P(r + 6, 200 + i * 70);
+  s.style.translate = `${x}px ${y}px`; s.style.scale = 0;
+  box.append(s);
+  go(s, [{ scale: 0, rotate: '-45deg' }, { scale: 1, rotate: '0deg' }], 470, 'cubic-bezier(.25,.8,.35,1)', { delay: at });
+  go(s, { scale: [1, 0] }, 400, E.inCubic, { delay: at + 900, composite: 'replace' });
+}
+
+/* ---------------- 11 · logo: the end card ---------------- */
+let endEl = null;
+function endOut() { if (!endEl) return 0; const e = endEl; endEl = null; go(e, { opacity: [1, 0] }, 200, 'linear'); setTimeout(() => e.remove(), 220); return 200; }
+/** The end: what is on stage blurs and shrinks away to white while the brand ring forms, bursts
+ *  and becomes the logo with its wordmark. With `cta`, the logo lifts, the button grows from a line,
+ *  `url` (default PRODUCT.url) rises under it, and the pointer glides in and clicks the button.
+ *  Hold wait(1800) or more after it. */
+async function logo({ cta, url = PRODUCT.url || PRODUCT.host || '' } = {}) {
+  dropWins();
+  hush();
+  const T = performance.now();
+  // the backdrop goes: blur, shrink, fade
+  [story, world].forEach((n) => go(n, [{ filter: 'blur(0px)', scale: 1, opacity: 1 }, { filter: 'blur(6px)', scale: 0.85, opacity: 1, offset: 0.6 }, { filter: 'blur(20px)', scale: 0.5, opacity: 0 }], 630, 'cubic-bezier(.5,0,.9,.5)', { delay: 30 }));
+  setTimeout(() => { dropBeat(); dropLifts(); if (current) { current.classList.remove('on'); current = null; } setNow(world, 'opacity', '0'); world.getAnimations().forEach((a) => a.cancel()); story.getAnimations().forEach((a) => a.cancel()); }, 700);
+  setTimeout(() => haze('white', 400), 300);
+  hideCursor();
+  view = 'end';
+  const L = ringToLogo(T);
+  if (!cta) { await wait(Math.max(3900, L.done)); return; }
+  // the logo lifts to make room; the button grows from a line; the address rises
+  const end = (endEl = el('div', 'ai-at')); fx.append(end);
+  end.style.transformOrigin = '640px 400px';
+  L.root.style.transformOrigin = '640px 400px';
+  go(L.root, { translate: ['0 0', '0 -127px'], scale: [1, 0.885] }, 1500, E.lift, { delay: 2370 });
+  const btn = el('div', 'ai-cta', '<span></span>'), sh = el('div', 'ai-ctash'), u = el('div', 'ai-url');
+  btn.firstChild.textContent = cta; u.textContent = url;
+  end.append(sh, btn, u);
+  const bw = btn.offsetWidth, bx = 640 - bw / 2;
+  Object.assign(btn.style, { left: `${bx}px`, top: '414px' });
+  Object.assign(sh.style, { left: `${bx}px`, top: '414px', width: `${bw}px`, height: '86px', opacity: 0 });
+  u.style.top = '583px'; u.style.opacity = 0;
+  const b0 = 2970;
+  btn.style.opacity = 0;
+  go(btn, { opacity: [1, 1], clipPath: ['inset(46% 0 46% 0 round 99px)', 'inset(0% 0 0% 0 round 15px)'] }, 530, E.outCubic, { delay: b0 });
+  go(sh, [{ transform: 'scaleY(.08)', opacity: 0 }, { transform: 'scaleY(1)', opacity: 1 }], 530, E.outCubic, { delay: b0, fill: 'both' });
+  go(btn.firstChild, { translate: ['0 41px', '0 0'] }, 470, 'cubic-bezier(.3,.6,.35,1)', { delay: b0 + 70, fill: 'both' });
+  go(u, [{ opacity: 0, translate: '0 29px', filter: 'blur(3px)' }, { opacity: 1, translate: '0 7px', filter: 'blur(0px)', offset: 0.65 }, { opacity: 1, translate: '0 0', filter: 'blur(0px)' }], 470, 'cubic-bezier(.2,.7,.3,1)', { delay: b0 + 270 });
+  setTimeout(() => { drift(L.root.parentNode === fx ? fx : fx, 0, 0); pushEnd(end, L.root); }, b0);
+  await wait(b0 + 1530);
+  // the pointer glides in from the lower right and clicks; the button springs
+  const bb = boxOf(btn), tip = { x: bb.x + bb.w * 0.8, y: bb.y + bb.h - 18 };
+  place(1233, 760); cursor.style.opacity = '1'; cursorOn = true;
+  const t0 = sinceStart();
+  await glide(tip.x, tip.y, 1030, 'cubic-bezier(.25,.5,.4,1)', { sag: 60 });
+  __timeline.pointer.push({ type: 'move', time: t0, end: sinceStart(), box: boxOf(btn) });
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: boxOf(btn) });
+  go(glyph, [{ scale: 1 }, { scale: 0.88, offset: 0.4 }, { scale: 0.88, offset: 0.8 }, { scale: 1 }], 167, 'linear', { fill: 'none' });
+  shards(tip.x, tip.y, 10, A0);
+  btn.style.transformOrigin = '50% 50%';
+  go(btn, [{ scale: 1 }, { scale: 0.949, offset: 0.05 }, { scale: 0.964, offset: 0.1 }, { scale: 0.998, offset: 0.15 }, { scale: 1.023, offset: 0.25 }, { scale: 1.021, offset: 0.33 }, { scale: 0.993, offset: 0.45 }, { scale: 0.988, offset: 0.62 }, { scale: 0.996, offset: 0.8 }, { scale: 1 }], 1333, 'linear', { fill: 'none' });
+  await wait(430);
+  go(cursor, { translate: [`${tip.x}px ${tip.y}px`, `${tip.x - 170}px ${tip.y + 330}px`] }, 470, 'cubic-bezier(.55,0,.9,.4)');
+  setTimeout(() => { cursor.style.opacity = '0'; cursorOn = false; cx0 = tip.x - 170; cy0 = tip.y + 330; }, 470);
+  await wait(100);
+}
+/** The end card's slow push-in (+2.2 %/s) to the last frame. */
+function pushEnd(...nodes) { nodes.forEach((n) => { n.style.transformOrigin = '640px 400px'; go(n, { scale: [1, 1.2] }, 9000, 'linear', { composite: 'add' }); }); }
+
+/* ---------------- pointer: a notched arrowhead that turns toward where it goes ---------------- */
+const cursor = $('#cursor'), glyph = $('#cursor svg');
+const REST = 26.5; // the arrow's tilt at rest: its tip up, slightly left
+let cx0 = 760, cy0 = 560, cursorOn = false;
+function place(x, y) { cx0 = x; cy0 = y; setNow(cursor, 'translate', `${x}px ${y}px`); setNow(cursor, 'rotate', `${REST}deg`); }
+function hideCursor() { if (cursorOn) tween(cursor, 'opacity', '0', 160, 'linear'); cursorOn = false; }
+/** Glide along a gentle arc; the tip leads toward where it is going while fast and settles back. */
+function glide(x, y, ms, easing, { sag } = {}) {
+  const a = { x: cx0, y: cy0 }, d = Math.hypot(x - a.x, y - a.y);
+  const ctl = { x: a.x + (x - a.x) * 0.9, y: a.y + (y - a.y) * 0.35 + (sag ?? Math.min(80, 0.12 * d)) * 0 };
+  const f = curve(easing), N = Math.max(2, Math.round(ms / 16)), kf = [];
+  const at = (u) => ({ x: (1 - u) ** 2 * a.x + 2 * u * (1 - u) * ctl.x + u * u * x, y: (1 - u) ** 2 * a.y + 2 * u * (1 - u) * ctl.y + u * u * y });
+  for (let i = 0; i <= N; i++) {
+    const u = f(i / N), p = at(u), sp = i < N ? Math.hypot(at(f((i + 1) / N)).x - p.x, at(f((i + 1) / N)).y - p.y) : 0;
+    kf.push({ translate: `${p.x}px ${p.y}px`, rotate: `${(REST - Math.min(1, sp / 40) * 55).toFixed(1)}deg` });
+  }
+  cursor.getAnimations().forEach((an) => an.cancel());
+  cursor.style.translate = `${x}px ${y}px`; cursor.style.rotate = `${REST}deg`;
+  cursor.animate(kf, { duration: ms, easing: 'linear', fill: 'backwards' });
+  cx0 = x; cy0 = y;
+  return wait(ms);
+}
+/** Glide the pointer to the element's centre (it pops in already moving, from the lower right). */
+async function moveTo(sel, ms = 900) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  if (!cursorOn) { place(Math.min(1250, x + 600), Math.min(780, y + 300)); cursor.getAnimations().forEach((a) => a.cancel()); cursor.style.opacity = '1'; cursorOn = true; }
+  const time = sinceStart();
+  await glide(x, y, ms, E.move);
+  await wait(80);
+  const box = boxOf(t);
+  if (box.x < 0 || box.y < 0 || box.x + box.w > 1280 || box.y + box.h > 800) warn(`moveTo('${typeof sel === 'string' ? sel : t.tagName}'): its box ${JSON.stringify(box)} isn't inside the stage`);
+  __timeline.pointer.push({ type: 'move', time, end: sinceStart(-80), box });
+}
+/** Click: the arrow squashes about its tip and throws blue shards; the element dips. */
+async function click(sel) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx0) - 8, y: Math.round(cy0) - 8, w: 16, h: 16 } });
+  go(glyph, [{ scale: 1 }, { scale: 0.83, offset: 0.3 }, { scale: 0.83, offset: 0.8 }, { scale: 1 }], 170, 'linear', { fill: 'none' });
+  shards(cx0, cy0, 7);
+  if (t) { t.style.transformOrigin = '50% 50%'; t.animate({ scale: [1, 0.984, 1] }, { duration: 200, easing: 'cubic-bezier(.3,0,.2,1)' }); }
+  await wait(300);
+}
+async function tap(sel, ms = 900) { await moveTo(sel, ms); await click(sel); }
+/** Tapered shards burst from just above the pointer's tip. */
+function shards(x, y, n, c) {
+  const layer = el('div', 'ai-at'); fx.append(layer);
+  for (let i = 0; i < n; i++) {
+    const a = -90 + (i - (n - 1) / 2) * (300 / n), big = i === Math.floor(n / 2), s = el('i', 'ai-shard');
+    if (c) s.style.borderTopColor = c;
+    layer.append(s);
+    const r = (a * Math.PI) / 180, d0 = 18, d1 = big ? 95 : 55;
+    go(s, [{ translate: `${x + Math.cos(r) * d0}px ${y - 13 + Math.sin(r) * d0}px`, rotate: `${a - 90}deg`, scale: big ? 1.8 : 1 }, { translate: `${x + Math.cos(r) * d1}px ${y - 13 + Math.sin(r) * d1}px`, rotate: `${a - 90}deg`, scale: 0 }], 370, 'cubic-bezier(.2,.7,.3,1)');
+  }
+  setTimeout(() => layer.remove(), 400);
+}
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor();
+  await persona('swamped', { tiles: [{ icon: ICONS.mail, badge: 12 }, { icon: ICONS.chat }, { icon: ICONS.file, badge: 9 }, { icon: ICONS.gear }, { icon: ICONS.home }, { icon: ICONS.bolt }] });
+  say('REPLACE: one plain sentence about the problem.');
+  await wait(1600);
+  await clutter([{ chip: 'REPLACE' }, { name: 'REPLACE', text: 'REPLACE: a message' }, { name: 'REPLACE', text: 'REPLACE: another' }, { chip: 'REPLACE' }, { name: 'REPLACE', text: 'REPLACE: a third' }]);
+  await wait(1800);
+  hush();
+  await brand();
+  await wait(900);
+  say('REPLACE: how it works, in one sentence.');
+  await steps([{ icon: ICONS.mail, label: 'REPLACE' }, { icon: ICONS.bolt, label: 'REPLACE' }, { icon: ICONS.chat, label: 'REPLACE' }]);
+  await wait(1100);
+  await converge([ICONS.mail, ICONS.chat, ICONS.file], { icon: ICONS.bolt, label: 'REPLACE:\nthe one view' });
+  await wait(1200);
+  await node(ICONS.bolt, PRODUCT.name);
+  await wait(500);
+  await scene(1);
+  say('REPLACE: what the user does here.');
+  await wait(800);
+  await highlight(['#row-2', '#row-3'], { tag: 'REPLACE' });
+  await wait(300);
+  await focus(['#row-2', '#row-3']);
+  await wait(500);
+  await tap('#row-2 span');
+  await scene(2);
+  await wait(400);
+  await show('#reply');
+  await wait(900);
+  await focus('#reply', { via: 'cut' });
+  await wait(600);
+  await tap('#insert');
+  confetti();
+  await wait(1200);
+  await windows([{ sel: '#reply', badge: ICONS.mail }, { sel: '#draft', badge: ICONS.chat }]);
+  await wait(1200);
+  await next();
+  await wait(1200);
+  hush();
+  await word('WOW');
+  await team([{ name: 'REPLACE', text: 'REPLACE: a result' }, { name: 'REPLACE', text: 'REPLACE: another' }, { name: 'REPLACE', text: 'REPLACE: a third' }, { name: 'REPLACE', text: 'REPLACE' }, { name: 'REPLACE', text: 'REPLACE' }]);
+  await wait(600);
+  await logo({ cta: 'REPLACE: Try it free' });
+  await wait(1800);
+}
+
+async function run() {
+  // Words the engine draws are built while playing: load the display face first, so they measure in it.
+  const face = getComputedStyle(stage).getPropertyValue('--font-display');
+  await Promise.all(['400', '500', '600', '650', '700'].map((w) => document.fonts.load(`${w} 100px ${face}`, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

@@ -177,6 +177,8 @@ const counts = [0, 0.085, 0.17, 0.255, 0.34, 0.425]
   .join("+");
 // A 1.9 s build into a cut (the neon style): a band-pass on white noise rising 0.4 → 9 kHz in 50 ms steps.
 const rise = Array.from({ length: 39 }, (_, i) => `${(i * 0.05).toFixed(2)} bandpass@bp f ${Math.round(400 * 22.5 ** Math.min(1, (i * 0.05) / 1.85))}`).join(";");
+// The airy style's payoff: 16 unsynced "clappers" (12 ms noise bursts, periods 0.17–0.31 s) for 2.4 s.
+const claps = Array.from({ length: 16 }, (_, k) => `exp(-mod(t+${((0.061 * k * k) % 0.25).toFixed(3)},${(0.17 + 0.0093 * k).toFixed(4)})/0.012)*(2*random(${k})-1)`).join("+");
 /**
  * The sound effects a page can cue (`window.__timeline.sfx`), modelled on a launch ad's: high, short and quiet, so they
  * sit above the music rather than over it. `gain`: dB in the mix (music alone is -18 LUFS); `lead`: seconds from the
@@ -234,6 +236,29 @@ export const SFX: Record<Sfx, Synth> = {
     lead: 1.9,
     args: ["-f", "lavfi", "-i", "anoisesrc=d=1.9:c=white:r=48000:a=0.9:s=7", "-f", "lavfi", "-i", "aevalsrc='0.12*sin(2*PI*2500*1.9/log(2.32)*(pow(2.32,t/1.9)-1))':s=48000:d=1.9", "-filter_complex",
       `[0]asendcmd=c='${rise}',bandpass@bp=f=400:width_type=q:w=0.9,highpass=f=200,afade=t=in:d=1.85:curve=exp,volume=10dB[n];[1]afade=t=in:d=1.6:curve=qsin[s];[n][s]amix=inputs=2:normalize=0,afade=t=out:st=1.88:d=0.02,alimiter=limit=0.7:level=false`],
+  },
+  // The airy style's change of shot: a sub whoomp (≈48 → 43 Hz with a 30 Hz floor) swelling to its peak at 0.5 s.
+  boom: {
+    gain: -7,
+    lead: 0.5,
+    args: tone(
+      "(0.8*sin(2*PI*(42*t+6*(1-exp(-t/0.3))))+0.35*sin(2*PI*30*t)+0.2*sin(3*PI*(42*t+6*(1-exp(-t/0.3))))+0.08*sin(4*PI*(42*t+6*(1-exp(-t/0.3)))))*if(lt(t,0.5),exp((t-0.5)/0.2),exp(-(t-0.5)/0.22))",
+      1.4,
+      "afade=t=in:d=0.01,afade=t=out:st=1.25:d=0.15,alimiter=limit=0.9:level=false",
+    ),
+  },
+  // A shape pops into a diagram: 160 ms of noise band-passed to 2.3–4.2 kHz, peak at 70 ms.
+  puff: {
+    gain: -12,
+    lead: 0.07,
+    args: ["-f", "lavfi", "-i", "anoisesrc=d=0.16:c=white:r=48000:a=0.9:s=11", "-af",
+      "highpass=f=2300,highpass=f=2300,lowpass=f=4200,lowpass=f=4200,lowpass=f=9000,afade=t=in:d=0.07:curve=qsin,afade=t=out:st=0.07:d=0.09:curve=qsin,volume=6dB,alimiter=limit=0.7:level=false"],
+  },
+  // The payoff: a 2.4 s wash of clapping over pink noise (140 Hz–2.8 kHz).
+  cheer: {
+    gain: -2,
+    args: ["-f", "lavfi", "-i", `aevalsrc='0.2*(${claps})':s=48000:d=2.4`, "-f", "lavfi", "-i", "anoisesrc=d=2.4:c=pink:r=48000:a=0.5:s=3", "-filter_complex",
+      "[0]highpass=f=600,lowpass=f=2800,lowpass=f=2800,volume=-2dB[c];[1]highpass=f=140,lowpass=f=2400,lowpass=f=2400,volume=-4dB[n];[c][n]amix=inputs=2:normalize=0,afade=t=in:d=0.35:curve=qsin,afade=t=out:st=1.3:d=1.1:curve=tri,alimiter=limit=0.7:level=false"],
   },
 };
 

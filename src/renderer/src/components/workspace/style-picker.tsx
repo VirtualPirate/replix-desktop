@@ -42,6 +42,8 @@ const PICTURES: Record<Style, string> = {
     "bg-[#f3f1ef] before:inset-x-[13%] before:top-[41%] before:h-[18%] before:rounded-pill before:bg-[#fff] before:shadow-[0_0_0_1px_#e2ded8,0_4px_10px_rgb(60_45_30/.12)] after:right-[16%] after:top-[44.5%] after:h-[11%] after:aspect-square after:rounded-pill after:bg-[#e0f020]",
   neon:
     "bg-[radial-gradient(120%_60%_at_50%_118%,#ff6a3d,#6d28ff_38%,#16082e_70%,#05040a)] before:inset-[22%_18%_20%] before:rounded-[3px] before:bg-[#0d0b18] before:shadow-[inset_0_0_0_1px_#9b7bff,-3px_0_8px_#7c4dff,3px_-2px_8px_#ffa040] before:[transform:perspective(120px)_rotateY(-14deg)_rotateX(8deg)] after:left-[30%] after:top-[34%] after:h-[8%] after:w-[30%] after:rounded-pill after:bg-[linear-gradient(90deg,#fff,#b9a2ff)]",
+  airy:
+    "bg-[radial-gradient(90%_80%_at_30%_40%,#fff,#dfe6fb_45%,#a9bcf2)] before:left-[17%] before:top-[30%] before:h-[40%] before:aspect-square before:rounded-pill before:bg-[#7fd6a0] before:shadow-[0_0_0_3px_#fff,0_0_0_9px_rgb(255_255_255/.45),0_6px_14px_rgb(60_90_200/.25)] after:right-[13%] after:top-[24%] after:h-[48%] after:w-[36%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_6px_14px_rgb(60_90_200/.25)]",
 };
 
 /** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */
