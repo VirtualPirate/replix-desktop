@@ -1,4 +1,4 @@
-import { SidebarSimple } from "@phosphor-icons/react/ssr";
+import { Crown, SidebarSimple } from "@phosphor-icons/react/ssr";
 import type { Demo, Project } from "@shared/types";
 import { isApple, shortcutLabel } from "@/lib/commands";
 import { Logo } from "@/components/Logo";
@@ -8,7 +8,17 @@ import { cn } from "@/components/ui/cn";
 
 // The workspace toolbar. Leading: show/hide chat (the workspace's sidebar),
 // Replix / project / demo and its latest version ("Draft" before v1).
-// Trailing: show/hide Tools (the inspector) and commands. Items are 8px apart.
+// Trailing: Upgrade to Pro (the crown alone), show/hide Tools (the inspector)
+// and commands. Items are 8px apart.
+
+/** Upgrade to Pro, quiet while the user works: a gold crown. A click does nothing yet. */
+function UpgradeIcon() {
+  return (
+    <IconButton label="Upgrade to Pro" className="text-gold! hover:bg-gold/12! hover:text-gold-hi!">
+      <Crown aria-hidden="true" weight="fill" className="size-3.5" />
+    </IconButton>
+  );
+}
 
 export function WorkspaceBar({
   project,
@@ -50,6 +60,7 @@ export function WorkspaceBar({
       </nav>
       <span className="shrink-0 rounded-pill border border-border px-md font-mono text-footnote text-subtle">{latest ? `v${latest.number}` : "Draft"}</span>
       <div className="ml-auto flex items-center gap-sm">
+        <UpgradeIcon />
         <IconButton label={`${toolsOpen ? "Hide" : "Show"} tools (${shortcutLabel(toolsKeys)})`} aria-pressed={toolsOpen} active={toolsOpen} data-cmd="toggle-tools" onClick={onToggleTools}>
           <SidebarSimple aria-hidden="true" weight="bold" className="size-4 -scale-x-100" />
         </IconButton>

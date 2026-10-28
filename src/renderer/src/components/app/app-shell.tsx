@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow, User } from "@phosphor-icons/react/ssr";
+import { Archive, Command as CommandIcon, Crown, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow, User } from "@phosphor-icons/react/ssr";
 import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
@@ -59,6 +59,20 @@ export function CommandButton() {
     <IconButton label={`Commands (${shortcutLabel(commandKeys)})`} onClick={() => useCommandMenu.setState({ open: true })}>
       <CommandIcon aria-hidden="true" weight="bold" className="size-4" />
     </IconButton>
+  );
+}
+
+/** Upgrade to Pro: a crown and its label, the crown alone below 640px. A click does nothing yet. */
+export function UpgradeButton() {
+  return (
+    <Button
+      variant="gold-outline"
+      title="Upgrade to Pro"
+      icon={<Crown aria-hidden="true" weight="fill" className="size-3.5" />}
+      className="max-sm:size-(--rx-control-md) max-sm:border-transparent max-sm:px-0 max-sm:hover:border-transparent max-sm:hover:text-gold-hi"
+    >
+      <span className="max-sm:sr-only">Upgrade to Pro</span>
+    </Button>
   );
 }
 
@@ -195,8 +209,9 @@ function Toolbar({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onTog
           {crumb.label}
         </a>
       </nav>
-      {/* Trailing items: the primary action, commands. */}
+      {/* Trailing items: Upgrade to Pro, the primary action, commands. */}
       <div className="ml-auto flex items-center gap-sm">
+        <UpgradeButton />
         {path === "/" ? (
           <ButtonLink href="/new" data-cmd="new-project" icon={<Plus aria-hidden="true" weight="bold" className="size-3.5" />}>
             New project
