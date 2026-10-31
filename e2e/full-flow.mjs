@@ -615,8 +615,8 @@ const run = {
     await modelButton().click();
     await shot("11-model-menu");
     const menu = await page.getByRole("dialog", { name: /^Model: / }).innerText();
-    check("model menu lists Opus, Sonnet, Haiku with descriptions and the footer",
-      /Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
+    check("model menu lists Fable, Opus, Sonnet, Haiku with descriptions and the footer",
+      /Fable 5\.1[\s\S]*Deepest[\s\S]*Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
     // One tagged item in the open menu, and it's the named one.
     const tagged = async (name) => (await page.getByRole("menuitemradio", { name: /Recommended/ }).count()) === 1 && (await page.getByRole("menuitemradio", { name }).count()) === 1;
     const modelTag = await tagged(/^Opus 5\.5\s*Recommended/);

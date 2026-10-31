@@ -10,6 +10,7 @@ export const agentOf = (id: Agent) => AGENTS.find((a) => a.id === id) ?? AGENTS[
 
 /** Claude Code's models: it can't list them. Codex's come from the CLI (Cli.models). */
 export const CLAUDE_MODELS: ModelInfo[] = [
+  { id: "claude-fable-5-1", agent: "claude", label: "Fable 5.1", description: "Deepest reasoning. Uses the most plan." },
   { id: "claude-opus-5-5", agent: "claude", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
   { id: "claude-sonnet-5-5", agent: "claude", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
   { id: "claude-haiku-5-5", agent: "claude", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },

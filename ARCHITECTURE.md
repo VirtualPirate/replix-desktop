@@ -46,7 +46,7 @@ desktop/
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
-  (`CLAUDE_MODELS`: Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
+  (`CLAUDE_MODELS`: Fable 5.1, Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
   (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
   GPT-5.6-Sol/Terra/Luna for a Codex that can't say. A model not in `CLAUDE_MODELS` is Codex's (`modelAgent`). The
   model menu next to Send has a Claude Code | Codex switch that only picks which list shows (it opens on the current
