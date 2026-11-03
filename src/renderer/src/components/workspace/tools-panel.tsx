@@ -1,10 +1,10 @@
 import { motion } from "motion/react";
-import { Check, CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
+import { CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { FORMATS, FPS_RATES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
 import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, Style, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
-import { CLIP, hasFiles, pickMusic, useSample, type Sample } from "@/lib/music";
+import { hasFiles, pickFiles, useSample, type Sample } from "@/lib/music";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
 import { formatTime, useStore, type MusicImport } from "@/lib/store";
 import { CaptionOverlay } from "@/components/video/caption-overlay";
@@ -119,8 +119,8 @@ function ColourRow({ label, value, options, onChange }: { label: string; value: 
 
 /* ---------- Audio ---------- */
 
-// The Voice row's play button previews the picked voice's sample clip; every row of the Music list has its own play
-// button for its track's first 15 s. One sound at a time (useSample), and playing never changes an option.
+// The Voice and Music rows' play buttons preview the picked voice's sample clip or the picked track's first 15 s.
+// One sound at a time (useSample), and playing never changes an option.
 
 const SAMPLE: Record<Sample, { label: string; title: string; error: string }> = {
   voice: { label: "Play voice sample", title: "Play sample", error: "Couldn't play this sample." },
@@ -132,7 +132,7 @@ const PLAY =
 const PLAY_ON = "border-selected-border bg-selected-fill text-text";
 const PlayIcon = ({ on }: { on: boolean }) => (on ? <Stop aria-hidden="true" weight="fill" className="size-2.5" /> : <Play aria-hidden="true" weight="fill" className="size-2.5" />);
 
-/** A track's play button in the Music list and the Music page's table: no fill until it plays. Never picks. */
+/** A track's play button in the Music page's table: no fill until it plays. Never picks. */
 export function PlayButton({ name, on, onClick }: { name: string; on: boolean; onClick: () => void }) {
   return (
     <button
@@ -154,7 +154,7 @@ export function PlayButton({ name, on, onClick }: { name: string; on: boolean; o
 const SEARCH =
   "h-(--rx-control-md) w-full rounded-xs border border-transparent bg-surface-muted pl-2xl pr-sm text-footnote text-text transition-[border-color,box-shadow] duration-(--rx-dur) ease-rx placeholder:text-subtle hover:border-border-strong focus:border-selected-border focus:outline-none pointer-coarse:min-h-(--rx-touch-target)";
 
-/** Search music: the Music list here, Yours on the Music page. */
+/** Search music: Yours on the Music page. */
 export function MusicSearch({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
   return (
     <div className={cn("relative flex items-center", className)}>
@@ -198,78 +198,28 @@ function Sampled({ kind, value, s, children }: { kind: Sample; value: string; s:
   );
 }
 
-/** The 4 bundled tracks, as rows. */
-const LIBRARY = TRACKS.filter((t) => t.id !== "off").map((t) => ({ id: t.id, name: t.label, sub: `${t.mood} · ${t.artist}`, duration: t.duration ?? 0, text: `${t.label} ${t.mood} ${t.artist}` }));
-type TrackRowData = (typeof LIBRARY)[number];
-
-// A row: [play 24px | name over a second line | length | check 14px].
-const ROW = "relative grid min-h-8 grid-cols-[var(--rx-control-md)_minmax(0,1fr)_auto_--spacing(3.5)] items-center gap-sm overflow-hidden rounded-xs py-inset pl-inset pr-sm text-footnote";
-const RADIO = "cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-selected-border";
-const Tick = ({ on }: { on: boolean }) => <Check aria-hidden="true" weight="bold" className={cn("size-3 text-text", !on && "invisible")} />;
-
-function TrackRow({ row, checked, tabStop, s, onPick }: { row: TrackRowData; checked: boolean; tabStop: boolean; s: ReturnType<typeof useSample>; onPick: () => void }) {
-  const on = s.on("music", row.id);
-  const failed = s.didFail("music", row.id);
-  // While it plays, its length counts down the clip and a line fills along the bottom.
-  const span = Math.min(CLIP, row.duration);
-  const t = on ? Math.min(s.time.t, span) : 0;
-  return (
-    <div
-      role="radio"
-      aria-checked={checked}
-      aria-label={row.name}
-      tabIndex={tabStop ? 0 : -1}
-      onClick={onPick}
-      onKeyDown={(e) => {
-        if (e.key !== " " || e.target !== e.currentTarget) return;
-        e.preventDefault(); // Space plays or stops the focused row's track
-        s.toggle("music", row.id);
-      }}
-      className={cn(ROW, RADIO, checked ? "bg-selected-fill" : "hover:bg-surface-muted")}
-    >
-      <PlayButton name={row.name} on={on} onClick={() => s.toggle("music", row.id)} />
-      <span className="min-w-0">
-        <span title={row.name} className="block truncate text-text">
-          {row.name}
-        </span>
-        <span className={cn("block truncate text-caption", failed ? "text-danger" : "text-subtle")}>{failed ? SAMPLE.music.error : row.sub}</span>
-      </span>
-      <span className="tabular font-mono text-caption text-subtle">{formatTime(on ? span - t : row.duration)}</span>
-      <Tick on={checked} />
-      {on ? (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5">
-          <span className="block h-full bg-text" style={{ width: `${(t / span) * 100}%` }} />
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-const Group = ({ children }: { children: ReactNode }) => <div className="pb-2xs pl-inset pr-sm pt-sm text-caption font-semibold text-subtle">{children}</div>;
 const stem = (file: string) => file.replace(/\.[^.]+$/, "");
+// One compact line in the Music field's column: [icon 12px | name over a second line | Dismiss].
+const IMPORT = "grid grid-cols-[--spacing(3)_minmax(0,1fr)_auto] items-start gap-xs text-footnote";
 
 /** A file being added (spinner), or one that failed (until dismissed). Neither can be picked. */
 function ImportRow({ item }: { item: MusicImport }) {
   const dismiss = useStore((st) => st.dismissImport);
   if (!item.error)
     return (
-      <div aria-busy="true" className={ROW}>
-        <span className="grid place-items-center text-subtle">
-          <CircleNotch aria-hidden="true" weight="bold" className="size-3 animate-spin" />
-        </span>
+      <div aria-busy="true" className={IMPORT}>
+        <CircleNotch aria-hidden="true" weight="bold" className="mt-inset size-3 animate-spin text-subtle" />
         <span className="min-w-0">
           <span title={item.name} className="block truncate text-text">
             {stem(item.name)}
           </span>
-          <span className="block truncate text-caption text-subtle">Adding… checking loudness</span>
+          <span className="block text-caption text-subtle">Adding… checking loudness</span>
         </span>
       </div>
     );
   return (
-    <div role="alert" className="grid min-h-8 grid-cols-[var(--rx-control-md)_minmax(0,1fr)_auto] items-center gap-sm rounded-xs py-inset pl-inset pr-sm text-footnote">
-      <span className="grid place-items-center text-danger">
-        <WarningCircle aria-hidden="true" weight="bold" className="size-3" />
-      </span>
+    <div role="alert" className={IMPORT}>
+      <WarningCircle aria-hidden="true" weight="bold" className="mt-inset size-3 text-danger" />
       <span className="min-w-0">
         <span title={item.name} className="block truncate text-muted">
           {item.name}
@@ -283,38 +233,23 @@ function ImportRow({ item }: { item: MusicImport }) {
   );
 }
 
-/** Off, Yours (with Add music…) and the Replix library: a searchable radiogroup, every track with its own play button. */
+const LINK = "text-footnote text-muted underline decoration-border-strong underline-offset-2 transition-colors duration-(--rx-dur) hover:text-text";
+
+/** The Voice row's twin: Yours, the Replix library and Off in one select, with a play button. A track added here is picked. */
 function MusicSection({ o, set, s }: { o: Options; set: Set; s: ReturnType<typeof useSample> }) {
   const tracks = useStore((st) => st.tracks);
   const imports = useStore((st) => st.imports);
   const addMusic = useStore((st) => st.addMusic);
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const listed = tracks.filter((t) => !t.removed);
-  // A track removed from the library that this demo still picks: at the top of Yours until the demo picks another.
+  // A track removed from the library that this demo still picks: first in Yours until the demo picks another.
   const kept = tracks.find((t) => t.removed && t.id === o.music);
-  const yours: TrackRowData[] = [...(kept ? [kept] : []), ...listed].map((t) => ({
-    id: t.id,
-    name: t.name,
-    sub: t === kept ? "Removed from your music" : `Added · ${t.ext.toUpperCase()}${t.duration < 10 ? " · loops" : ""}`,
-    duration: t.duration,
-    text: t.name,
-  }));
-  const match = (r: TrackRowData) => !q || r.text.toLowerCase().includes(q);
-  const shown = { yours: yours.filter(match), library: LIBRARY.filter(match) };
-  // Roving tabindex: the picked row, else (searched away) the first one.
-  const radios: Music[] = [...(q ? [] : ["off" as const]), ...shown.yours.map((r) => r.id), ...shown.library.map((r) => r.id)];
-  const tabStop = radios.includes(o.music) ? o.music : radios[0];
+  const yours = [...(kept ? [kept] : []), ...tracks.filter((t) => !t.removed)];
   const pick = (id: Music) => set({ music: id }, "music");
-  const row = (r: TrackRowData) => <TrackRow key={r.id} row={r} checked={o.music === r.id} tabStop={tabStop === r.id} s={s} onPick={() => pick(r.id)} />;
-  // The picked track starts in view, centred in the box: in a long list it may be far below the top. Only the box
-  // scrolls (not the panel), and only on mount, so picking never moves the list.
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = box.current;
-    const picked = el?.querySelector<HTMLElement>('[aria-checked="true"]');
-    if (el && picked) el.scrollTop = picked.offsetTop - (el.clientHeight - picked.offsetHeight) / 2;
-  }, []);
+  // Files added here (Add music… or a drop) are picked: the last one added.
+  const add = (files: File[]) =>
+    void addMusic(files).then((added) => {
+      const t = added.at(-1);
+      if (t) pick(t.id);
+    });
 
   return (
     // Audio files dropped on the section are added to Yours.
@@ -327,59 +262,55 @@ function MusicSection({ o, set, s }: { o: Options; set: Set; s: ReturnType<typeo
       onDrop={(e) => {
         if (!hasFiles(e)) return;
         e.preventDefault();
-        void addMusic([...e.dataTransfer.files]);
+        add([...e.dataTransfer.files]);
       }}
     >
-      <Section title="Music" aside={<span className="tabular font-mono text-caption text-subtle">{listed.length + LIBRARY.length} tracks</span>}>
-        <MusicSearch value={query} onChange={setQuery} />
-        <div ref={box} className="relative -mx-sm max-h-86 overflow-y-auto px-sm">
-          <div role="radiogroup" aria-label="Music track" onKeyDown={arrowKeys} className="flex flex-col gap-inset">
-            {q ? null : (
-              <div role="radio" aria-checked={o.music === "off"} aria-label="Off" tabIndex={tabStop === "off" ? 0 : -1} onClick={() => pick("off")} className={cn(ROW, RADIO, o.music === "off" ? "bg-selected-fill" : "hover:bg-surface-muted")}>
-                <span aria-hidden="true" className="text-center text-subtle">
-                  –
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-text">Off</span>
-                  <span className="block text-caption text-subtle">No music</span>
-                </span>
-                <span />
-                <Tick on={o.music === "off"} />
-              </div>
-            )}
-            {q ? null : <Group>Yours</Group>}
-            {shown.yours.map(row)}
-            {imports.map((item) => (
-              <ImportRow key={item.key} item={item} />
-            ))}
-            {q ? null : (
-              <button
-                type="button"
-                onClick={pickMusic}
-                className="flex min-h-8 w-full items-center gap-sm rounded-xs py-inset pl-inset pr-sm text-left text-footnote text-muted transition-colors duration-(--rx-dur) hover:bg-surface-muted hover:text-text"
-              >
-                <span className="grid size-(--rx-control-md) shrink-0 place-items-center rounded-xs border border-dashed border-border-strong">
-                  <Plus aria-hidden="true" weight="bold" className="size-3" />
-                </span>
-                <span>
-                  Add music…
-                  {!yours.length && !imports.length ? <span className="block text-caption text-subtle">MP3, WAV, M4A, OGG or FLAC. Or drop a file here.</span> : null}
-                </span>
-              </button>
-            )}
-            {q ? null : <Group>Replix library</Group>}
-            {shown.library.map(row)}
-            {q && !shown.yours.length && !shown.library.length ? (
-              <p className="px-sm py-lg text-center text-footnote text-subtle">
-                <span className="mb-inset block font-medium text-muted">No tracks match &ldquo;{query.trim()}&rdquo;</span>
-                Try a mood: calm, upbeat.
-              </p>
-            ) : null}
-          </div>
+      <Section title="Music">
+        <Field dense label="Music" htmlFor="music">
+          <Sampled kind="music" value={o.music} s={s}>
+            <Select
+              tone="panel"
+              id="music"
+              value={o.music}
+              onChange={(e) => {
+                set({ music: e.target.value as Music }, "music");
+                s.picked("music", e.target.value);
+              }}
+              className="min-w-0 flex-1"
+            >
+              {yours.length ? (
+                <optgroup label="Yours">
+                  {yours.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t === kept ? `${t.name} (removed)` : t.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              <optgroup label="Replix library">
+                {TRACKS.filter((t) => t.id !== "off").map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {`${t.label} (${t.mood?.toLowerCase()})`}
+                  </option>
+                ))}
+              </optgroup>
+              <option value="off">Off</option>
+            </Select>
+          </Sampled>
+          {imports.map((item) => (
+            <ImportRow key={item.key} item={item} />
+          ))}
+        </Field>
+        <Note>Plays under the video, levelled to the voice.</Note>
+        <div className="flex gap-md">
+          <button type="button" onClick={() => pickFiles(add)} className={LINK}>
+            Add music…
+          </button>
+          <a href="#/music" className={LINK}>
+            Manage music…
+          </a>
         </div>
-        <a href="#/music" className="self-start text-footnote text-muted underline decoration-border-strong underline-offset-2 transition-colors duration-(--rx-dur) hover:text-text">
-          Manage music…
-        </a>
+        {!yours.length && !imports.length ? <Note>MP3, WAV, M4A, OGG or FLAC. Or drop a file here.</Note> : null}
       </Section>
     </div>
   );

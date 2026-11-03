@@ -166,8 +166,8 @@ const styleButton = () => page.getByRole("button", { name: /^Style: / });
 /** The fake's argv carries `--effort <level>`. */
 const effortArg = (r) => r?.argv?.[r.argv.indexOf("--effort") + 1] === r?.effort && r?.effort;
 const tab = (name) => tools().getByRole("tab", { name, exact: true }).click();
-/** A row of the Audio tab's Music list. */
-const trackRadio = (name) => tools().getByRole("radiogroup", { name: "Music track" }).getByRole("radio", { name, exact: true });
+/** The Audio tab's Music select. */
+const musicSelect = () => tools().getByLabel("Music", { exact: true });
 /** A pill is yellow when its border is the --rx-changed colour. */
 const yellow = async (name) => (await sleep(400), (await pill(name).evaluate((el) => getComputedStyle(el).borderTopColor)) === "rgb(245, 197, 66)"); // after the border transition
 const pillText = (name) => pill(name).innerText().then((t) => t.replace(/\s+/g, " ").trim());
@@ -250,14 +250,12 @@ const run = {
     await openDemo();
     check("before v1: Send is off without text", await sendButton().isDisabled());
     await tab("Audio");
-    await trackRadio("Pulse").click();
+    await musicSelect().selectOption({ label: "Pulse (upbeat)" });
     check("before v1: a picked option turns its pill yellow", await yellow("Music"), await pillText("Music"));
     check("before v1: a yellow pill alone doesn't turn Send on", await sendButton().isDisabled());
-    await trackRadio("Soft focus").click();
-    check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
-    // Audio previews: the voice's play button and one on every track row, one sound at a time, never an option change.
+    // Audio previews: the voice's play button and the track's beside the Music select, one sound at a time, never an option change.
     const playVoice = () => tools().getByRole("button", { name: "Play voice sample", exact: true });
-    const playPulse = () => tools().getByRole("button", { name: "Play Pulse", exact: true });
+    const playTrack = () => tools().getByRole("button", { name: "Play track", exact: true });
     const stopSample = () => tools().getByRole("button", { name: "Stop", exact: true });
     const sampleTime = () => tools().getByText(/^\d:\d\d \/ \d:\d\d$/);
     const voicePill = [await pillText("Voice"), await yellow("Voice")].join();
@@ -266,18 +264,20 @@ const run = {
     check("voice sample: its button becomes Stop and the time shows", (await stopSample().count()) === 1 && (await playVoice().count()) === 0 && (await sampleTime().isVisible()));
     const ran = await until(async () => /^0:0[1-9]/.test(await sampleTime().innerText()), { timeout: 4000, what: "sample time" }).catch(() => false);
     check("the voice sample plays (its time runs)", ran, await sampleTime().innerText().catch(() => "no time line"));
-    await playPulse().click();
-    check("playing a track stops the voice", (await playVoice().count()) === 1 && (await playPulse().count()) === 0 && (await stopSample().count()) === 1);
-    const counting = await until(async () => /\b0:1[0-4]\b/.test(await trackRadio("Pulse").innerText()), { timeout: 4000, what: "the row's countdown" }).catch(() => false);
-    check("a playing row counts down its 15 s", counting, await trackRadio("Pulse").innerText());
-    check("playing a track doesn't pick it", (await trackRadio("Pulse").getAttribute("aria-checked")) === "false" && [await pillText("Music"), await yellow("Music")].join() === musicPill, musicPill);
+    await playTrack().click();
+    check("playing a track stops the voice", (await playVoice().count()) === 1 && (await playTrack().count()) === 0 && (await stopSample().count()) === 1);
+    const ran2 = await until(async () => /^0:0[1-9] \/ 0:15$/.test(await sampleTime().innerText()), { timeout: 4000, what: "the track's time" }).catch(() => false);
+    check("the track's time line runs", ran2, await sampleTime().innerText().catch(() => "no time line"));
+    check("playing the track leaves the Music pill as it was", [await pillText("Music"), await yellow("Music")].join() === musicPill, musicPill);
     await playVoice().click();
-    check("playing the voice stops the track", (await playPulse().count()) === 1 && (await stopSample().count()) === 1 && (await sampleTime().isVisible()));
-    await playPulse().click();
+    check("playing the voice stops the track", (await playTrack().count()) === 1 && (await stopSample().count()) === 1 && (await sampleTime().isVisible()));
+    await playTrack().click();
     await stopSample().click();
-    check("a second press stops the track", (await stopSample().count()) === 0 && (await playPulse().count()) === 1 && (await sampleTime().count()) === 0);
+    check("a second press stops the track", (await stopSample().count()) === 0 && (await playTrack().count()) === 1 && (await sampleTime().count()) === 0);
     check("no sample failed to play", !/Couldn't play/.test(await tools().innerText()));
     check("playing a sample leaves the Voice pill as it was", [await pillText("Voice"), await yellow("Voice")].join() === voicePill, voicePill);
+    await musicSelect().selectOption({ label: "Soft focus (calm)" });
+    check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
     check("Voice Off disables its play button", await playVoice().isDisabled());
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Ava (warm)" });
@@ -523,9 +523,9 @@ const run = {
     // In the demo: listed under Yours, picked, rendered.
     await openDemo();
     await tab("Audio");
-    const mine = trackRadio("Brand theme");
-    check("the Audio tab lists it under Yours (Added · WAV)", (await mine.count()) === 1 && /Added · WAV/.test(await mine.innerText()));
-    await mine.click();
+    const mine = musicSelect().locator('optgroup[label="Yours"] > option', { hasText: "Brand theme" });
+    check("the Audio tab lists it under Yours", (await mine.count()) === 1);
+    await musicSelect().selectOption({ label: "Brand theme" });
     check("picking it: the Music pill shows its name and is yellow", (await pillText("Music")) === "Music Brand theme" && (await yellow("Music")), await pillText("Music"));
     await shot("14d-audio-tab");
     const before = (await demo()).versions.length;
@@ -552,7 +552,8 @@ const run = {
     saveState();
     await openDemo();
     await tab("Audio");
-    check("the demo's Audio tab still shows it, Removed from your music, picked", /Removed from your music/.test(await mine.innerText().catch(() => "")) && (await mine.getAttribute("aria-checked").catch(() => null)) === "true");
+    const picked = await musicSelect().evaluate((el) => el.selectedOptions[0]?.text).catch(() => null);
+    check("the demo's Audio tab still shows it, Brand theme (removed), picked", picked === "Brand theme (removed)", picked);
     await shot("14e-removed-in-use");
 
     // A new demo starts with Soft focus again (the default was cleared); then it goes (menus counts the demos).
@@ -578,22 +579,15 @@ const run = {
     check("a 4 s track's row says loops", /loops/.test(await row("sting").innerText().catch(() => "")), await row("sting").innerText().catch(() => "no row"));
     await shot("14f-music-loops");
 
-    // A long list (it scrolls): the picked track, the library's last, is in view when the Audio tab opens.
-    for (const n of ["intro", "outro", "jingle"]) {
-      await addFile(tone(`${n}.wav`, 6));
-      await until(async () => (await row(n).count()) === 1, { timeout: 30_000, what: `${n}'s row` }).catch(() => {});
-    }
+    // Added from the Audio tab (the button), it is picked.
     await openDemo();
     await tab("Audio");
-    await trackRadio("Pulse").click();
-    await tab("Video");
-    await tab("Audio");
-    const view = await trackRadio("Pulse").evaluate((r) => {
-      const box = r.closest('[role="radiogroup"]').parentElement;
-      const [b, p] = [box.getBoundingClientRect(), r.getBoundingClientRect()];
-      return { scrolls: box.scrollHeight > box.clientHeight, inView: p.top >= b.top && p.bottom <= b.bottom };
-    });
-    check("a long track list scrolls, and the picked track starts in view", view.scrolls && view.inView, JSON.stringify(view));
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tools().getByRole("button", { name: "Add music…", exact: true }).click()]);
+    await chooser.setFiles(tone("intro.wav", 6));
+    await until(async () => (await musicSelect().evaluate((el) => el.selectedOptions[0]?.text).catch(() => null)) === "intro", { timeout: 30_000, what: "the added track picked" }).catch(() => {});
+    const added = await musicSelect().evaluate((el) => el.selectedOptions[0]?.text);
+    check("a track added from the Audio tab is picked: the select and the Music pill show it", added === "intro" && (await pillText("Music")) === "Music intro" && (await yellow("Music")), `${added} | ${await pillText("Music")}`);
+    await shot("14g-audio-added");
     await openDemo();
   },
 
@@ -674,7 +668,7 @@ const run = {
     writeFileSync(failOnce, "");
     const n = d0.versions.length;
     await tools().getByRole("tab", { name: "Audio" }).click();
-    await trackRadio("Calm drive").click();
+    await musicSelect().selectOption({ label: "Calm drive (calm)" });
     await composer().fill("Add a pricing screen.");
     await sendButton().click();
     await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });

@@ -86,8 +86,9 @@ type State = {
   endExport: (id: Id, runId: Id, end: { status: "saved"; path: string } | { status: "error"; text: string } | { status: "stopped" }) => void;
 
   // The user's music (main writes the rows; these call it and keep the store in step)
-  /** One music.add per file, in order; each shows as an import until it's added or has failed. */
-  addMusic: (files: File[]) => Promise<void>;
+  /** One music.add per file, in order; each shows as an import until it's added or has failed. Resolves to the tracks
+   *  added, in order. */
+  addMusic: (files: File[]) => Promise<UserTrack[]>;
   dismissImport: (key: string) => void;
   /** An empty name keeps the old one. */
   renameMusic: (id: Id, name: string) => Promise<void>;
@@ -351,16 +352,19 @@ export const useStore = create<State>()((set, get) => {
     addMusic: async (files) => {
       const items = files.map((f): MusicImport => ({ key: uid(), name: f.name, error: null }));
       set((s) => ({ imports: [...s.imports, ...items] }));
+      const added: UserTrack[] = [];
       for (const [i, f] of files.entries()) {
         const { key } = items[i];
         try {
           const t = await api.music.add({ name: f.name, data: await f.arrayBuffer() });
           set((s) => ({ tracks: [...s.tracks, t], imports: s.imports.filter((x) => x.key !== key) }));
+          added.push(t);
         } catch (e) {
           const error = reason(e);
           set((s) => ({ imports: s.imports.map((x) => (x.key === key ? { ...x, error } : x)) }));
         }
       }
+      return added;
     },
 
     dismissImport: (key) => set((s) => ({ imports: s.imports.filter((x) => x.key !== key) })),

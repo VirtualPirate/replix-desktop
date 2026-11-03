@@ -4,16 +4,19 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { api } from "./api";
 import { useStore } from "./store";
 
-/** Opens the system file picker and adds the files chosen. The input is never in the DOM (e2e answers Playwright's
- *  filechooser event). */
-export function pickMusic() {
+/** Opens the system file picker and hands `then` the files chosen. The input is never in the DOM (e2e answers
+ *  Playwright's filechooser event). */
+export function pickFiles(then: (files: File[]) => void) {
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
   input.accept = ".mp3,.wav,.m4a,.ogg,.flac,audio/*";
-  input.onchange = () => void useStore.getState().addMusic([...(input.files ?? [])]);
+  input.onchange = () => then([...(input.files ?? [])]);
   input.click();
 }
+
+/** Opens the system file picker and adds the files chosen, without picking them (the Music page and its toolbar). */
+export const pickMusic = () => pickFiles((f) => void useStore.getState().addMusic(f));
 
 /** A drag that carries files (dropped audio files are added). */
 export const hasFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
@@ -73,8 +76,8 @@ export function useSample() {
         if (t >= CLIP) return stop();
         a.volume = volume * Math.min(1, CLIP - t);
       }
-      // The clip's length once known (0:05 until then).
-      setTime({ t, total: kind === "music" ? CLIP : a.duration || 5 });
+      // The clip's length once known (0:05 until then); a track shorter than the clip, its own length.
+      setTime({ t, total: kind === "music" ? Math.min(CLIP, a.duration || CLIP) : a.duration || 5 });
       raf.current = requestAnimationFrame(tick);
     };
     tick();
