@@ -1,13 +1,14 @@
 import { CircleNotch, DownloadSimple, Pause, Play, SpeakerHigh, SpeakerLow, SpeakerX } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
-import { SIZES } from "@shared/options";
+import { FRAMES, STYLES, SIZES, frameOf } from "@shared/options";
 import type { Demo, VideoFormat, Version } from "@shared/types";
 import { api } from "@/lib/api";
-import { formatTime, pendingRun } from "@/lib/store";
+import { formatTime, pendingRun, useStore } from "@/lib/store";
 import { Button, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { StopButton } from "./chat-bar";
 import { ExportDialog } from "./export-dialog";
+import { FrameSample } from "./frame-sample";
 
 // The preview pane always shows the latest version: an empty frame before v1
 // (with Stop while v1 is being made), then its mp4 with a header (Export…)
@@ -302,6 +303,9 @@ export function Preview({ demo }: { demo: Demo }) {
   const v = demo.versions.at(-1);
   const making = !v && pendingRun(demo);
   const [exportOpen, setExportOpen] = useState(false);
+  // Before v1, from the first Frame pick on: a sample still of the pick in the demo's style (not while v1 is being made).
+  const picked = useStore((s) => s.framePicked.includes(demo.id));
+  const sample = !v && !making && picked ? { style: demo.style, frame: frameOf(demo.options, demo.style) } : null;
   return (
     <div className="flex size-full min-h-0 flex-col">
       {v ? (
@@ -324,6 +328,15 @@ export function Preview({ demo }: { demo: Demo }) {
           {/* A new version is a new video: the player starts fresh. */}
           <Player key={v.number} v={v} />
         </>
+      ) : sample ? (
+        <div className="grid min-h-0 flex-1 place-items-center px-2xl py-lg [container-type:size]">
+          <div className="flex flex-col items-center gap-sm" style={{ width: "min(100cqw, calc((100cqh - 2rem) * 1.6))" }}>
+            <FrameSample style={sample.style} frame={sample.frame} />
+            <p className="text-center font-mono text-caption text-subtle">
+              Sample · {STYLES.find((x) => x.id === sample.style)?.label} · {FRAMES.find((x) => x.id === sample.frame)?.label} · your video will look like this
+            </p>
+          </div>
+        </div>
       ) : (
         <div className="grid min-h-0 flex-1 place-items-center px-2xl py-lg [container-type:size]">
           <div className="grid place-items-center rounded-lg border border-dashed border-border-strong bg-surface" style={fit(demo.options.format)}>

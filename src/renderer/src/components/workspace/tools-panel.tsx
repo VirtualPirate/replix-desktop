@@ -1,13 +1,14 @@
 import { motion } from "motion/react";
-import { CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
+import { Check, CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FORMATS, FPS_RATES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES } from "@shared/options";
+import { FORMATS, FPS_RATES, FRAMES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES, frameFits, frameOf } from "@shared/options";
 import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, Style, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
 import { hasFiles, pickFiles, useSample, type Sample } from "@/lib/music";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
 import { formatTime, useStore, type MusicImport } from "@/lib/store";
 import { CaptionOverlay } from "@/components/video/caption-overlay";
+import { FrameSample } from "./frame-sample";
 import { IconButton } from "@/components/ui/button";
 import { arrowKeys, Segmented, SwitchButton } from "@/components/ui/controls";
 import { Field, Select } from "@/components/ui/input";
@@ -504,7 +505,51 @@ function CaptionsTab({ demo, set }: { demo: Demo; set: Set }) {
 
 const lengths = LENGTHS.map((l) => ({ value: l === null ? "auto" : String(l), label: l === null ? "Auto" : `${l}s` }));
 
-function VideoTab({ o, style, set }: { o: Options; style: Style; set: Set }) {
+/** Four cards, each a small sample still. The Laptop is off in 9:16. */
+function FrameSection({ o, style, changed, set }: { o: Options; style: Style; changed: boolean; set: Set }) {
+  const frame = frameOf(o, style);
+  const wide = o.format !== "9:16";
+  const note = !wide ? "Laptop needs a wide video, so it is off in 9:16." : changed ? "A new frame asks the agent to re-render the video." : FRAMES.find((f) => f.id === frame)?.description;
+  return (
+    <Section title="Frame">
+      <div role="radiogroup" aria-label="Frame" onKeyDown={arrowKeys} className="grid grid-cols-2 gap-sm">
+        {FRAMES.map((f) => {
+          const on = f.id === frame;
+          const off = !frameFits(f.id, o.format);
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              // Not `disabled`: it stays a stop for the arrow keys, which would otherwise end at the card before it.
+              aria-disabled={off}
+              tabIndex={on ? 0 : -1}
+              onClick={() => (off ? undefined : set({ frame: f.id }, "frame"))}
+              className={cn(
+                "relative flex flex-col gap-xs rounded-sm border p-2xs pb-sm text-left transition-[border-color,background-color] duration-(--rx-dur)",
+                on ? "border-selected-border bg-selected-fill" : "border-border bg-surface-muted",
+                off ? "opacity-40" : !on && "hover:border-border-strong",
+              )}
+            >
+              <FrameSample style="polished" frame={f.id} className="rounded-xs" />
+              <b className="px-2xs text-footnote font-semibold text-text">{f.label}</b>
+              {off ? <small className="-mt-2xs px-2xs text-caption text-subtle">Not in 9:16</small> : null}
+              {on ? (
+                <span aria-hidden="true" className="absolute right-sm top-sm grid size-4.5 place-items-center rounded-pill bg-active text-on-active">
+                  <Check weight="bold" className="size-2.5" />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      <Note>{note}</Note>
+    </Section>
+  );
+}
+
+function VideoTab({ o, style, frameChanged, set }: { o: Options; style: Style; frameChanged: boolean; set: Set }) {
   // What's typed in Custom; while it's there no preset is selected. It counts on blur or Enter, clamped to the range.
   const [draft, setDraft] = useState<string | null>(null);
   const preset = draft === null && LENGTHS.includes(o.length) ? (o.length === null ? "auto" : String(o.length)) : null;
@@ -572,6 +617,8 @@ function VideoTab({ o, style, set }: { o: Options; style: Style; set: Set }) {
           <Note>Eases in on each click.</Note>
         </Section>
       )}
+      {/* Those styles also own their stage, so there is no frame to pick. */}
+      {OWN_CAMERA[style] ? null : <FrameSection o={o} style={style} changed={frameChanged} set={set} />}
     </>
   );
 }
@@ -618,7 +665,7 @@ export function ToolsPanel({ demo }: { demo: Demo }) {
         <motion.div key={demo.tab} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
           {demo.tab === "audio" ? <AudioTab o={demo.options} set={set} /> : null}
           {demo.tab === "captions" ? <CaptionsTab demo={demo} set={set} /> : null}
-          {demo.tab === "video" ? <VideoTab o={demo.options} style={demo.style} set={set} /> : null}
+          {demo.tab === "video" ? <VideoTab o={demo.options} style={demo.style} frameChanged={!!demo.versions.length && demo.changed.includes("frame")} set={set} /> : null}
         </motion.div>
       </div>
     </aside>
