@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Demo, Project, UserTrack } from "@shared/types";
-import { DEFAULT_OPTIONS, checkOptions, frameFits, frameOf, runKind } from "../../shared/options";
+import { DEFAULT_OPTIONS, FRAMES, checkOptions, frameFits, frameOf, runKind } from "../../shared/options";
 import { closeDb, dropUnusedMusic, getMusic, listMusic, load, migrate, openDb, putMusic, save } from "./index";
 import { migrations } from "./migrations";
 
@@ -43,6 +43,7 @@ try {
   assert.equal("frame" in checkOptions(DEFAULT_OPTIONS), false);
   assert.equal(checkOptions({ ...DEFAULT_OPTIONS, frame: "laptop" }).frame, "laptop");
   for (const frame of ["phone", null]) assert.throws(() => checkOptions({ ...DEFAULT_OPTIONS, frame }), { message: "Invalid option frame" });
+  assert.deepStrictEqual(FRAMES.map((f) => f.id), ["none", "browser", "window", "laptop"]);
   assert.equal(frameOf(DEFAULT_OPTIONS, "walkthrough"), "none");
   assert.equal(frameOf(DEFAULT_OPTIONS, "polished"), "browser");
   assert.equal(frameOf({ frame: "window" }, "polished"), "window");
@@ -140,17 +141,24 @@ try {
 
   // Migration 4, on demos saved before frames: a walkthrough or polished one with a version gets "browser" (its pages
   // have a browser bar), so does one saved before styles (a walkthrough); one without a version, and other styles,
-  // get none. Only the demo's options change: its messages' and versions' stay as they were.
+  // get none, and a frame already set stays. Only the demo's options change: its messages' and versions' stay.
   const framed = join(dir, "framed.db");
   const v3 = new DatabaseSync(framed);
   migrate(v3, migrations.slice(0, 3));
   v3.prepare("INSERT INTO projects (id, data) VALUES (?, ?)").run(project.id, JSON.stringify(project));
-  const rows: Record<string, Partial<Demo>> = { w: { style: "walkthrough" }, p: { style: "polished" }, old: { style: undefined }, w0: { style: "walkthrough", versions: [] }, a: { style: "aurora" } };
+  const rows: Record<string, Partial<Demo>> = {
+    w: { style: "walkthrough" },
+    p: { style: "polished" },
+    old: { style: undefined },
+    w0: { style: "walkthrough", versions: [] },
+    a: { style: "aurora" },
+    set: { style: "walkthrough", options: { ...options, frame: "window" } },
+  };
   for (const [id, x] of Object.entries(rows)) v3.prepare("INSERT INTO demos (id, project_id, data) VALUES (?, ?, ?)").run(id, project.id, JSON.stringify({ ...demo, id, ...x }));
   v3.close();
   openDb(framed);
   const after = load().demos;
-  assert.deepStrictEqual(after.map((d) => [d.id, d.options.frame]), [["w", "browser"], ["p", "browser"], ["old", "browser"], ["w0", undefined], ["a", undefined]]);
+  assert.deepStrictEqual(after.map((d) => [d.id, d.options.frame]), [["w", "browser"], ["p", "browser"], ["old", "browser"], ["w0", undefined], ["a", undefined], ["set", "window"]]);
   assert.deepStrictEqual(after[0], { ...demo, id: "w", style: "walkthrough", options: { ...options, frame: "browser" } });
   closeDb();
 

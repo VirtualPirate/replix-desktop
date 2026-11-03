@@ -51,7 +51,8 @@ desktop/
   starts on its style's default and `setStyle` resets it. The laptop is off in 9:16 (`frameFits`): an edit that
   leaves it there switches to the style's default and turns the Frame pill yellow. Like `length` it changes the page.
   Its pill is the composer's last (`OPTION_KEYS`: voice, music, captions, length, format, fps, autoZoom, frame); a
-  message sent before frames has no Frame pill.
+  message sent before frames has no Frame pill. A Send carries the resolved frame (`frameOf`), and Try again on a
+  message sent before frames sends the demo's, so every job's options have one.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
   (`CLAUDE_MODELS`: Fable 5.1, Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
   (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
@@ -290,7 +291,7 @@ new demo and pick <Full name>."; a render option request names the option in the
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
   "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, "frame": "browser", … },
-                                                              // frame: the page's chrome (absent: saved before frames, the style's default); the rest info only
+                                                              // frame: the page's chrome (always set); the rest info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl

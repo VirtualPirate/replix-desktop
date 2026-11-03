@@ -66,7 +66,7 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   const model = typeof i.model === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(i.model) ? i.model : fail("model");
   const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
   const style = STYLES.find((s) => s.id === i.style)?.id ?? fail("style"); // picks the skill folder
-  const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length changed
+  const prompt = typeof i.prompt === "string" ? i.prompt : fail("prompt"); // empty: only Length or Frame changed
   const history = Array.isArray(i.history) && i.history.length <= 5 && i.history.every((h) => typeof h === "string") ? (i.history as string[]) : fail("history");
   const images = await Promise.all(arr(i.images, "images").map((p) => own(p, "image")));
   const changed = Array.isArray(i.changed) && i.changed.every((k) => OPTION_KEYS.includes(k)) ? (i.changed as OptionKey[]) : fail("changed");

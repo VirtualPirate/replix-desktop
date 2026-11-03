@@ -2,7 +2,7 @@
 // Job events are applied to the store in lib/jobs.ts by runId, so a reload
 // never loses a result.
 import { create } from "zustand";
-import { VERIFY_EMAIL_TO_DOWNLOAD, runKind } from "@shared/options";
+import { VERIFY_EMAIL_TO_DOWNLOAD, frameOf, runKind } from "@shared/options";
 import type { Demo } from "@shared/types";
 import { api } from "./api";
 import { exportingNow, lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
@@ -58,7 +58,8 @@ async function run(demoId: string, messageId: string) {
   const kind = runKind(!!latest, m.text, m.changed);
   const version = (latest?.number ?? 0) + 1;
   const runId = st().startRun(demoId, kind, version, m.id);
-  const base = { projectId: p.id, demoId, runId, version, options: m.options };
+  // Try again on a message sent before frames: the demo's frame (a migrated demo's is the bar its pages have).
+  const base = { projectId: p.id, demoId, runId, version, options: { ...m.options, frame: m.options.frame ?? frameOf(d.options, d.style) } };
   try {
     if (kind === "render" && latest) await api.jobs.start("render", { ...base, previous: latest.html });
     else {

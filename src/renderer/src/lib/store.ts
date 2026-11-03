@@ -306,7 +306,9 @@ export const useStore = create<State>()((set, get) => {
     addUserMessage: (id, text, images = []) => {
       const d = find(id);
       if (!d) return null;
-      const m: UserMessage = { id: uid(), role: "user", text, options: d.options, changed: d.changed, ...(d.versions.length ? {} : { style: d.style }), ...(images.length ? { images } : {}) };
+      // The frame always goes, resolved: a demo saved before frames may have none.
+      const options = { ...d.options, frame: frameOf(d.options, d.style) };
+      const m: UserMessage = { id: uid(), role: "user", text, options, changed: d.changed, ...(d.versions.length ? {} : { style: d.style }), ...(images.length ? { images } : {}) };
       patch(id, (x) => ({ chat: [...x.chat, m], changed: [] }));
       return m;
     },
