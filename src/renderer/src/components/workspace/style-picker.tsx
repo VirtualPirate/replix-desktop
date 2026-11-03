@@ -10,6 +10,16 @@ import { Button, IconButton } from "@/components/ui/button";
 import { arrowKeys } from "@/components/ui/controls";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
+import walkthrough from "@/assets/style-thumbnails/walkthrough.svg";
+import polished from "@/assets/style-thumbnails/polished.svg";
+import launch from "@/assets/style-thumbnails/launch.svg";
+import spotlight from "@/assets/style-thumbnails/spotlight.svg";
+import neon from "@/assets/style-thumbnails/neon.svg";
+import airy from "@/assets/style-thumbnails/airy.svg";
+import aurora from "@/assets/style-thumbnails/aurora.svg";
+import halo from "@/assets/style-thumbnails/halo.svg";
+import kinetic from "@/assets/style-thumbnails/kinetic.svg";
+import sky from "@/assets/style-thumbnails/sky.svg";
 
 // Picking a demo's style before v1: its picture, the composer's Style menu (favourites, recent, then Browse) and
 // the style browser, a large dialog with purposes on the left, a grid in the middle and the selection on the right.
@@ -30,34 +40,15 @@ export function suggestedStyles(style: Style, recent: Style[]): Style[] {
 
 /* ---------- picture ---------- */
 
-const PICTURE = "relative block overflow-hidden bg-letterbox before:absolute after:absolute";
-const PICTURES: Record<Style, string> = {
-  walkthrough:
-    "before:inset-x-[8%] before:inset-y-[14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_6px_0_#dfe2e8] after:left-[58%] after:top-[52%] after:size-[7px] after:rounded-pill after:bg-[#111] after:shadow-[0_0_0_2px_#fff]",
-  polished:
-    "bg-[linear-gradient(135deg,#283a72,#5a3a7a_60%,#a0566e)] before:inset-[20%_16%_14%] before:rounded-[3px] before:bg-[linear-gradient(90deg,#e9ebf0_0_22%,#fff_22%)] before:shadow-[inset_0_5px_0_#dfe2e8,0_6px_14px_rgb(0_0_0/.45)] before:[transform:perspective(120px)_rotateY(-9deg)_rotateX(4deg)] after:right-[9%] after:top-[26%] after:h-[15%] after:w-[30%] after:rounded-pill after:bg-[#fff] after:shadow-[0_3px_8px_rgb(0_0_0/.4)]",
-  launch:
-    "bg-[linear-gradient(180deg,#f8f8fd,#eef0fb)] before:left-[14%] before:top-[44%] before:h-[12%] before:w-[34%] before:rounded-pill before:bg-[linear-gradient(90deg,#3b6cf6,#8fbaff)] after:right-[16%] after:top-[24%] after:h-[44%] after:w-[30%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_1px_#b9cdfd,0_6px_14px_rgb(59_108_246/.35)] after:[transform:perspective(120px)_rotateY(-18deg)_rotateZ(6deg)]",
-  spotlight:
-    "bg-[#f3f1ef] before:inset-x-[13%] before:top-[41%] before:h-[18%] before:rounded-pill before:bg-[#fff] before:shadow-[0_0_0_1px_#e2ded8,0_4px_10px_rgb(60_45_30/.12)] after:right-[16%] after:top-[44.5%] after:h-[11%] after:aspect-square after:rounded-pill after:bg-[#e0f020]",
-  neon:
-    "bg-[radial-gradient(120%_60%_at_50%_118%,#ff6a3d,#6d28ff_38%,#16082e_70%,#05040a)] before:inset-[22%_18%_20%] before:rounded-[3px] before:bg-[#0d0b18] before:shadow-[inset_0_0_0_1px_#9b7bff,-3px_0_8px_#7c4dff,3px_-2px_8px_#ffa040] before:[transform:perspective(120px)_rotateY(-14deg)_rotateX(8deg)] after:left-[30%] after:top-[34%] after:h-[8%] after:w-[30%] after:rounded-pill after:bg-[linear-gradient(90deg,#fff,#b9a2ff)]",
-  airy:
-    "bg-[radial-gradient(90%_80%_at_30%_40%,#fff,#dfe6fb_45%,#a9bcf2)] before:left-[17%] before:top-[30%] before:h-[40%] before:aspect-square before:rounded-pill before:bg-[#7fd6a0] before:shadow-[0_0_0_3px_#fff,0_0_0_9px_rgb(255_255_255/.45),0_6px_14px_rgb(60_90_200/.25)] after:right-[13%] after:top-[24%] after:h-[48%] after:w-[36%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_6px_14px_rgb(60_90_200/.25)]",
-  aurora:
-    "bg-[#04060f] bg-[radial-gradient(22%_75%_at_50%_0%,rgb(90_170_255/.6),rgb(40_100_255/.2)_55%,transparent_80%),radial-gradient(75%_42%_at_50%_112%,#0b1a40_74%,#8fd0ff_77%,rgb(70_110_255/.45)_82%,transparent_92%)] before:inset-[34%_20%_18%] before:rounded-[3px] before:bg-[linear-gradient(180deg,rgb(110_150_255/.42),rgb(30_50_130/.5))] before:shadow-[inset_0_0_0_1px_rgb(170_210_255/.75),0_0_12px_rgb(70_140_255/.55)] after:left-[calc(50%-3.5px)] after:top-[17%] after:size-[7px] after:rounded-pill after:bg-[#fff] after:shadow-[0_0_6px_2px_rgb(120_190_255/.9)]",
-  halo:
-    "bg-[#fff] before:right-[-46%] before:top-[-42%] before:h-[184%] before:aspect-square before:rounded-pill before:shadow-[0_0_0_2px_#c9a6f2,0_0_9px_3px_rgb(153_81_221/.3)] after:left-[20%] after:top-[34%] after:h-[48%] after:w-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_3px_#d4b5f4,0_5px_12px_rgb(153_81_221/.35)] after:[transform:perspective(120px)_rotateX(10deg)_rotateY(9deg)]",
-  kinetic:
-    "bg-[#fff] before:left-[27%] before:top-[17%] before:h-[9%] before:w-[46%] before:rounded-pill before:bg-[linear-gradient(90deg,#141414_0_48%,transparent_48%_54%,#ff5419_54%)] after:inset-x-[19%] after:top-[38%] after:-bottom-[8%] after:rounded-t-[3px] after:bg-[linear-gradient(90deg,#f4f4f5_0_20%,#fff_20%)] after:shadow-[0_-1.5px_0_#ff5419,0_0_0_1px_#f3d9cf,0_-6px_16px_rgb(255_84_25/.28)] after:[transform:perspective(120px)_rotateX(16deg)]",
-  sky:
-    "bg-[linear-gradient(180deg,#9aabb7,#c2c5c7_56%,#e9e6e2_72%,#fbfbfb)] before:left-1/2 before:top-[16%] before:h-[30%] before:aspect-square before:-translate-x-1/2 before:rounded-pill before:bg-[#fff] before:shadow-[0_0_0_3px_rgb(255_255_255/.35),0_4px_10px_rgb(40_50_70/.15)] after:inset-x-[16%] after:top-[56%] after:h-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_2px_rgb(255_255_255/.6),0_6px_14px_rgb(40_60_100/.2)] after:[transform:perspective(120px)_rotateX(14deg)]",
-};
+/** Each style's poster still: the frame a viewer would pause on. Vite emits each file (inlined as a data: URL or
+ *  copied next to the bundle, relative to index.html), so it loads from file:// too. A style without an entry fails typecheck. */
+const THUMBS: Record<Style, string> = { walkthrough, polished, launch, spotlight, neon, airy, aurora, halo, kinetic, sky };
 
-/** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */
+/** A tiny picture of a style (decoration): its poster still. `className` sizes it: its aspect ratio, width and corners. */
 export function StylePicture({ style, className, children }: { style: Style; className: string; children?: ReactNode }) {
   return (
-    <span aria-hidden="true" className={cn(PICTURE, PICTURES[style], className)}>
+    <span aria-hidden="true" className={cn("relative block overflow-hidden bg-letterbox", className)}>
+      <img src={THUMBS[style]} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
       {children}
     </span>
   );
