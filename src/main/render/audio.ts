@@ -260,6 +260,16 @@ export const SFX: Record<Sfx, Synth> = {
     args: ["-f", "lavfi", "-i", `aevalsrc='0.2*(${claps})':s=48000:d=2.4`, "-f", "lavfi", "-i", "anoisesrc=d=2.4:c=pink:r=48000:a=0.5:s=3", "-filter_complex",
       "[0]highpass=f=600,lowpass=f=2800,lowpass=f=2800,volume=-2dB[c];[1]highpass=f=140,lowpass=f=2400,lowpass=f=2400,volume=-4dB[n];[c][n]amix=inputs=2:normalize=0,afade=t=in:d=0.35:curve=qsin,afade=t=out:st=1.3:d=1.1:curve=tri,alimiter=limit=0.7:level=false"],
   },
+  // Something pops in (the sky style's only designed sound): a 2.18 kHz tick and, 42 ms later, a 5.95 kHz tick
+  // 8 dB softer, ~5 ms each.
+  tick: {
+    gain: -15,
+    args: tone(
+      "0.8*exp(-pow((t-0.0012)/0.0032,2))*sin(2*PI*2175*t)+0.32*exp(-pow((t-0.0442)/0.0028,2))*sin(2*PI*5950*(t-0.043))+0.08*exp(-t/0.0004)*(2*random(0)-1)+0.03*gte(t,0.043)*exp(-(t-0.043)/0.0004)*(2*random(1)-1)",
+      0.07,
+      "highpass=f=300,afade=t=out:st=0.062:d=0.008",
+    ),
+  },
 };
 
 /** The sound's wav, generated once. Bump the version in the name when its args change. */

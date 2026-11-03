@@ -197,7 +197,8 @@ async function make(i: MakeInput, ctx: Ctx): Promise<RenderResult> {
   const runner = RUNNERS[agent];
   // Read before freshDir: the starting point must survive even if it lives in v<N>/.
   const start = readFileSync(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
-  const startAssets = i.previous ? readAssets(i.previous) : [];
+  // Its images too: the previous version's assets/, or for v1 the skeleton's own (a style's backdrop photo).
+  const startAssets = readAssets(i.previous ?? join(skillDir(i.style), "assets", "skeleton.html"));
   const dir = freshDir(i);
   // A sandboxed agent can write anywhere in its cwd, links included: it gets work/, so nothing Replix writes after
   // it (index.html, the video, the render's steps, the stills) can be a link it planted. Claude Code's rules let it
