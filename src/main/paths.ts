@@ -19,7 +19,7 @@ export const musicUserDir = () => join(userData(), "music");
 /** resources/ in dev (repo) and in a packaged app (process.resourcesPath). */
 export const resourcesDir = () => (app.isPackaged ? process.resourcesPath : join(app.getAppPath(), "resources"));
 /** One skill per style; the folder name is also its slash command. */
-const SKILLS: Record<Style, string> = { walkthrough: "create-product-demo-video", polished: "create-polished-demo-video", launch: "create-launch-demo-video", spotlight: "create-spotlight-demo-video", neon: "create-neon-demo-video", airy: "create-airy-demo-video", aurora: "create-aurora-demo-video", halo: "create-halo-demo-video" };
+const SKILLS: Record<Style, string> = { walkthrough: "create-product-demo-video", polished: "create-polished-demo-video", launch: "create-launch-demo-video", spotlight: "create-spotlight-demo-video", neon: "create-neon-demo-video", airy: "create-airy-demo-video", aurora: "create-aurora-demo-video", halo: "create-halo-demo-video", kinetic: "create-kinetic-demo-video" };
 export const skillDir = (style: Style) => join(resourcesDir(), "skill", SKILLS[style]);
 export const musicDir = () => join(resourcesDir(), "music");
 /** The Kokoro TTS model, fetched by scripts/fetch-model.mjs on `npm install`. */

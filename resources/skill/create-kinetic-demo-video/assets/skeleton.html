@@ -1,0 +1,1311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour and reads it on every frame: the engine sets it on each
+     cut between the white and the black scenes. -->
+<meta name="replix-letterbox" content="#ffffff" />
+<title>REPLACE: product — kinetic tour</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the kinetic look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(100% 0 0);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96.5% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(92% 0.006 250);
+  --border-strong: oklch(84% 0.008 250);
+  --input: oklch(89% 0.007 250);
+  --ring: oklch(63% 0.2 40);
+  --brand: oklch(63% 0.2 40);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(98% 0.003 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --shadow-e1: 0 1px 2px oklch(22% 0.02 255 / 0.06), 0 10px 24px -14px oklch(22% 0.02 255 / 0.16);
+
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The kinetic look. --font-display sets every word the engine draws: keep Inter unless the brand has its
+     own display face. The engine's accent is --brand kept mid-tone so it reads on white and on black; set
+     --kt-acc to a colour the product really uses only when --brand is near-white, grey or near-black. ---- */
+  --font-display: 'Inter', var(--font-sans);
+  --kt-acc: auto;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: #fff; -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame: pure white, or pure black in the dark scenes. Layers, back to front: #kt-back (halo, rings,
+   grid, the giant type), #rx-world (the app screens as windows in 3D), #rx-flat (pieces lifted out of a screen),
+   #rx-type (statements and headlines), #kt-fx (spinner, cards, tiles, logo), the cursor, the fade. The engine owns
+   all of them; you write scenes. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--kt-bg); transform-origin: center center;
+  --kt-bg: #fff; --kt-ink: #0b0b0b; --kt-dim: #6e7281; --kt-faint: #c4c6cc; }
+#stage.kt-dark { --kt-bg: #000; --kt-ink: #fff; --kt-dim: #a2a4ad; --kt-faint: #5d5f66; }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#rx-world { perspective: 1975px; perspective-origin: 50% 42%; }
+/* The stage's edges meet the video's bars: what crosses them fades into the background instead of ending on a line. */
+#kt-edges { position: absolute; inset: 0; z-index: 60; pointer-events: none;
+  background: linear-gradient(90deg, var(--kt-bg), transparent 5%, transparent 95%, var(--kt-bg)), linear-gradient(var(--kt-bg), transparent 4%, transparent 96%, var(--kt-bg)); }
+#kt-fade { position: absolute; inset: 0; z-index: 80; background: #000; opacity: 0; pointer-events: none; }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser). The engine wraps it in a window
+   (.kt-win) with a brand rim and poses it in 3D. Its children are the app (shell + page). */
+.scene { position: absolute; left: 0; top: 0; width: 1200px; height: 750px; overflow: hidden; border-radius: 22px; background: var(--background); }
+#rx-world > .scene { visibility: hidden; }
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 10%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.brand { background: var(--brand); color: var(--brand-foreground); }
+.card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.input .ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border); margin-bottom: 18px; font-size: 14px; }
+.tabs > span { padding: 0 2px 10px; color: var(--muted-foreground); }
+.tabs > span.on { color: var(--foreground); box-shadow: inset 0 -2px 0 var(--brand); }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 13px; }
+.typing::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -0.18em; background: var(--ring); }
+
+/* ---------------- engine: windows (#rx-world) ---------------- */
+.kt-win { position: absolute; left: 40px; top: 25px; width: 1200px; height: 750px; visibility: hidden; transform-origin: 600px 0; }
+.kt-win.kt-on { visibility: visible; }
+.kt-win > .scene { box-shadow: 0 14px 44px rgb(0 0 0 / .09); }
+/* The rim: a brand plate behind the window, showing along its top edge and fading down its sides. */
+.kt-plate { position: absolute; left: -7px; right: -7px; top: -7px; height: 100%; border-radius: 29px; background: linear-gradient(var(--kt-a), color-mix(in oklab, var(--kt-a) 80%, transparent) 10%, color-mix(in oklab, var(--kt-a) 35%, transparent) 50%, transparent 92%);
+  -webkit-mask-image: linear-gradient(90deg, #000 50%, rgb(0 0 0 / .4)); mask-image: linear-gradient(90deg, #000 50%, rgb(0 0 0 / .4)); }
+.kt-win.kt-flip .kt-plate { -webkit-mask-image: linear-gradient(270deg, #000 50%, rgb(0 0 0 / .4)); mask-image: linear-gradient(270deg, #000 50%, rgb(0 0 0 / .4)); }
+/* In the dark scenes the surface is lit from the top left. */
+.kt-shade { position: absolute; inset: 0; border-radius: 22px; pointer-events: none; opacity: 0; z-index: 40; background: linear-gradient(135deg, transparent 38%, rgb(0 0 0 / .16)); }
+#stage.kt-dark .kt-shade { opacity: 1; }
+#stage.kt-dark .kt-win > .scene { box-shadow: none; }
+.kt-veil { position: absolute; inset: 0; z-index: 41; border-radius: 22px; background: var(--kt-bg); opacity: 0; pointer-events: none; }
+
+/* ---------------- engine: pieces lifted out of a screen (#rx-flat) ---------------- */
+.kt-lift { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; border-radius: 12px; background: var(--card); color: var(--foreground); font-family: var(--font-sans); }
+.kt-lift > .kt-lc { position: relative; overflow: hidden; border-radius: inherit; background: var(--card); }
+.kt-lift > .kt-lc > * { margin: 0 !important; }
+.kt-lift-card { box-shadow: 0 16px 26px rgb(0 0 0 / .14), 0 8px 50px color-mix(in oklab, var(--kt-a) 30%, transparent); }
+.kt-lift-card::before { content: ""; position: absolute; inset: -3px; border-radius: 15px; background: linear-gradient(160deg, var(--kt-a), transparent 55%); z-index: -1; }
+.kt-lift-alert { box-shadow: 0 0 0 2px var(--kt-a), 0 22px 20px -4px rgb(0 0 0 / .24); border-radius: 8px; }
+.kt-lift-row { box-shadow: 0 10px 22px rgb(0 0 0 / .12); }
+.kt-lift-row::after { content: ""; position: absolute; inset: -1px; border-radius: 13px; border: 2.6px solid var(--kt-a); pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 25%, transparent 95%); mask-image: linear-gradient(90deg, #000 25%, transparent 95%); }
+
+/* ---------------- engine: kinetic type (#rx-type) ---------------- */
+.kt-shot, .kt-cam, .kt-drift, .kt-exit { position: absolute; inset: 0; transform-origin: 50% 51%; }
+.kt-say { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: 6px; }
+.kt-block { position: relative; display: flex; flex-direction: column; align-items: center; }
+.kt-line { position: relative; white-space: nowrap; font-family: var(--font-display); font-weight: 400; letter-spacing: -0.025em; line-height: 1.12; color: var(--kt-ink); }
+.kt-w { position: relative; display: inline-block; opacity: 0; }
+.kt-w > i { font-style: inherit; display: inline-block; }
+.kt-b { color: var(--kt-a); font-weight: 500; }
+.kt-bi { color: var(--kt-a); font-style: italic; font-weight: 500; }
+.kt-i { font-style: italic; }
+.kt-n { color: var(--kt-a); font-style: italic; font-weight: 700; }
+.kt-head { position: absolute; left: 0; right: 0; top: 0; height: 292px; display: flex; align-items: center; justify-content: center; }
+.kt-head .kt-line { text-shadow: 0 0 6px var(--kt-bg), 0 0 22px var(--kt-bg); }
+.kt-pen { position: absolute; left: 0; top: 0; overflow: visible; z-index: -1; pointer-events: none; }
+.kt-pill { position: absolute; left: -0.3em; right: -0.3em; top: 0.02em; bottom: 0.02em; border-radius: 999px; z-index: -1;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--kt-a) 70%, #fff), var(--kt-a) 45%, color-mix(in oklab, var(--kt-a) 72%, #000));
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), 0 10px 40px color-mix(in oklab, var(--kt-a) 55%, transparent); }
+.kt-ripple { position: absolute; left: -0.3em; right: -0.3em; top: 0.02em; bottom: 0.02em; border-radius: 999px; border: 2px solid color-mix(in oklab, var(--kt-a) 60%, transparent); pointer-events: none; }
+.kt-caret { position: absolute; top: 0.05em; width: 0.37em; height: 1.05em; background: color-mix(in oklab, var(--kt-a) 38%, #fff); }
+
+/* ---------------- engine: graphics (#kt-back, #kt-fx) ---------------- */
+.kt-halo { position: absolute; left: 640px; top: 400px; border-radius: 50%; translate: -50% -50%; }
+.kt-hring { position: absolute; left: 640px; top: 408px; border-radius: 50%; translate: -50% -50%; }
+.kt-grid { position: absolute; inset: -60px;
+  background: repeating-linear-gradient(90deg, color-mix(in oklab, var(--kt-a) 10%, #efeeed) 0 1.5px, transparent 1.5px 215px), repeating-linear-gradient(0deg, color-mix(in oklab, var(--kt-a) 10%, #efeeed) 0 1.5px, transparent 1.5px 215px);
+  -webkit-mask-image: radial-gradient(ellipse 58% 52% at 50% 50%, transparent 26%, #000 58%, transparent 92%); mask-image: radial-gradient(ellipse 58% 52% at 50% 50%, transparent 26%, #000 58%, transparent 92%); }
+#stage.kt-dark .kt-grid { opacity: .35; }
+.kt-giant { position: absolute; inset: 0; transform-origin: 50% 50%;
+  -webkit-mask-image: linear-gradient(#000 0 30%, transparent 40% 60%, #000 70%); mask-image: linear-gradient(#000 0 30%, transparent 40% 60%, #000 70%); }
+.kt-giant > div { position: absolute; left: 50%; white-space: nowrap; font-family: var(--font-display); font-weight: 500; font-size: 400px; line-height: 1; letter-spacing: -0.03em; translate: -50% 0;
+  color: color-mix(in oklab, var(--kt-a) 26%, var(--kt-bg)); }
+.kt-giant i { font-style: normal; display: inline-block; opacity: 0; }
+.kt-shock { position: absolute; left: 640px; top: 400px; border-radius: 50%; translate: -50% -50%; border-style: solid; border-color: var(--kt-a); filter: blur(12px); }
+.kt-star { position: absolute; left: 0; top: 0; width: 48px; height: 48px; margin: -24px 0 0 -24px; }
+.kt-star svg { width: 100%; height: 100%; overflow: visible; }
+.kt-work { position: absolute; inset: 0; transform-origin: 640px 400px; }
+.kt-mark { position: absolute; display: grid; place-items: center; }
+.kt-mark > .kt-spin { width: 100%; height: 100%; }
+.kt-mark :is(svg, img) { width: 100%; height: 100%; object-fit: contain; }
+.kt-label { position: absolute; display: flex; align-items: center; gap: 10px; white-space: nowrap; font-family: var(--font-display); font-size: 26px; letter-spacing: -0.01em; color: var(--kt-dim); }
+.kt-label svg { width: 20px; height: 20px; flex: none; }
+.kt-roll { position: absolute; left: 0; top: 0; }
+.kt-roll > div { position: absolute; left: 0; white-space: nowrap; font-family: var(--font-display); font-size: 30px; letter-spacing: -0.015em; color: var(--kt-faint); }
+.kt-roll > div .kt-b { color: var(--kt-a); }
+.kt-card { position: absolute; top: 36px; width: 576px; height: 728px; border-radius: 38px; overflow: hidden; }
+.kt-card.kt-outl { background: #fff; }
+.kt-card.kt-outl::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 6px solid var(--kt-a);
+  -webkit-mask-image: linear-gradient(#000, rgb(0 0 0 / .5) 45%, transparent 92%); mask-image: linear-gradient(#000, rgb(0 0 0 / .5) 45%, transparent 92%); }
+.kt-card.kt-fill { background: var(--kt-a); }
+.kt-card .kt-roll > div { font-size: 40px; line-height: 1.25; color: #fff; white-space: normal; width: 468px; }
+.kt-tiles { position: absolute; inset: 0; transform-origin: 640px 400px; }
+.kt-tile { position: absolute; top: 245px; width: 318px; height: 230px; border-radius: 33px; background: linear-gradient(#e9e9ea, #f4f4f5); box-shadow: 0 10px 24px rgb(0 0 0 / .08); }
+.kt-tile.kt-sel { background: linear-gradient(#dcdcde, #e8e8ea); }
+.kt-tile .kt-ti { position: absolute; right: -10px; top: -34px; width: 140px; height: 140px; display: grid; place-items: center; rotate: 8deg; filter: drop-shadow(0 10px 14px rgb(0 0 0 / .2)); }
+.kt-tile .kt-ti :is(svg, img) { width: 100%; height: 100%; object-fit: contain; }
+.kt-tile .kt-ti.kt-badge { border-radius: 30px; background: linear-gradient(160deg, color-mix(in oklab, var(--kt-a) 70%, #fff), var(--kt-a) 60%, color-mix(in oklab, var(--kt-a) 80%, #000)); box-shadow: inset 0 2px 0 rgb(255 255 255 / .35); }
+.kt-tile .kt-ti.kt-badge svg { width: 58%; height: 58%; color: #fff; }
+.kt-tile .kt-tl { position: absolute; left: 30px; bottom: 26px; font-family: var(--font-display); font-size: 22px; font-weight: 600; line-height: 1.15; letter-spacing: -0.015em; color: #18181b; white-space: pre-line; }
+.kt-caption { position: absolute; left: 0; right: 0; top: 548px; text-align: center; font-family: var(--font-display); font-size: 41px; letter-spacing: -0.02em; color: var(--kt-ink); }
+.kt-logo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: 6px; }
+.kt-lock { display: flex; align-items: center; gap: 26px; }
+.kt-lmark { width: 120px; height: 120px; display: grid; place-items: center; }
+.kt-lmark :is(svg, img) { width: 100%; height: 100%; object-fit: contain; }
+.kt-lname { font-family: var(--font-display); font-size: 92px; font-weight: 600; letter-spacing: -0.035em; line-height: 1; color: var(--kt-ink); white-space: nowrap; }
+.kt-lname i { font-style: normal; display: inline-block; }
+
+/* ---------------- cursor: a white glove with a brand-coloured depth, part of the scene ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#cursor .kt-hand { position: absolute; left: -13.5px; top: -29px; width: 84px; height: 84px; transform-origin: 13.5px 29px; overflow: visible; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="rx-layer" id="kt-back"></div>
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== EXAMPLE APP SCREENS ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs   -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead">
+              <div>
+                <h1>REPLACE: page title</h1>
+                <div class="desc">REPLACE: page description, verbatim from the route</div>
+              </div>
+              <div class="actions"><button class="btn sm brand" id="btn-example">Primary action</button></div>
+            </div>
+            <div class="tabs" id="tabs-example"><span class="on">Overview</span><span>Activity</span><span>Settings</span></div>
+            <div class="input" style="width:320px;margin-bottom:16px"><span class="ph" id="search-example">Search</span></div>
+            <div class="card" id="card-example">
+              <div class="row" style="border-top:0"><b>REPLACE: a real item</b><span class="chip" style="margin-left:auto">Ready</span></div>
+              <div class="row">REPLACE: its detail line<span class="hint" style="margin-left:auto">2 min ago</span></div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="scene" data-scene="2">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="home"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead">
+              <div><h1>REPLACE: another page</h1><div class="desc">REPLACE: its description</div></div>
+              <div class="actions" id="bar-example"><button class="btn sm outline">Export</button><button class="btn sm brand" id="btn-two">Apply</button></div>
+            </div>
+            <div class="card" id="chart-example" style="padding:18px 20px">
+              <div class="label">REPLACE: chart title</div>
+              <svg viewBox="0 0 800 200" style="width:100%;height:200px;margin-top:10px">
+                <polyline points="20,160 200,130 380,140 560,90 780,60" fill="none" stroke="#9aa0ad" stroke-width="3" stroke-linejoin="round"/>
+                <polyline points="20,170 200,150 380,110 560,70 780,30" fill="none" stroke="#18181b" stroke-width="3" stroke-linejoin="round"/>
+                <circle cx="20" cy="170" r="6" fill="#fff" stroke="#18181b" stroke-width="3"/><circle cx="200" cy="150" r="6" fill="#fff" stroke="#18181b" stroke-width="3"/>
+                <circle cx="380" cy="110" r="6" fill="#fff" stroke="#18181b" stroke-width="3"/><circle cx="560" cy="70" r="6" fill="#fff" stroke="#18181b" stroke-width="3"/>
+                <circle cx="780" cy="30" r="6" fill="#fff" stroke="#18181b" stroke-width="3"/>
+              </svg>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  <div class="rx-layer" id="rx-type"></div>
+  <div class="rx-layer" id="kt-fx"></div>
+  <div id="kt-edges"></div>
+  <div id="cursor"><svg class="kt-hand" viewBox="-10 -10 120 120"><defs>
+    <path id="kt-hp" d="M36,52V11a7,7 0 0 1 14,0V40a6,6 0 0 1 12,0V44a5.5,5.5 0 0 1 11,0V49a5,5 0 0 1 10,0V72c0,12-8,20-20,20H52c-8,0-13-4-17-10L22,62a5.5,5.5 0 0 1 8-7.5L36,60Z"/>
+    <g id="kt-hr" transform="rotate(-55 52 50)"><use href="#kt-hp"/></g></defs>
+    <g style="filter:drop-shadow(6px 8px 6px rgb(0 0 0 / .26))">
+      <use href="#kt-hr" x="5" y="6" style="fill:color-mix(in oklab, var(--kt-a) 72%, #000)"/>
+      <use href="#kt-hr" x="3.4" y="4" style="fill:var(--kt-a)"/>
+      <use href="#kt-hr" x="1.7" y="2" style="fill:var(--kt-a)"/>
+      <use href="#kt-hr" style="fill:#fff;stroke:color-mix(in oklab, var(--kt-a) 55%, #000);stroke-width:2.2;stroke-linejoin:round"/>
+      <g transform="rotate(-55 52 50)" style="fill:none;stroke:color-mix(in oklab, var(--kt-a) 55%, #000);stroke-width:1.8;stroke-linecap:round"><path d="M50,40v14M62,44v12M73,49v9M36,60q4,6 10,6"/></g>
+    </g></svg></div>
+  <div id="kt-fade"></div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name and mark are written down. The mark is the app's actual logo svg
+   (no width/height attributes), or <img src="assets/…" alt=""> of the file tools.image copied. The spinner, the
+   end card and the topbar use it. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <circle cx="16" cy="16" r="13.5" stroke="var(--brand)" stroke-width="5"/>
+      <circle cx="21" cy="11" r="3" fill="var(--brand)"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), world = $('#rx-world'), flat = $('#rx-flat'), typeLayer = $('#rx-type'), back = $('#kt-back'), fx = $('#kt-fx');
+const letterbox = $('meta[name="replix-letterbox"]');
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds from the start of play(), boxes
+   in stage px. `camera`: this page moves its own camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function shuffle(n, seed) { const R = mulberry(seed), a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+/* ---------------- colour: the accent, from --brand ---------------- */
+function rgbOf(css) {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = '#000'; c.fillStyle = css; c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
+function oklchOf([R, G, B]) {
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = [lin(R), lin(G), lin(B)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, Bb), ((Math.atan2(Bb, A) * 180) / Math.PI + 360) % 360];
+}
+(function paint() {
+  const root = getComputedStyle(document.documentElement);
+  const own = root.getPropertyValue('--kt-acc').trim();
+  let acc = own && own !== 'auto' ? own : '';
+  if (!acc) { // the brand, kept mid-tone: it is the type's colour on white and on black
+    const [L, C, H] = oklchOf(rgbOf(root.getPropertyValue('--brand').trim() || '#e8541a'));
+    acc = `oklch(${clamp(L, 0.56, 0.68).toFixed(3)} ${C.toFixed(3)} ${H.toFixed(1)})`;
+  }
+  stage.style.setProperty('--kt-a', acc);
+})();
+
+/* Motion language: every engine move uses these curves (fitted to the reference frames). */
+const E = {
+  cam: 'cubic-bezier(.05,.62,.12,.9)',     // a statement's camera settling after the cut
+  first: 'cubic-bezier(.757,.204,.039,.819)', // the opening line's pull-back
+  word: 'cubic-bezier(0,.71,.24,.94)',     // a word's blur-rise
+  out: 'cubic-bezier(.16,1,.3,1)',         // arrivals: headline words, cards, the macro
+  exit: 'cubic-bezier(.71,0,.97,.83)',     // a statement's zoom-out into the cut
+  expoIn: 'cubic-bezier(.7,0,.84,0)',      // whips that end in a cut
+  inOut: 'cubic-bezier(.65,0,.35,1)',      // orbits, pans, the tile group
+  slide: 'cubic-bezier(.3,.5,.1,1)',       // a window arriving mid-motion
+  rise: 'cubic-bezier(.1,.9,.2,1)',        // a window rising in
+  grow: 'cubic-bezier(.4,0,0,1)',          // a lifted piece growing toward the camera
+  roll: 'cubic-bezier(.65,0,.25,1)',       // roller steps
+  card: 'cubic-bezier(.7,0,.2,1)',         // the split cards
+  draw: 'cubic-bezier(.7,0,.3,1)',         // chart lines
+  bar: 'cubic-bezier(.75,0,.75,1)',        // chart bars
+  pen: 'cubic-bezier(.7,.05,.2,1)',        // the underline
+  quart: 'cubic-bezier(.25,1,.5,1)',
+  arc: 'cubic-bezier(.3,0,0,1)',           // the cursor's glide
+};
+/** Animate and hold the end (every engine move chains from the value it left). */
+const go = (n, kf, ms, easing = E.out, o = {}) => n.animate(kf, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+/** One property, one chain: the move starts from where the last one is now. */
+function tween(n, prop, to, ms, easing = E.out, o = {}) {
+  const from = getComputedStyle(n)[prop];
+  if (n._tw?.[prop]) n._tw[prop].cancel();
+  const a = n.animate({ [prop]: [from, to] }, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+  (n._tw || (n._tw = {}))[prop] = a;
+  return a;
+}
+/** A CSS cubic-bezier as a function, and its inverse (for timings that follow an eased move). */
+function curve(css) {
+  const [x1, y1, x2, y2] = css.slice(css.indexOf('(')).match(/-?[\d.]+/g).map(Number);
+  const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  const at = (x) => { let lo = 0, hi = 1, t = x; for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; if (B(x1, x2, t) < x) lo = t; else hi = t; } return B(y1, y2, t); };
+  at.inverse = (y) => { let lo = 0, hi = 1, x = y; for (let i = 0; i < 24; i++) { x = (lo + hi) / 2; if (at(x) < y) lo = x; else hi = x; } return x; };
+  return at;
+}
+/** Run fn(ms since start) every frame until it returns false. */
+function loop(fn) { const t0 = performance.now(); const tick = () => { if (fn(performance.now() - t0) !== false) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+
+/* Sound: this style's sound is the music. sfx(type) cues an effect by hand where a moment needs one. */
+function sfx(type, at = 0) { __timeline.sfx.push({ type, time: sinceStart(at) }); }
+
+/* ---------------- light and dark ----------------
+   dark() and light() take effect on the next beat's cut: the background, the type and the video's bars switch on
+   that frame, never in a fade. */
+let mode = 'light', want = 'light';
+function dark() { want = 'dark'; }
+function light() { want = 'light'; }
+function setMode(m) {
+  mode = m;
+  stage.classList.toggle('kt-dark', m === 'dark');
+  letterbox.content = m === 'dark' ? '#000000' : '#ffffff';
+  document.body.style.background = m === 'dark' ? '#000' : '#fff';
+}
+
+/* ---------------- the windows ----------------
+   Every screen becomes a window: a brand plate (the rim) behind it, a shade over it for the dark scenes. */
+const wins = [...world.children].filter((c) => c.classList.contains('scene')).map((s) => {
+  const w = el('div', 'kt-win');
+  s.replaceWith(w);
+  w.append(el('i', 'kt-plate'), s, el('i', 'kt-shade'), el('i', 'kt-veil'));
+  return w;
+});
+const sceneOf = (w) => $('.scene', w);
+
+/* Poses: a translate, a tilt back (x), a turn (y), a roll (z) and a scale, about the window's top centre. A window
+   with a headline sits lower (its top at y 220) and runs off the bottom of the frame. */
+const POSE = {
+  front: { x: 150, y: 0, rx: 4, ry: -5, rz: 0.5, s: 1.2 },
+  right: { x: 330, y: 0, rx: 4, ry: -9, rz: 0.8, s: 1.15 },
+  left: { x: -150, y: 10, rx: 6, ry: 12, rz: -0.8, s: 1.15 },
+  tilt: { x: 60, y: 0, rx: 22, ry: -3, rz: 0, s: 1.15 },
+  hero: { x: 10, y: 70, rx: 24, ry: -26, rz: -8, s: 0.96 },
+  full: { x: 0, y: 0, rx: 3, ry: -3, rz: 0.4, s: 1 },
+};
+const winCss = (p, pre = {}) => `translate3d(${pre.x || 0}px, ${pre.y || 0}px, 0px) rotateY(${pre.ry || 0}deg) translate3d(${p.x}px, ${p.y}px, 0px) rotateX(${p.rx}deg) rotateY(${p.ry}deg) rotateZ(${p.rz}deg) scale(${p.s})`;
+
+/** Move the window on stage to pose p (from where it is now, if it is still moving). */
+function poseTo(p, ms, easing = E.inOut) {
+  const a = win._pa, from = a && a.playState === 'running' ? getComputedStyle(win).transform : winCss(pose);
+  if (a) a.cancel();
+  pose = p;
+  win._pa = go(win, { transform: [from, winCss(p)] }, ms, easing);
+}
+
+/* ---------------- what is on stage ----------------
+   Every beat cuts what the last one left: it accelerates out and is gone on one frame. */
+let say1 = null;     // the statement on stage: { shot, cam, drift, exit, words, rows, kind }
+let head = null;     // the headline over the window
+let win = null, current = null, pose = null; // the window on stage, its scene, its pose
+let lifts = [];      // pieces lifted out of the window
+let gfx = [];        // graphics: { el, out(via) → ms }
+let inMacro = false;
+
+/* A selector is looked up in what is on stage first: the lifted pieces, the scene, the statement, the graphics. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  for (const l of [...lifts].reverse()) { const f = $(sel, l); if (f) return f; }
+  const found = (current && $(sel, current)) || (say1 && $(sel, say1.shot)) || $(sel, fx) || $(sel, world);
+  if (!found) throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+  return found;
+}
+
+/** The cut: what is on stage accelerates out (toward where the next shot comes from) and goes on one frame. */
+async function cut(via = 'zoom') {
+  hideCursor();
+  handK = 1;
+  let ms = 0;
+  if (say1) ms = Math.max(ms, sayOut(say1, via));
+  if (win) ms = Math.max(ms, winOut(via));
+  gfx.forEach((g) => { if (g.out) ms = Math.max(ms, g.out(via) || 0); });
+  if (ms) await wait(ms);
+  clearAll();
+  if (want !== mode) setMode(want);
+}
+function clearAll() {
+  if (say1) { say1.shot.remove(); say1 = null; }
+  if (head) { head.root.remove(); head = null; }
+  gfx.forEach((g) => g.el.remove()); gfx = [];
+  dropLifts();
+  if (win) {
+    [win, current, $('.kt-veil', win)].forEach((n) => { n.getAnimations().forEach((a) => a.cancel()); n._tw = null; n._pa = null; });
+    win.classList.remove('kt-on', 'kt-flip');
+    win.style.transform = win.style.translate = win.style.scale = win.style.rotate = '';
+    current.style.filter = '';
+  }
+  win = current = pose = null; inMacro = false;
+}
+function dropLifts() {
+  lifts.forEach((l) => l.remove()); lifts = [];
+  if (current) { tween(current, 'filter', 'blur(0px)', 200, 'linear'); tween($('.kt-veil', win), 'opacity', '0', 200, 'linear'); }
+}
+
+/* ---------------- statements ----------------
+   *word* brand · _word_ brand italic · /word/ italic · **word** brand bold italic (a number) · plain ink.
+   *several words* keeps one style. A \n starts the second row. */
+function parse(text) {
+  const out = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_|\/([^/]+)\/|(\S+)/g;
+  for (const m of text.matchAll(re)) {
+    const [, num, b, bi, i, plain] = m;
+    const cls = num ? 'kt-n' : b ? 'kt-b' : bi ? 'kt-bi' : i ? 'kt-i' : '';
+    for (const t of (num || b || bi || i || plain).split(/\s+/).filter(Boolean)) out.push({ text: t, cls });
+  }
+  return out;
+}
+function lineEl(text, size, { letters = false } = {}) {
+  const ln = el('div', 'kt-line');
+  ln.style.fontSize = `${size}px`;
+  const words = parse(text).map(({ text: t, cls }, k) => {
+    const w = el('span', `kt-w ${cls}`);
+    if (letters) [...t].forEach((ch) => w.append(el('i', '', ch === ' ' ? '&nbsp;' : ch.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`))));
+    else w.textContent = t;
+    if (k) ln.append(' ');
+    ln.append(w);
+    return w;
+  });
+  return { ln, words };
+}
+const STATEMENT = [0, 106, 102, 96, 88, 80, 74, 70]; // font px by word count
+function fitWidth(ln, max) { if (ln.offsetWidth > max) ln.style.fontSize = `${parseFloat(ln.style.fontSize) * max / ln.offsetWidth}px`; }
+
+/** A word lands: it rises from below while its blur clears (the statement's grammar). */
+function riseIn(w, delay = 0, ms = 316) {
+  const fs = parseFloat(getComputedStyle(w).fontSize);
+  go(w, [{ opacity: 0, translate: `0 ${0.72 * fs}px`, filter: `blur(${(0.115 * fs).toFixed(1)}px)` }, { opacity: 1, translate: '0 0', filter: 'blur(0px)' }], ms, E.word, { delay });
+}
+/** A word slides into its slot from the right (a headline over a screen). */
+function slideIn(w, delay = 0) {
+  go(w, { translate: ['160px 0', '0 0'] }, 650, E.out, { delay });
+  go(w, { opacity: [0, 1] }, 150, 'linear', { delay });
+  go(w, { filter: ['blur(8px)', 'blur(0px)'] }, 220, 'linear', { delay });
+}
+
+function sayOut(L, via) {
+  if (L.kind === 'typed') { tween(L.drift, 'translate', '-760px 0', 420, E.expoIn); return 420; }
+  if (via === 'cut') return 0;
+  if (via === 'rise' || L.rows.length > 1 || L.kind === 'letters') { tween(L.exit, 'translate', '0 -90px', 300, 'cubic-bezier(.55,0,1,.45)'); return 300; }
+  go(L.exit, { scale: [1, 0.78] }, 360, E.exit);
+  return 360;
+}
+
+/** A statement alone on the stage: hard cut in close, words rising in one by one, the camera settling and drifting.
+ *  Options add the hook's sparkles, the halo and rings, a shine, the giant echo behind it, the faint grid, an
+ *  underline under one word. A \n makes it two rows (a tagline). Resolves when its last word has landed. */
+async function line(text, { size, gap, sparkles = false, rings = false, shine = false, giant = false, grid = false, underline = null } = {}) {
+  await cut('zoom');
+  const rows = String(text).split('\n').slice(0, 2);
+  const two = rows.length > 1;
+  const shot = el('div', 'kt-shot'), cam = el('div', 'kt-cam'), drift = el('div', 'kt-drift'), exit = el('div', 'kt-exit');
+  const box = el('div', 'kt-say'), block = el('div', 'kt-block');
+  shot.append(cam); cam.append(drift); drift.append(exit); exit.append(box); box.append(block);
+  typeLayer.append(shot);
+  const built = rows.map((r) => lineEl(r, 1, { letters: shine }));
+  const count = Math.max(...built.map((b) => b.words.length));
+  const fs = size || (two ? 66 : STATEMENT[Math.min(count, 7)]);
+  built.forEach((b) => { b.ln.style.fontSize = `${fs}px`; block.append(b.ln); });
+  built.forEach((b) => fitWidth(b.ln, two ? 1040 : 1000));
+  const L = (say1 = { kind: 'line', shot, cam, drift, exit, rows: built, words: built.flatMap((b) => b.words) });
+  const ws = built[0].words;
+  const stag = gap ?? (count > 5 ? 100 : 123);
+  if (two) {
+    // the first row sits centred; the second joins from below while the block re-centres
+    const half = built[1].ln.offsetHeight / 2;
+    go(block, { translate: [`0 ${half}px`, `0 ${half}px`] }, 1, 'linear');
+    go(drift, { translate: ['0 0', '0 -150px'] }, 9500, 'linear');
+  } else if (gfx.length === 0 && !grid && !giant && !rings && sinceStart() < 0.2) {
+    // the opening line holds close while it builds, then pulls back
+    go(cam, { scale: [2.04, 2.04] }, 1, 'linear');
+    go(cam, { scale: [2.04, 1] }, 850, E.first, { delay: Math.max(160, (ws.length - 1) * stag) });
+    go(drift, { scale: [1, 0.76] }, 9000, 'linear', { delay: 1000 });
+  } else {
+    go(cam, { scale: [grid ? 1.58 : 1.9, 1] }, 900, E.cam);
+    go(drift, { scale: [1, 0.76] }, 9000, 'linear');
+  }
+  if (grid) gridIn();
+  if (rings) ringsIn();
+  if (giant) giantIn(rows.join(' '), 450 + (ws.length - 1) * stag);
+  for (let i = 0; i < ws.length; i++) {
+    riseIn(ws[i], i ? 0 : -66);
+    if (i < ws.length - 1) await wait(stag);
+  }
+  if (sparkles) sparklesIn(L);
+  if (two) {
+    await wait(220);
+    const half = built[1].ln.offsetHeight / 2;
+    go(block, { translate: [`0 ${half}px`, '0 0'] }, 467, E.out);
+    built[1].words.forEach((w, i) => go(w, [{ opacity: 0, translate: `0 ${half * 1.56}px`, filter: 'blur(10px)' }, { opacity: 1, translate: '0 0', filter: 'blur(0px)' }], 467, E.out, { delay: i * 40 }));
+    await wait(467);
+  } else await wait(320);
+  if (underline) underlineIn(L, underline);
+  if (shine) shineOver(L);
+}
+
+/* The faint grid behind a statement: hairlines in a brand tint, clear behind the words, breathing slowly. */
+function gridIn() {
+  const g = el('div', 'kt-grid');
+  back.append(g);
+  go(g, { opacity: [0, 1] }, 300, 'linear');
+  go(g, { translate: ['0 0', '-26px -14px'] }, 4000, 'linear');
+  gfx.push({ el: g });
+}
+/* The halo and two rings behind a statement (the question's last line). */
+function ringsIn() {
+  const h = el('div', 'kt-halo');
+  Object.assign(h.style, { width: '1500px', height: '1500px', background: 'radial-gradient(circle, transparent 0 10%, color-mix(in oklab, var(--kt-a) 2.5%, var(--kt-bg)) 15%, color-mix(in oklab, var(--kt-a) 5%, var(--kt-bg)) 25%, color-mix(in oklab, var(--kt-a) 7.6%, var(--kt-bg)) 36%, color-mix(in oklab, var(--kt-a) 5.5%, var(--kt-bg)) 45%, color-mix(in oklab, var(--kt-a) 4.5%, var(--kt-bg)) 52%, transparent 70%)' });
+  back.append(h);
+  go(h, { scale: [0.55, 1], opacity: [0.9, 1] }, 270, E.cam);
+  const ring = (stroke, kf, ms, delay) => {
+    const r = el('div', 'kt-hring');
+    r.style.border = stroke;
+    back.append(r);
+    go(r, kf.map(([d, o, off]) => ({ width: `${d}px`, height: `${d}px`, opacity: o, offset: off })), ms, 'linear', { delay, fill: 'both' });
+    return r;
+  };
+  const r1 = ring('1.5px solid rgb(120 80 70 / .1)', [[352, 0, 0], [440, 1, 0.12], [504, 1, 0.38], [518, 1, 0.62], [624, 1, 1]], 767, 133);
+  const r2 = ring('2px solid color-mix(in oklab, var(--kt-a) 35%, transparent)', [[192, 0, 0], [268, 0.4, 0.05], [606, 1, 0.14], [760, 1, 0.3], [848, 1, 0.5], [882, 1, 0.75], [904, 1, 1]], 700, 200);
+  gfx.push({ el: h }, { el: r1 }, { el: r2 });
+}
+/* The giant echo: the same words, many times larger, tinted, cropped by the frame, behind the line. */
+function giantIn(text, delay) {
+  const plain = parse(text).map((w) => w.text);
+  const half = Math.ceil(plain.length / 2);
+  const g = el('div', 'kt-giant');
+  [plain.slice(0, half).join(' '), plain.slice(half).join(' ') || plain.join(' ')].forEach((t, k) => {
+    const row = el('div');
+    row.style.top = k ? '535px' : '-150px';
+    [...t].forEach((ch) => row.append(el('i', '', ch === ' ' ? '&nbsp;' : ch)));
+    g.append(row);
+  });
+  g.style.opacity = 0;
+  back.append(g);
+  go(g, { scale: [1.75, 1], opacity: [0, 1] }, 630, E.quart, { delay });
+  const ls = $$('i', g), order = shuffle(ls.length, 11);
+  ls.forEach((c, i) => go(c, [{ opacity: 0, filter: 'blur(14px)' }, { opacity: 1, filter: 'blur(0px)' }], 200, 'linear', { delay: delay + (order[i] / ls.length) * 330 }));
+  gfx.push({ el: g, out: () => { go(g, { scale: [1, 0.81] }, 360, E.exit); return 0; } });
+}
+/* Sparkles: four-point brand stars swoop round the line on curved paths and park by its last word, twirling. */
+const STAR = '<svg viewBox="-1 -1 2 2"><path d="M0-1Q.23-.23 1 0Q.23 .23 0 1Q-.23 .23-1 0Q-.23-.23 0-1Z" style="fill:color-mix(in oklab, var(--kt-a) 72%, #fff)"/></svg>';
+function sparklesIn(L) {
+  const last = L.words[L.words.length - 1], b = boxOf(last), R = mulberry(Math.round(b.x * 7 + b.w));
+  const parks = [[b.x + b.w * 0.85, b.y - 34], [b.x + b.w * 0.2, b.y + b.h + 30], [b.x - 60, b.y - 18]];
+  parks.slice(0, 2 + Math.round(R())).forEach(([px, py], i) => {
+    const s = el('div', 'kt-star', STAR), size = 38 + R() * 22;
+    Object.assign(s.style, { width: `${size}px`, height: `${size}px`, margin: `${-size / 2}px 0 0 ${-size / 2}px` });
+    fx.append(s);
+    const sx = i % 2 ? -60 : 1340, sy = 120 + R() * 560, c1 = [640 + (i % 2 ? -300 : 300), py + (i % 2 ? -260 : 260)], c2 = [px + (i % 2 ? 260 : -260), py + (i % 2 ? 160 : -160)];
+    const kf = [];
+    for (let k = 0; k <= 30; k++) {
+      const u = k / 30, v = 1 - u;
+      const x = v * v * v * sx + 3 * v * v * u * c1[0] + 3 * v * u * u * c2[0] + u * u * u * px;
+      const y = v * v * v * sy + 3 * v * v * u * c1[1] + 3 * v * u * u * c2[1] + u * u * u * py;
+      kf.push({ translate: `${x.toFixed(1)}px ${y.toFixed(1)}px` });
+    }
+    const ms = 900 + R() * 300, delay = i * 160;
+    go(s, kf, ms, 'cubic-bezier(.2,.7,.25,1)', { delay, fill: 'both' });
+    go(s, { rotate: ['0deg', `${90 + R() * 120}deg`] }, 520, 'cubic-bezier(.45,0,.55,1)', { delay: delay + ms - 200 });
+    go(s, { scale: [0.38, 1] }, 270, E.cam, { delay, fill: 'both' });
+    gfx.push({ el: s });
+  });
+}
+/* A shine: one brand band, leaning, sweeps the letters left to right. */
+function shineOver(L) {
+  const lb = boxOf(L.rows[0].ln);
+  $$('.kt-w > i', L.shot).forEach((c) => {
+    const b = boxOf(c), at = (b.x - lb.x + (b.y - lb.y) * 0.49) / 0.86; // ≈ 860 stage px/s, leaning 26°
+    const ink = getComputedStyle(c).color, peak = c.closest('.kt-b, .kt-bi, .kt-n') ? 'color-mix(in oklab, var(--kt-a) 55%, #000)' : 'color-mix(in oklab, var(--kt-a) 92%, var(--kt-ink))';
+    go(c, [{ color: ink }, { color: peak, offset: 0.4 }, { color: ink }], 330, 'linear', { delay: 100 + at, fill: 'none' });
+  });
+}
+/* The underline: a hand-drawn brand stroke under one word, drawn left to right as the word lands. */
+function underlineIn(L, word) {
+  const w = L.words.find((x) => x.textContent.toLowerCase().replace(/[^\p{L}\p{N}$%]/gu, '') === String(word).toLowerCase());
+  if (!w) return warn(`line(): underline '${word}' is not a word of the line`);
+  const fs = parseFloat(getComputedStyle(w).fontSize), wd = w.offsetWidth * 1.04, k = wd / 275;
+  const pen = el('span');
+  pen.innerHTML = `<svg class="kt-pen" width="${wd}" height="${fs * 0.4}" style="left:${-w.offsetWidth * 0.02}px;top:${fs * 1.02}px"><path d="M0 ${fs * 0.24} C${90 * k} ${fs * 0.24 - 6 * k} ${190 * k} ${fs * 0.24 - 26 * k} ${275 * k} ${fs * 0.24 - 17 * k}" fill="none" style="stroke:var(--kt-a)" stroke-width="${(fs * 0.057).toFixed(1)}" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>`;
+  w.append(pen.firstChild);
+  go($('path', w), { strokeDashoffset: [1, 0] }, 367, E.pen);
+}
+
+/** The clicked word: the glove presses a word of the statement on stage; it squashes and lands on a brand pill
+ *  with a ripple. Resolves after the ripple. */
+async function pill(word, { ms = 430 } = {}) {
+  const w = say1 && say1.words.find((x) => x.textContent.toLowerCase().replace(/[^\p{L}\p{N}$%]/gu, '') === String(word).toLowerCase());
+  if (!w) return warn(`pill('${word}'): it is not a word of the statement on stage`);
+  handK = 1.7;
+  await moveTo(w, ms);
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: boxOf(w) });
+  go(hand, { scale: [1.7, 1.4, 1.4, 1.7] }, 260, 'ease-out');
+  await wait(33);
+  const p = el('i', 'kt-pill');
+  w.prepend(p);
+  w.style.color = '#fff';
+  go(w, { scale: [0.76, 1.04, 1] }, 330, E.out);
+  go(p, { scale: [0.6, 1], opacity: [0, 1] }, 300, E.out);
+  const r = el('i', 'kt-ripple');
+  w.append(r);
+  go(r, { scale: [1, 2.9], opacity: [0.9, 0] }, 700, E.out);
+  await wait(700);
+}
+
+/** Typing: a short line typed letter by letter with a block caret, the camera punching in on the caret. */
+async function typed(text, { cps = 12 } = {}) {
+  await cut('zoom');
+  const plain = parse(text).map((w) => w.text).join(' ');
+  const shot = el('div', 'kt-shot'), cam = el('div', 'kt-cam'), drift = el('div', 'kt-drift'), exit = el('div', 'kt-exit');
+  const box = el('div', 'kt-say'), ln = el('div', 'kt-line');
+  shot.append(cam); cam.append(drift); drift.append(exit); exit.append(box); box.append(ln);
+  ln.style.fontSize = '100px';
+  const cs = [...plain].map((ch) => { const c = el('i', '', ch === ' ' ? '&nbsp;' : ch); c.style.cssText = 'font-style:normal;opacity:0'; ln.append(c); return c; });
+  // brand on the left, fading to the ink by four fifths of the line
+  cs.forEach((c, i) => { const f = i / Math.max(1, cs.length - 1); c.style.color = `color-mix(in oklab, var(--kt-a) ${clamp(100 - (f - 0.22) * 170, 0, 100).toFixed(0)}%, var(--kt-ink))`; });
+  const caret = el('span', 'kt-caret');
+  ln.append(caret);
+  typeLayer.append(shot);
+  fitWidth(ln, 1000);
+  say1 = { kind: 'typed', shot, cam, drift, exit, rows: [{ ln, words: [] }], words: [] };
+  // the camera punches in on the caret past half the line, then keeps the caret where it is while the line grows
+  const step = 1000 / cps, punch = Math.ceil(cs.length * 0.55);
+  let x0 = 0;
+  for (let i = 0; i < cs.length; i++) {
+    cs[i].style.opacity = 1;
+    const tip = cs[i].offsetLeft + cs[i].offsetWidth;
+    caret.style.left = `${tip + 2}px`;
+    if (i + 1 === punch) {
+      x0 = tip;
+      const sx = (ln.getBoundingClientRect().left - stage.getBoundingClientRect().left) / (stage.getBoundingClientRect().width / 1280) + tip;
+      cam.style.transformOrigin = `${sx.toFixed(0)}px 51%`;
+      go(cam, { scale: [2.2, 2.2] }, 1, 'linear');
+    } else if (i + 1 > punch) tween(drift, 'translate', `${(x0 - tip).toFixed(1)}px 0`, 240, E.out);
+    await wait(step);
+  }
+  caret.remove();
+  await wait(300);
+}
+
+/** Letters: a line whose letters rise in, shuffled, while it settles. */
+async function letters(text) {
+  await cut('zoom');
+  const shot = el('div', 'kt-shot'), cam = el('div', 'kt-cam'), drift = el('div', 'kt-drift'), exit = el('div', 'kt-exit');
+  const box = el('div', 'kt-say');
+  shot.append(cam); cam.append(drift); drift.append(exit); exit.append(box);
+  const { ln, words } = lineEl(text, 96, { letters: true });
+  box.append(ln);
+  typeLayer.append(shot);
+  fitWidth(ln, 1000);
+  say1 = { kind: 'letters', shot, cam, drift, exit, rows: [{ ln, words }], words };
+  words.forEach((w) => { w.style.opacity = 1; });
+  const cs = $$('i', ln), order = shuffle(cs.length, cs.length * 13 + 5), fs = parseFloat(ln.style.fontSize);
+  go(cam, { scale: [1.19, 1] }, 600, E.cam);
+  go(drift, { scale: [1, 0.95] }, 6000, 'linear');
+  cs.forEach((c, i) => {
+    const d = (order[i] / cs.length) * 350;
+    go(c, { translate: [`0 ${0.52 * fs}px`, '0 0'] }, 270, E.quart, { delay: d, fill: 'both' });
+    go(c, [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)' }], 160, 'linear', { delay: d, fill: 'both' });
+  });
+  await wait(350 + 270);
+}
+
+/* ---------------- screens ---------------- */
+function headIn(text) {
+  const root = el('div', 'kt-head'), { ln, words } = lineEl(text, 54);
+  root.append(ln);
+  typeLayer.append(root);
+  fitWidth(ln, 1100);
+  head = { root, ln, words };
+  words.forEach((w, i) => slideIn(w, 66 + i * 83));
+  go(root, { translate: ['0 0', '0 -36px'] }, 6000, 'linear', { delay: 700 });
+  return 66 + (words.length - 1) * 83 + 650;
+}
+function headOut(via) {
+  if (!head) return;
+  const h = head.root;
+  if (via === 'turn' || via === 'slide' || via === 'zoom') tween(h, 'translate', '-520px -36px', 330, E.expoIn);
+  else if (via === 'rise') tween(h, 'translate', '0 -420px', 330, E.expoIn);
+}
+function winOut(via) {
+  headOut(via);
+  lifts.forEach((l) => go(l, { opacity: [1, 0] }, 200, 'linear'));
+  if (via === 'cut') return 0;
+  if (via === 'turn') tween(win, 'rotate', 'y 88deg', 330, E.expoIn);
+  else if (via === 'rise') tween(win, 'translate', '0 -620px', 330, E.expoIn);
+  else tween(win, 'translate', '-760px 0', 330, E.expoIn);
+  return 330;
+}
+
+/** Show screen n as a window: `via` 'rise' (from below, the product's first look; halo: a brand disc blooms behind
+ *  it), 'slide' (arrives sliding left), 'turn' (turns in from edge-on), 'cut'. `pose`: 'front', 'right', 'tilt',
+ *  'hero', 'left'. With a headline (feature()) the window sits lower. It keeps drifting while later calls run. */
+async function scene(n, { via = 'rise', pose: p, halo = false, text = '', scroll = 0 } = {}) {
+  p = p || (text ? 'front' : 'full');
+  const next = wins.find((w) => +sceneOf(w).dataset.scene === n);
+  if (!next) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  if (next === win && !inMacro) return sameWindow(text, scroll);
+  const P = POSE[p] || (warn(`scene(${n}): no pose '${p}'`), POSE.front);
+  await cut(via === 'cut' ? 'cut' : via);
+  win = next; current = sceneOf(next); pose = { ...P, y: P.y + (text ? 195 : 45), x: P.x };
+  win.classList.toggle('kt-flip', p === 'left');
+  win.classList.add('kt-on');
+  const end = winCss(pose);
+  const from = via === 'slide' ? winCss(pose, { x: 460 }) : via === 'rise' ? winCss(pose, { y: 330 }) : via === 'turn' ? winCss(pose, { ry: 88 }) : end;
+  const ms = via === 'slide' ? 970 : via === 'rise' ? 630 : via === 'turn' ? 700 : 1;
+  win._pa = go(win, { transform: [from, end] }, ms, via === 'slide' ? E.slide : via === 'rise' ? E.rise : E.out);
+  if (via === 'rise') go(current, [{ filter: 'blur(3px)' }, { filter: 'blur(0px)' }], 100, 'linear');
+  go(win, { translate: ['0 0', '-34px -26px'], scale: [1, 1.035] }, 7000, 'linear', { delay: ms });
+  if (halo) haloIn();
+  let built = text ? headIn(text) : 0;
+  await wait(Math.max(built, via === 'cut' ? 400 : Math.min(ms, 900)));
+}
+/** A feature: a headline over screen n. The words slide in from the right as the window arrives. */
+async function feature(n, text, opts = {}) { return scene(n, { via: 'slide', ...opts, text }); }
+
+/* The same window, the next headline: the old one rides out with the page as the camera scrolls `scroll` px. */
+async function sameWindow(text, scroll) {
+  dropLifts();
+  if (head) { const h = head.root; tween(h, 'translate', `0 ${-60 - scroll}px`, 420, 'cubic-bezier(.55,0,1,.45)'); go(h, { opacity: [1, 0] }, 300, 'linear', { delay: 120 }); setTimeout(() => h.remove(), 430); head = null; }
+  if (scroll) poseTo({ ...pose, y: pose.y - scroll }, 900);
+  await wait(scroll ? 450 : 200);
+  const built = text ? headIn(text) : 0;
+  await wait(Math.max(built, scroll ? 450 : 0));
+}
+
+/* The sunrise behind the first look: a brand disc blooms and ripples behind the rising window. */
+function haloIn() {
+  const outer = el('div', 'kt-halo'), inner = el('div', 'kt-halo');
+  Object.assign(outer.style, { width: '1500px', height: '1500px', background: 'radial-gradient(circle, color-mix(in oklab, var(--kt-a) 7%, var(--kt-bg)) 0 45%, transparent 70%)' });
+  Object.assign(inner.style, { width: '1208px', height: '1208px', background: 'linear-gradient(color-mix(in oklab, var(--kt-a) 25%, var(--kt-bg)), color-mix(in oklab, var(--kt-a) 18%, var(--kt-bg)))', filter: 'blur(6px)' });
+  back.append(outer, inner);
+  go(outer, { opacity: [0, 1] }, 300, 'linear');
+  go(inner, [{ scale: 0.52, opacity: 0.7 }, { scale: 1, opacity: 1, offset: 0.55 }, { scale: 0.9, opacity: 1 }], 1400, E.inOut);
+  gfx.push({ el: outer }, { el: inner });
+}
+
+/** Lift a piece of the screen toward the camera: a copy grows out of the window, larger, with an edge and a
+ *  shadow, while the window behind softens. `as`: 'card' (a brand rim and glow), 'alert' (a brand outline: a
+ *  banner, a notice), 'row' (a brand outline fading right; the rest of the screen dims). Resolves when it settles. */
+const LIFT = { card: { grow: 1.22, rise: 36, ms: 700, blur: 1.8, dim: 0 }, alert: { grow: 1.22, rise: 66, ms: 860, blur: 1.8, dim: 0 }, row: { grow: 1.07, rise: 4, ms: 300, blur: 1, dim: 0.7 } };
+async function lift(sel, { as = 'card', scale } = {}) {
+  const src = pick(sel, 'lift');
+  if (!current || !current.contains(src)) return warn(`lift('${sel}'): it isn't in the screen on stage`);
+  const P = LIFT[as] || LIFT.card;
+  const b = boxOf(src), W = src.offsetWidth, H = src.offsetHeight, k = b.w / W;
+  if (!W || !H || !src.textContent.trim()) return warn(`lift('${sel}'): it is hidden or empty; lift something the screen shows`);
+  const box = el('div', `kt-lift kt-lift-${as in LIFT ? as : 'card'}`), inner = el('div', 'kt-lc');
+  const c = src.cloneNode(true);
+  inner.append(c); box.append(inner); flat.append(box);
+  Object.assign(box.style, { width: `${W}px`, height: `${H}px` });
+  Object.assign(inner.style, { width: `${W}px`, height: `${H}px` });
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  const s1 = Math.min(scale || k * P.grow, 1180 / W, 520 / H);
+  const at = (x, y, s) => ({ translate: `${(x - W / 2).toFixed(1)}px ${(y - H / 2).toFixed(1)}px`, scale: `${s.toFixed(3)}` });
+  const half = (W * s1) / 2, tx = half > 560 ? 640 : clamp(cx, 60 + half, 1220 - half);
+  // it lands above the captions' band (the stage's bottom 120 px)
+  go(box, [at(cx, cy, k), at(tx, clamp(cy - P.rise, 60 + (H * s1) / 2, 650 - (H * s1) / 2), s1)], P.ms, E.grow);
+  go(box, [{ opacity: 0.5, filter: 'blur(3px)' }, { opacity: 1, filter: 'blur(0px)' }], 100, 'linear');
+  tween(current, 'filter', `blur(${P.blur}px)`, 260, 'linear', { delay: 130 });
+  if (P.dim) tween($('.kt-veil', win), 'opacity', String(P.dim), 300, 'linear');
+  lifts.push(box);
+  await wait(P.ms);
+}
+
+/** A macro: the camera cuts close on one strip of the screen (tabs, a toolbar, a banner's buttons) and settles
+ *  sideways; tap() inside it. scale: how close (default: the strip fills ~70 % of the width). */
+async function macro(sel, { scale } = {}) {
+  if (!win) return warn(`macro('${sel}'): no screen on stage; call scene() or feature() first`);
+  const t = pick(sel, 'macro');
+  if (!current.contains(t)) return warn(`macro('${sel}'): it isn't in the screen on stage`);
+  hideCursor();
+  if (head) { head.root.remove(); head = null; }
+  lifts.forEach((l) => l.remove()); lifts = [];
+  current.style.filter = ''; $('.kt-veil', win).style.opacity = 0;
+  let x = 0, y = 0;
+  for (let n = t; n && n !== current; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
+  const k = clamp(scale || 900 / t.offsetWidth, 1.6, 4.5);
+  const cx = x + t.offsetWidth / 2, cy = y + t.offsetHeight / 2;
+  // stage point of scene point p: (40 + 600) + k (px − 600) + dx, 25 + k py + dy → put (cx, cy) at (640, 400)
+  pose = { x: 640 - 640 - k * (cx - 600), y: 400 - 25 - k * cy, rx: 0, ry: 0, rz: 0, s: k };
+  [win, current].forEach((n) => { n.getAnimations().forEach((a) => a.cancel()); n._tw = null; });
+  win.style.translate = win.style.scale = win.style.rotate = '';
+  win._pa = go(win, { transform: [winCss(pose, { x: 380 }), winCss(pose)] }, 650, E.out);
+  go(win, { translate: ['0 0', '-30px 0'] }, 5000, 'linear', { delay: 650 });
+  inMacro = true;
+  await wait(650);
+}
+
+/** The window turns to a hero diagonal, slowly (the camera orbits it). */
+async function orbit({ ms = 1600 } = {}) {
+  if (!win) return warn('orbit(): no screen on stage');
+  lifts.forEach((l) => go(l, { opacity: [1, 0] }, 200, 'linear'));
+  setTimeout(dropLifts, 200);
+  poseTo({ ...pose, rx: POSE.hero.rx, ry: POSE.hero.ry, rz: POSE.hero.rz }, ms);
+  await wait(ms);
+}
+
+/** The ring: the window snaps square to the camera and a brand ring bursts out from behind it. */
+async function ring() {
+  if (!win) return warn('ring(): no screen on stage');
+  dropLifts();
+  pose = { ...pose, rx: 0, ry: 0, rz: 0, s: pose.s * 0.92, x: pose.x * 0.5 };
+  win._tw = null; win.getAnimations().forEach((a) => a.cancel());
+  win._pa = go(win, { transform: [winCss(pose), winCss(pose)] }, 1, 'linear');
+  go(win, { translate: ['0 0', '0 -40px'] }, 4000, 'linear');
+  go(current, [{ filter: 'blur(3px)' }, { filter: 'blur(0px)' }], 200, 'linear');
+  const r = el('div', 'kt-shock');
+  back.append(r);
+  go(r, [{ width: '640px', height: '640px', borderWidth: '54px', opacity: 1 }, { width: '1840px', height: '1840px', borderWidth: '155px', opacity: 1 }], 640, 'cubic-bezier(.5,0,.3,1)');
+  setTimeout(() => r.remove(), 660);
+  await wait(640);
+}
+
+/** Draw a chart in the screen: its lines draw left to right, its dots pop as the lines reach them, [data-bar]
+ *  elements grow from the bottom. */
+async function draw(sel, { ms = 1300 } = {}) {
+  const root = pick(sel, 'draw');
+  const strokes = $$('path, polyline, line', root).filter((p) => getComputedStyle(p).stroke !== 'none' && getComputedStyle(p).fill === 'none');
+  strokes.forEach((p, i) => {
+    const len = p.getTotalLength ? p.getTotalLength() : 0;
+    if (!len) return;
+    p.style.strokeDasharray = `${len} ${len}`;
+    go(p, { strokeDashoffset: [len, 0] }, ms - 300, E.draw, { delay: i * 220 });
+  });
+  const dots = $$('circle', root), xs = dots.map((d) => +d.getAttribute('cx') || 0), x0 = Math.min(...xs), x1 = Math.max(...xs), ease = curve(E.draw);
+  dots.forEach((d, i) => {
+    d.style.transformBox = 'fill-box'; d.style.transformOrigin = 'center';
+    const f = x1 > x0 ? (xs[i] - x0) / (x1 - x0) : i / Math.max(1, dots.length - 1);
+    go(d, [{ scale: 0 }, { scale: 1.2, offset: 0.6 }, { scale: 1 }], 260, E.out, { delay: ease.inverse(f) * (ms - 300) + (strokes.length - 1) * 220 - 60, fill: 'both' });
+  });
+  $$('[data-bar]', root).forEach((bar, i) => { bar.style.transformOrigin = '50% 100%'; go(bar, { scale: ['1 0', '1 1'] }, 500, E.bar, { delay: 150 + i * 70 }); });
+  await wait(ms);
+}
+
+/* ---------------- graphics beats ---------------- */
+function markEl(size) {
+  const m = el('div', 'kt-mark', `<div class="kt-spin">${PRODUCT.mark}</div>`);
+  Object.assign(m.style, { width: `${size}px`, height: `${size}px` });
+  return m;
+}
+const SPARK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3q.9 4.6 5 5.5-4.1.9-5 5.5-.9-4.6-5-5.5Q9.1 7.6 10 3Z"/><path d="M18 12q.5 2.4 2.6 2.9-2.1.5-2.6 2.9-.5-2.4-2.6-2.9 2.1-.5 2.6-2.9Z"/></svg>';
+/* The spinner: the product's mark turning in pulses (about 1.2 turns every 1.25 s). */
+function spin(mark, t0) {
+  const m = mark.firstChild;
+  let alive = true;
+  loop((t) => {
+    if (!alive || !m.isConnected) return false;
+    const T = t - t0;
+    if (T < 0) return true;
+    const k = Math.floor(T / 1250), u = clamp((T % 1250) / 700, 0, 1);
+    const ease = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
+    m.style.rotate = `${(k + ease) * 432}deg`;
+  });
+  return () => { alive = false; };
+}
+function typeOn(node, text, perChar = 22) { [...text].forEach((ch, i) => setTimeout(() => { node.textContent = text.slice(0, i + 1); }, i * perChar)); }
+
+/** Working: the product's mark slams in and spins, a label types on its left, a guide line draws through it and a
+ *  roller of what the product is doing steps up on its right, one line every 0.9 s. */
+async function working(label, items = []) {
+  await cut('zoom');
+  const g = el('div', 'kt-work');
+  fx.append(g);
+  const m = markEl(116);
+  Object.assign(m.style, { left: '582px', top: '342px' });
+  const lab = el('div', 'kt-label', `${SPARK}<span></span>`);
+  Object.assign(lab.style, { right: `${1280 - 548}px`, top: '383px' });
+  const guide = el('div', '', '<svg width="1280" height="800" style="position:absolute;left:0;top:0;overflow:visible"><defs><linearGradient id="kt-gl" x1="0" y1="170" x2="0" y2="630" gradientUnits="userSpaceOnUse"><stop offset="0" stop-opacity="0" style="stop-color:var(--kt-a)"/><stop offset=".3" style="stop-color:var(--kt-a)"/><stop offset=".7" style="stop-color:var(--kt-a)"/><stop offset="1" stop-opacity="0" style="stop-color:var(--kt-a)"/></linearGradient></defs><path d="M640 170 V322 A78 78 0 0 1 640 478 V630" fill="none" stroke="url(#kt-gl)" stroke-width="2.2" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1"/></svg>');
+  const roll = el('div', 'kt-roll');
+  Object.assign(roll.style, { left: '722px', top: '0px' });
+  const rows = items.map((t, i) => {
+    const r = el('div');
+    r.innerHTML = parse(t).map((w) => `<span class="${w.cls}">${w.text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</span>`).join(' ');
+    r.style.top = `${381 + i * 38}px`;
+    r.style.opacity = 0;
+    roll.append(r);
+    return r;
+  });
+  g.append(guide, lab, roll, m);
+  go(m, { scale: [4.3, 1], rotate: ['-300deg', '0deg'] }, 530, E.out);
+  const stop = spin(m, 900);
+  go($('path', guide), { strokeDashoffset: [1, 0] }, 430, 'cubic-bezier(.4,0,.2,1)', { delay: 150 });
+  typeOn($('span', lab), label, 22);
+  go(lab, { opacity: [0, 1] }, 120, 'linear', { delay: 120 });
+  go(g, { scale: [1, 1.05] }, 4500, 'linear', { delay: 600 });
+  gfx.push({ el: g, out: () => { stop(); go(g, { scale: [1.05, 1.29], translate: ['0 0', '120px 0'] }, 270, 'cubic-bezier(.55,.085,.68,.53)'); return 270; } });
+  await wait(500);
+  // the roller: each line arrives with its letters clearing, the list steps up one line every 0.9 s
+  const show = (r) => { go(r, [{ opacity: 0, filter: 'blur(5px)', translate: '0 6px' }, { opacity: 1, filter: 'blur(0px)', translate: '0 0' }], 380, 'linear'); };
+  let y = 0;
+  rows.forEach((r, i) => {
+    setTimeout(() => {
+      if (i) { y -= 38; tween(roll, 'translate', `0 ${y}px`, 650, E.roll); }
+      show(r);
+      if (i >= 2) go(rows[i - 2], { opacity: [1, 0], filter: ['blur(0px)', 'blur(5px)'] }, 380, 'linear', { delay: 270 });
+    }, i * 900);
+  });
+  await wait(rows.length * 900 + 100);
+}
+
+/** Split cards: a white card with the spinning mark and a typed label; a brand card slams in beside it and rolls
+ *  through `lines` (2–3 short statements, white), one a second. */
+async function split(lines = [], { label = '' } = {}) {
+  await cut('zoom');
+  const g = el('div', 'kt-work');
+  fx.append(g);
+  const a = el('div', 'kt-card kt-outl'), b = el('div', 'kt-card kt-fill');
+  a.style.left = '352px'; b.style.left = '1300px';
+  const m = markEl(96);
+  Object.assign(m.style, { left: '240px', top: '268px' });
+  const lab = el('div', 'kt-label', `${SPARK}<span></span>`);
+  Object.assign(lab.style, { left: '0', right: '0', top: '398px', justifyContent: 'center', fontSize: '22px' });
+  a.append(m, lab);
+  const roll = el('div', 'kt-roll');
+  Object.assign(roll.style, { left: '54px', top: '0' });
+  b.append(roll);
+  const rows = lines.map((t) => {
+    const r = el('div');
+    r.innerHTML = parse(t).map((w) => `<span class="${w.cls === 'kt-i' || w.cls === 'kt-bi' ? 'kt-i' : ''}">${w.text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</span>`).join(' ');
+    roll.append(r);
+    return r;
+  });
+  g.append(a, b);
+  let top = 0;
+  const ys = rows.map((r) => { const y = top; r.style.top = `${y}px`; top += r.offsetHeight + 44; return y + r.offsetHeight / 2; });
+  // the focused statement in the middle at full white, its neighbours dimmed
+  const place = (i, ms) => {
+    rows.forEach((r, j) => { const d = Math.abs(i - j), o = String(d === 0 ? 1 : d === 1 ? 0.45 : 0.1); if (ms) tween(r, 'opacity', o, ms, E.inOut); else r.style.opacity = o; });
+    return `0 ${364 - (ys[i] || 0)}px`;
+  };
+  go(roll, { translate: [place(0), place(0)] }, 1, 'linear');
+  go(a, { scale: [2.15, 1] }, 560, E.cam);
+  go(m, { scale: [0.8, 1], translate: ['0 30px', '0 0'] }, 560, E.out);
+  const stop = spin(m, 200);
+  typeOn($('span', lab), label, 45);
+  await wait(430);
+  go(b, { left: ['1300px', '660px'] }, 633, E.card);
+  go(a, { left: ['352px', '44px'] }, 633, E.card);
+  gfx.push({ el: g, out: () => { stop(); go(g, { translate: ['0 0', '900px 0'] }, 330, E.expoIn); return 330; } });
+  await wait(640);
+  for (let i = 1; i < rows.length; i++) {
+    await wait(400);
+    tween(roll, 'translate', place(i, 600), 600, E.inOut);
+    await wait(600);
+  }
+  await wait(400);
+}
+
+/** The old way: tiles of the work the product replaces and a staccato caption; the middle tile is picked. */
+async function tiles(items = [], caption = '') {
+  await cut('rise');
+  const g = el('div', 'kt-tiles');
+  fx.append(g);
+  const list = items.slice(0, 3);
+  const xs = list.length === 3 ? [107, 481, 855] : list.length === 2 ? [294, 668] : [481];
+  const ts = list.map((it, i) => {
+    const t = el('div', `kt-tile${i === Math.floor(list.length / 2) ? ' kt-sel' : ''}`);
+    t.style.left = `${xs[i]}px`;
+    const icon = /^\s*<(svg|img)\b/i.test(it.icon || '') ? it.icon : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${it.icon || '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'}</svg>`;
+    t.append(el('div', `kt-ti${/^\s*<(svg|img)\b/i.test(it.icon || '') ? '' : ' kt-badge'}`, icon), el('div', 'kt-tl', String(it.label || '').replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)));
+    g.append(t);
+    return t;
+  });
+  const cap = el('div', 'kt-caption');
+  const { ln, words } = lineEl(caption, 41);
+  cap.append(ln);
+  ln.style.fontWeight = 400;
+  g.append(cap);
+  go(g, { scale: [1.5, 1] }, 767, E.inOut);
+  ts.forEach((t, i) => go(t, { translate: [`${(i - (ts.length - 1) / 2) * -60}px 0`, '0 0'], opacity: [0, 1] }, 500, E.out));
+  words.forEach((w, i) => go(w, [{ opacity: 0, translate: '0 0.5em' }, { opacity: 1, translate: '0 0' }], 400, E.out, { delay: 300 + i * 100 }));
+  gfx.push({ el: g, out: () => { go(g, { translate: ['0 0', '0 620px'] }, 330, E.expoIn); return 330; } });
+  await wait(1100);
+  const mid = Math.floor(ts.length / 2);
+  ts.forEach((t, i) => go(t, i === mid ? { scale: [1, 1.16] } : { translate: ['0 0', `${(i - mid) * 106}px 0`], scale: [1, 0.9] }, 300, E.out));
+  await wait(300);
+}
+
+/** The end card: the mark slams in spinning, the lockup slides left as the name arrives letter by letter in the
+ *  brand and settles to ink; a hold; the frame fades to black. */
+async function logo() {
+  hush();
+  want = 'light';
+  await cut('cut');
+  const card = el('div', 'kt-logo'), lock = el('div', 'kt-lock'), mark = el('span', 'kt-lmark', PRODUCT.mark), name = el('span', 'kt-lname');
+  [...PRODUCT.name].forEach((ch) => name.append(el('i', '', ch === ' ' ? '&nbsp;' : ch)));
+  lock.append(mark, name);
+  card.append(lock);
+  fx.append(card);
+  gfx.push({ el: card });
+  const shift = (name.offsetWidth + 26) / 2;
+  go(lock, { translate: [`${shift}px 0`, `${shift}px 0`] }, 1, 'linear');
+  $$('i', name).forEach((c) => { c.style.opacity = 0; });
+  go(mark, { scale: [2, 1] }, 500, E.out);
+  go(mark, { rotate: ['-460deg', '0deg'] }, 1370, 'cubic-bezier(.45,0,.2,1)');
+  await wait(700);
+  go(lock, { translate: [`${shift}px 0`, '0 0'] }, 867, E.inOut);
+  $$('i', name).forEach((c, i) => {
+    go(c, [{ opacity: 0, translate: '40px 0', filter: 'blur(6px)', color: 'var(--kt-a)' }, { opacity: 1, translate: '0 0', filter: 'blur(0px)', color: 'var(--kt-a)', offset: 0.35 }, { opacity: 1, translate: '0 0', filter: 'blur(0px)', color: 'var(--kt-ink)' }], 560, E.out, { delay: 200 + i * 60 });
+  });
+  await wait(867 + 570);
+  // the fade to black; the video's bars follow it
+  const f = $('#kt-fade');
+  go(f, { opacity: [0, 1] }, 2000, 'linear');
+  loop((t) => { const v = Math.round(255 * (1 - clamp(t / 2000, 0, 1))); letterbox.content = `rgb(${v}, ${v}, ${v})`; return t < 2000; });
+  await wait(2000);
+}
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), hand = $('#cursor .kt-hand');
+let cx = 900, cy = 640, cursorOn = false, handK = 1;
+function place(x, y) { cx = x; cy = y; go(cursor, { translate: [`${x}px ${y}px`, `${x}px ${y}px`] }, 1, 'linear'); }
+function hideCursor() { if (cursorOn) go(cursor, { opacity: [1, 0] }, 160, 'linear'); cursorOn = false; }
+/** Glide the glove to the element's centre on a shallow arc (it slides in from the lower right when hidden). */
+async function moveTo(sel, ms = 600) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  const k = inMacro ? 1.6 : handK;
+  go(hand, { scale: [k, k] }, 1, 'linear');
+  if (!cursorOn) { place(Math.min(x + 260, 1340), Math.min(y + 280, 860)); go(cursor, { opacity: [0, 1] }, 100, 'linear'); cursorOn = true; }
+  const time = sinceStart(), end = sinceStart(ms);
+  const x0 = cx, y0 = cy, mx = (x0 + x) / 2 + (y - y0) * 0.12, my = (y0 + y) / 2 - (x - x0) * 0.12, kf = [];
+  for (let i = 0; i <= 24; i++) { const u = i / 24, v = 1 - u; kf.push({ translate: `${(v * v * x0 + 2 * u * v * mx + u * u * x).toFixed(1)}px ${(v * v * y0 + 2 * u * v * my + u * u * y).toFixed(1)}px` }); }
+  go(cursor, kf, ms, E.arc);
+  cx = x; cy = y;
+  await wait(ms + 80);
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(t) });
+}
+/** Click: the glove squeezes toward its fingertip, the element presses in. */
+async function click(sel) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx) - 8, y: Math.round(cy) - 8, w: 16, h: 16 } });
+  const k = inMacro ? 1.6 : handK;
+  go(hand, { scale: [k, k * 0.8, k * 0.8, k] }, 300, 'ease-out');
+  if (t) {
+    const b = boxOf(t);
+    t.style.transformOrigin = `${clamp(cx - b.x, 0, b.w) / (b.w / t.offsetWidth || 1)}px ${clamp(cy - b.y, 0, b.h) / (b.h / t.offsetHeight || 1)}px`;
+    go(t, { scale: [1, 0.86, 0.86, 1] }, 300, 'cubic-bezier(.3,0,.2,1)', { fill: 'none' });
+  }
+  await wait(360);
+}
+async function tap(sel, ms = 600) { await moveTo(sel, ms); await click(sel); }
+
+/** Typing into an input, character by character, with a caret. */
+async function type(sel, text, ms = 45) {
+  const t = pick(sel, 'type');
+  t.classList.remove('ph'); t.classList.add('typing'); t.textContent = '';
+  for (const ch of text) { t.textContent += ch; await wait(ms); }
+  t.classList.remove('typing');
+}
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor();
+  await line('What if your', { sparkles: true });
+  await wait(500);
+  await line('*REPLACE: category*');
+  await wait(450);
+  await line('Could *REPLACE: verb*', { rings: true });
+  await wait(500);
+  say('REPLACE: one plain sentence about what the product does.');
+  await scene(1, { via: 'rise', halo: true });
+  await wait(400);
+  await type('#search-example', 'REPLACE: query');
+  await tap('#btn-example');
+  await wait(200);
+  await tiles([{ icon: ICONS.file, label: 'REPLACE:\nold way' }, { icon: ICONS.file, label: 'REPLACE:\nold way' }, { icon: ICONS.file, label: 'REPLACE:\nold way' }], 'REPLACE. Old. Way.');
+  await wait(600);
+  await line('What if it could *REPLACE: promise*', { giant: true });
+  await wait(450);
+  await working('REPLACE: working...', ['REPLACE: doing *one thing*...', 'REPLACE: doing *another*...', 'REPLACE: doing *a third*...']);
+  hush();
+  await feature(1, 'REPLACE: review your _first feature_');
+  await wait(500);
+  await lift('#card-example');
+  await wait(600);
+  await orbit();
+  dark();
+  await feature(2, '/REPLACE: see/ _the second feature_', { via: 'turn', pose: 'tilt' });
+  await wait(600);
+  await macro('#bar-example');
+  await wait(300);
+  await tap('#btn-two');
+  await wait(300);
+  light();
+  await split(['REPLACE: You stay in control', 'REPLACE: Change anything, any time'], { label: 'REPLACE: working...' });
+  await line("REPLACE: You'll save **4 hours** a week.", { grid: true });
+  await wait(500);
+  await feature(2, 'REPLACE: see _the trend_', { pose: 'right' });
+  await draw('#chart-example');
+  await wait(300);
+  await lift('#chart-example', { as: 'alert' });
+  await wait(500);
+  await feature(1, 'REPLACE: flag _the one that matters_', { pose: 'left' });
+  await wait(300);
+  await lift('#card-example .row', { as: 'row' });
+  await wait(500);
+  await ring();
+  await wait(500);
+  dark();
+  await typed('REPLACE: Never miss');
+  await line('Of your _REPLACE: best work_');
+  await wait(500);
+  await line('What *REPLACE* you need');
+  await pill('replace');
+  await letters('REPLACE: Always on');
+  await wait(400);
+  light();
+  await line('REPLACE: Ensure every task\n*gets done*', { underline: 'every' });
+  await wait(700);
+  await line('REPLACE: Sleep easily and\nship on time', { shine: true });
+  await wait(900);
+  await logo();
+}
+
+async function run() {
+  // Lines are built while playing: load the display face first, so they measure in it.
+  const face = getComputedStyle(document.documentElement).getPropertyValue('--font-display');
+  await Promise.all(['400', '500', '600', '700'].flatMap((w) => [`${w} 100px ${face}`, `italic ${w} 100px ${face}`]).map((f) => document.fonts.load(f, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>
