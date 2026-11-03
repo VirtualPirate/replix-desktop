@@ -2,7 +2,7 @@ import { CircleNotch } from "@phosphor-icons/react/ssr";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
-/** `cta` is Orchid and reserved for the handful of key actions; `primary` is the monochrome solid. `gold-outline` is Upgrade to Pro only. */
+/** `cta` is the accent and reserved for the handful of key actions; `primary` is the monochrome solid. `gold-outline` is Upgrade to Pro only. */
 type Variant = "primary" | "cta" | "secondary" | "ghost" | "destructive" | "gold-outline";
 /**
  * HIG control sizes: `regular` (24px) for standard buttons, `large` (28px)

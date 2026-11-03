@@ -9,7 +9,7 @@
 
   To re-theme the app, change the values in :root. Nothing else.
 
-  Current theme: monochrome dark, Figma × Framer. Orchid (--rx-accent) is
+  Current theme: monochrome dark, Figma × Framer. The accent (--rx-accent) is
   reserved for a short list of primary CTAs (the `cta` button variant);
   everything else is neutral: selected = --rx-selected-*, active = --rx-active.
   `.theme-light` re-declares the palette for light previews (caption style
@@ -39,14 +39,11 @@
   --rx-active: #f2f2f2; /* solid active: primary buttons, active tabs, toggles on */
   --rx-on-active: #0f0f10;
 
-  /* Colour: Orchid. The approved Orchid places only (cta buttons, the "+"
-     on the new-project card).
-     Labels on Orchid are near-black: white measured 3.58:1 (fails WCAG AA for
-     normal text); #0f0f10 is 5.35:1 on the fill, 6.86:1 on hover and 4.66:1
-     on pressed, and keeps the brand fill exactly. */
-  --rx-accent: #b25cff;
-  --rx-accent-hover: #c07bff;
-  --rx-accent-pressed: #a94aff;
+  /* Colour: accent. The approved accent places only (cta buttons, the "+"
+     on the new-project card). Labels on the accent are near-black #0f0f10. */
+  --rx-accent: #f2f2f2;
+  --rx-accent-hover: #ffffff;
+  --rx-accent-pressed: #e0e0e0;
   --rx-on-accent: #0f0f10;
 
   /* Colour: gold. The Pro colour, used only by the Upgrade to Pro button. It is

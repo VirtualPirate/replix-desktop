@@ -35,8 +35,8 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
 export async function startDbSync(api: ReplixApi, store: Store) {
   const [db, tracks] = await Promise.all([api.db.load(), api.music.list()]);
   // Demos saved before effort existed run at High (DEFAULT_EFFORT; this file has no runtime imports); before style
-  // existed, every demo was a walkthrough (DEFAULT_STYLE).
-  // Options saved before the frame rate existed were rendered at 30 fps (new demos start at 60).
+  // existed, every demo was a walkthrough.
+  // Options saved before the frame rate existed were rendered at 30 fps (the default for new demos too).
   const fps = <T extends { options: Options }>(x: T): T => (x.options.fps ? x : { ...x, options: { ...x.options, fps: 30 } });
   const demos = db.demos.map(
     (d): Demo =>

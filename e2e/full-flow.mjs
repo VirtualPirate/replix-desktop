@@ -238,7 +238,7 @@ const run = {
     check("toolbar reads Draft", /Draft/.test(await toolbarTag()));
     const texts = [];
     for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom"]) texts.push(await pillText(n));
-    check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 60 fps | Auto zoom On", texts.join(" | "));
+    check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     check("effort menu shows High (High effort to screen readers), right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High"
@@ -299,6 +299,8 @@ const run = {
 
   async v1() {
     await openDemo();
+    // New demos start on Polished; the main demo is a walkthrough so the rest of the suite covers that skill (the style phase covers Polished).
+    await chat().getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: "Walkthrough", exact: true }).click();
     await composer().fill(PROMPT1);
     await sendButton().click();
     await until(async () => /Making v1/.test(await chat().innerText()), { timeout: 10_000, what: "Making v1" });
@@ -327,7 +329,7 @@ const run = {
     const p = ffprobe(v.video);
     const vs = p.streams.find((s) => s.codec_type === "video");
     check("v1 is 1920×1080 with an audio track", vs.width === 1920 && vs.height === 1080 && p.streams.some((s) => s.codec_type === "audio"), JSON.stringify(p.streams.map((s) => `${s.codec_type}:${s.width ?? ""}`)));
-    check("v1 is 60 fps", vs.r_frame_rate === "60/1", vs.r_frame_rate);
+    check("v1 is 30 fps", vs.r_frame_rate === "30/1", vs.r_frame_rate);
     check("toolbar reads v1", /\bv1\b/.test(await toolbarTag()));
     check("thread has the version card", /v1 is ready/.test(await chat().innerText()));
     check("preview header: Export…", await preview().getByRole("button", { name: "Export…" }).isEnabled());
@@ -438,8 +440,8 @@ const run = {
     const n = runs().length;
     await tab("Video");
     await tools().getByRole("radiogroup", { name: "Format" }).getByRole("radio", { name: "9:16" }).click();
-    await tools().getByRole("radiogroup", { name: "Frame rate" }).getByRole("radio", { name: "30 fps" }).click();
-    check("Frame rate pill reads 30 fps and is yellow", (await pillText("Frame rate")) === "Frame rate 30 fps" && (await yellow("Frame rate")), await pillText("Frame rate"));
+    await tools().getByRole("radiogroup", { name: "Frame rate" }).getByRole("radio", { name: "60 fps" }).click();
+    check("Frame rate pill reads 60 fps and is yellow", (await pillText("Frame rate")) === "Frame rate 60 fps" && (await yellow("Frame rate")), await pillText("Frame rate"));
     await tab("Captions");
     await tools().getByRole("switch", { name: "Show captions" }).click();
     check("Captions pill reads Off and is yellow", (await pillText("Captions")) === "Captions Off" && (await yellow("Captions")));
@@ -458,7 +460,7 @@ const run = {
     const v = latest(d);
     const vs = ffprobe(v.video).streams.find((s) => s.codec_type === "video");
     check("the 9:16 version is 1080×1920", vs.width === 1080 && vs.height === 1920, `${vs.width}×${vs.height}`);
-    check("the 30 fps version is 30 fps", vs.r_frame_rate === "30/1", vs.r_frame_rate);
+    check("the 60 fps version is 60 fps", vs.r_frame_rate === "60/1", vs.r_frame_rate);
     check("the render reused the latest index.html", readFileSync(v.html, "utf8") === readFileSync(latest(before).html, "utf8"));
     check("the render carried its assets/", pageAssets(v.html).length === 1 && pageAssets(v.html).every(([, ok]) => ok), JSON.stringify(pageAssets(v.html)));
     check("Send cleared the yellow pills; pills stay", !(await yellow("Captions")) && !(await yellow("Format")) && (await pillText("Format")) === "Format 9:16");
@@ -824,19 +826,19 @@ const run = {
       return x && !(await jobsRunning()) && x.chat.at(-1)?.role !== "run" && x;
     }, { timeout: 3 * 60_000, every: 700, what });
 
-    // 1: a new demo shows the cards, Walkthrough picked; a pick survives leaving the page.
+    // 1: a new demo shows the cards, Polished picked; a pick survives leaving the page.
     const pickedId = await newDemo();
     await shot("21-style-new");
     check("new demo: the line asks to pick a style", (await chat().innerText()).includes("What video do you want? Pick a style, then describe what it should show."));
-    check("new demo: three style cards, Walkthrough checked", (await cards().getByRole("radio").count()) === 3 && (await checked()) === "Walkthrough", await checked());
-    check("new demo: only the checked card is a Tab stop", (await card("Walkthrough").getAttribute("tabindex")) === "0" && (await card("Polished walkthrough").getAttribute("tabindex")) === "-1");
-    await card("Walkthrough").focus();
-    await page.keyboard.press("ArrowDown");
-    check("arrow keys move and pick", (await checked()) === "Polished walkthrough" && (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Polished walkthrough");
-    await card("Polished walkthrough").click();
+    check("new demo: three style cards, Polished checked (the default style)", (await cards().getByRole("radio").count()) === 3 && (await checked()) === "Polished walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "polished", await checked());
+    check("new demo: only the checked card is a Tab stop", (await card("Polished walkthrough").getAttribute("tabindex")) === "0" && (await card("Walkthrough").getAttribute("tabindex")) === "-1");
+    await card("Polished walkthrough").focus();
+    await page.keyboard.press("ArrowUp");
+    check("arrow keys move and pick", (await checked()) === "Walkthrough" && (await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "Walkthrough");
+    await card("Walkthrough").click();
     await projectPage();
     await open(pickedId);
-    check("a picked style survives leaving the demo", (await checked()) === "Polished walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "polished", await checked());
+    check("a picked style survives leaving the demo", (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
 
     // 1b: the composer's Style control and its menu; the browser (Browse, ⌘/); a star puts a Favourites section in the menu.
     const styleMenu = () => page.getByRole("menu", { name: /^Style: / });
@@ -844,16 +846,15 @@ const run = {
     const styles = () => browser().getByRole("radiogroup", { name: "Styles" }).getByRole("radio");
     const favorites = async () => (await db()).settings.favoriteStyles;
     const shortcut = /(Ctrl\+\/|⌘\/)$/;
-    check("the composer's Style control reads Polished, first in the bar",
-      (await styleButton().getAttribute("aria-label")) === "Style: Polished" && (await styleButton().innerText()).trim() === "Polished"
+    check("the composer's Style control reads Walkthrough, first in the bar",
+      (await styleButton().getAttribute("aria-label")) === "Style: Walkthrough" && (await styleButton().innerText()).trim() === "Walkthrough"
         && /^Model: /.test(await styleButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label") ?? "")));
     await styleButton().click();
     await shot("21b-style-menu");
     const menuText = (await styleMenu().innerText()).trim();
     check("Style menu, no favourites: Recent (Walkthrough), the star note, then Browse all 10 styles… with its shortcut",
       /^Recent\s+Walkthrough\s+Clicks through the flow in your app, step by step\.\s+Star a style in the browser to keep it at the top here\.\s+Browse all 10 styles…/.test(menuText) && shortcut.test(menuText), menuText.replace(/\n/g, " | "));
-    await page.getByRole("menuitemradio", { name: /^Walkthrough/ }).click();
-    check("the Style menu picks a style", (await styleButton().getAttribute("aria-label")) === "Style: Walkthrough" && (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
+    await page.keyboard.press("Escape");
     await chat().getByRole("button", { name: "Browse all 10 styles", exact: true }).click();
     await browser().waitFor();
     await shot("21c-style-browser");
@@ -869,7 +870,11 @@ const run = {
     check("the star puts a Favourites section at the top of the Style menu, no note",
       /^Favourites\s+Polished walkthrough\s+The same flow[^\n]*\s+Recent\s+Walkthrough[\s\S]*Browse all 10 styles…/.test(favText) && !favText.includes("Star a style")
         && (await page.getByRole("menuitemradio", { checked: true }).count()) === 1 && /^Polished walkthrough/.test((await page.getByRole("menuitemradio", { checked: true }).innerText()).trim()), favText.replace(/\n/g, " | "));
-    await page.keyboard.press("Escape");
+    await page.getByRole("menuitemradio", { name: /^Walkthrough/ }).click();
+    check("the Style menu picks a style", (await styleButton().getAttribute("aria-label")) === "Style: Walkthrough" && (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
+    await styleButton().click();
+    await page.getByRole("menuitemradio", { name: /^Polished walkthrough/ }).click();
+    check("the Favourites row picks Polished again", (await styleButton().getAttribute("aria-label")) === "Style: Polished" && (await checked()) === "Polished walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "polished", await checked());
     await composer().press("ControlOrMeta+/"); // ⌘/ on macOS
     check("Ctrl+/ (⌘/) opens the browser", await browser().waitFor({ timeout: 2000 }).then(() => true, () => false));
     // Unstarred again, so the phase can run again on this profile.
@@ -911,26 +916,26 @@ const run = {
     await shot("24-style-project");
 
     // 4: a failed v1 brings the cards back; Try again uses the style picked now.
-    const polishedId = await newDemo();
+    const retriedId = await newDemo();
     writeFileSync(failOnce, "");
     n = runs().length;
     await composer().fill(PROMPT1);
     await sendButton().click();
     await until(async () => (await chat().getByRole("button", { name: "Try again" }).count()) > 0, { timeout: 60_000, what: "error card" });
     await shot("25-style-failed");
-    check("the failed v1 ran the walkthrough skill", runs().at(-1)?.prompt.startsWith("/create-product-demo-video "), runs().at(-1)?.prompt);
+    check("the failed v1 ran the default style's skill (polished)", runs().at(-1)?.prompt.startsWith("/create-polished-demo-video "), runs().at(-1)?.prompt);
     const text = await chat().innerText();
-    check("after a failed v1: the cards are back, labelled Style, Walkthrough checked", (await cards().isVisible()) && (await checked()) === "Walkthrough" && /Couldn.t make v1\.[\s\S]*Try again[\s\S]*Style\s+Polished walkthrough/.test(text));
+    check("after a failed v1: the cards are back, labelled Style, Polished checked", (await cards().isVisible()) && (await checked()) === "Polished walkthrough" && /Couldn.t make v1\.[\s\S]*Try again[\s\S]*Style\s+Polished walkthrough/.test(text));
     const order = await cards().getByRole("radio").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
     check("the cards suggest the recent styles first: Polished walkthrough (just made), Walkthrough, then Launch video", order.join() === "Polished walkthrough,Walkthrough,Launch video", order.join());
     check("after a failed v1: the opening line isn't repeated", text.split("What video do you want?").length === 2);
-    await card("Polished walkthrough").click();
+    await card("Walkthrough").click();
     n = runs().length;
     await chat().getByRole("button", { name: "Try again" }).click();
     r = await nextRun(n);
-    check("Try again runs the style picked now: /create-polished-demo-video", r.prompt.startsWith("/create-polished-demo-video ") && r.job?.style === "polished", r.prompt);
-    const p = await idleUntil(polishedId, "polished v1");
-    check("polished v1 is made", p.versions.length === 1 && p.style === "polished", p.chat.at(-1)?.text ?? "");
+    check("Try again runs the style picked now: /create-product-demo-video", r.prompt.startsWith("/create-product-demo-video ") && r.job?.style === "walkthrough", r.prompt);
+    const p = await idleUntil(retriedId, "walkthrough v1");
+    check("walkthrough v1 is made", p.versions.length === 1 && p.style === "walkthrough", p.chat.at(-1)?.text ?? "");
 
     // 4b: a launch video runs its own skill; its page moves its own camera, so its Video tab has no Auto zoom switch.
     const launchId = await newDemo();
@@ -1107,7 +1112,7 @@ const run = {
 
     // The project goes back to its one demo (menus counts them).
     await projectPage();
-    for (const id of [pickedId, polishedId, launchId, spotlightId, neonId, airyId, auroraId, haloId, kineticId, skyId]) {
+    for (const id of [pickedId, retriedId, launchId, spotlightId, neonId, airyId, auroraId, haloId, kineticId, skyId]) {
       const name = (await db()).demos.find((x) => x.id === id).name;
       await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();

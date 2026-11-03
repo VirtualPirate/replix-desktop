@@ -41,8 +41,8 @@ desktop/
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
-- **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
-  `polished`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
+- **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `polished` (default; every new demo starts there),
+  `walkthrough`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
@@ -280,7 +280,7 @@ new demo and pick <Full name>."; a render option request names the option in the
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point (Codex: …/v2/work/index.html)
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
-  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 60, "autoZoom": true, … },   // info only
+  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, … },   // info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl
@@ -365,7 +365,7 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
   clock replaces timers, `requestAnimationFrame`, `Date` and `performance.now`, drives every Web Animation's
   `currentTime` (CSS transitions and animations included) and tweens smooth scrolls.
 - **Pipeline**: pass 1 plays the page on the virtual clock to the end → timeline; pass 2 steps it frame by frame
-  at the options' frame rate (`fps`: 30 or 60, default 60), applies zoom and captions, captures each frame
+  at the options' frame rate (`fps`: 30 or 60, default 30), applies zoom and captions, captures each frame
   (marker row → `paint` bitmap) into ffmpeg (H.264, yuv420p, faststart); one extra clean capture at the first caption → `thumb.jpg` and `frame.jpg`. Audio: one
   Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
   read from the wav header), the music bed with ducking under the voice, click sounds and the page's `sfx` cues; mixed and muxed. Voice is

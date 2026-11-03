@@ -58,7 +58,7 @@ export const STYLES: { id: Style; label: string; short: string; description: str
   { id: "kinetic", label: "Kinetic tour", short: "Kinetic", description: "A feature tour in kinetic type: headlines that build word by word over your screens in 3D, on white with dark interludes.", purpose: "Explainer", bestFor: "Product pages, sales demos", length: "50–80 s" },
   { id: "sky", label: "Sky story", short: "Sky", description: "A calm story told in words: typed lines on white, your brand rises over the clouds, your screens float up close.", purpose: "Explainer", bestFor: "Landing pages, sales decks", length: "45–70 s" },
 ];
-export const DEFAULT_STYLE: Style = "walkthrough";
+export const DEFAULT_STYLE: Style = "polished";
 
 /** Download needs an email verified on this computer (a magic link: main/verify.ts, components/workspace/verify-email.tsx). */
 export const VERIFY_EMAIL_TO_DOWNLOAD = false;
@@ -122,7 +122,7 @@ export const DEFAULT_OPTIONS: Options = {
   captionColor: "#ffffff",
   length: null,
   format: "16:9",
-  fps: 60,
+  fps: 30,
   autoZoom: true,
 };
 
