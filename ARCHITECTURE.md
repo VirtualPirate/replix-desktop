@@ -37,7 +37,7 @@ desktop/
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
   versions), the agents' CLIs (`cli`: Claude Code, `codex`), the remembered model and effort, the default track
   (`defaultMusic`), the starred styles (`favoriteStyles`) and the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
-  saved). It is the single writer of project/demo rows: `lib/db-sync.ts`
+  saved; `framePicked`: demos whose Frame was picked, for the preview's sample still, not saved). It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
@@ -45,6 +45,13 @@ desktop/
   `walkthrough`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
+- **Frame** (`Options.frame`, `FRAMES` and `DEFAULT_FRAME` in `src/shared/options.ts`): the chrome around the app in
+  the video, `none`, `browser`, `window` or `laptop`. Optional, so options saved before frames stay valid: read it
+  with `frameOf` (missing: the style's default, `browser` for polished, `none` for every other style). A new demo
+  starts on its style's default and `setStyle` resets it. The laptop is off in 9:16 (`frameFits`): an edit that
+  leaves it there switches to the style's default and turns the Frame pill yellow. Like `length` it changes the page.
+  Its pill is the composer's last (`OPTION_KEYS`: voice, music, captions, length, format, fps, autoZoom, frame); a
+  message sent before frames has no Frame pill.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
   (`CLAUDE_MODELS`: Fable 5.1, Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
   (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
@@ -115,7 +122,9 @@ library is fine), else it throws `This track was removed from your music. Pick a
 `PRAGMA user_version` is the schema version. `db/migrations.ts` is an ordered array of SQL strings; on open, every
 migration with index ≥ user_version runs in a transaction and bumps user_version. Add a migration to change the
 schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs);
-migration 3 added `music`.
+migration 3 added `music`; migration 4 set `options.frame` to `browser` on walkthrough and polished demos with a
+version and no frame (one saved before `style` existed is a walkthrough), the bar their pages were made with; their
+messages' and versions' options keep none.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
@@ -188,7 +197,7 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 
 | Job | When | What |
 |---|---|---|
-| `make` | the message has text, the Length pill is yellow, or there is no version yet | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
+| `make` | the message has text, the Length or Frame pill is yellow, or there is no version yet (`runKind` in `src/shared/options.ts`) | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
 | `render` | only other pills are yellow | no agent: the latest `index.html` and its `assets/` copied to `v<N>/` and rendered with the new options |
 | `export` | Export… › 4K | the version's `index.html` rendered at twice its size into `v<N>/4k/` (once per version), copied to the picked file |
 
@@ -273,14 +282,15 @@ new demo and pick <Full name>."; a render option request names the option in the
 ```jsonc
 {
   "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | aurora | halo | kinetic | sky: the skill running
-  "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
+  "prompt": "Add a closing screen with the pricing page.",   // "" when only Length or Frame changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
   "previous": "/…/demos/<d>/v1/index.html",                  // the latest version; absent for v1
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point (Codex: …/v2/work/index.html)
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
-  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, … },   // info only
+  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, "frame": "browser", … },
+                                                              // frame: the page's chrome (absent: saved before frames, the style's default); the rest info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl
@@ -343,7 +353,7 @@ The same Electron binary runs headless as a CLI when started with `--replix-rend
 A packaged app has no `<app>`: `<binary> --no-sandbox --replix-render …`, and `resources/` is
 `process.resourcesPath`. `video` writes `video.mp4`, `thumb.jpg`, `frame.jpg` and prints
 `{"video","thumb","frame","duration","caption"}`; `--options` (an `Options` JSON) carries format, frame rate,
-captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`); `--scale 2` renders at twice the format's size
+captions, voice, music and zoom (defaults: `DEFAULT_OPTIONS`; a `frame` passes and is ignored: the page draws it); `--scale 2` renders at twice the format's size
 each way (4K: 3840×2160 for 16:9, the stage rasterized at that size, not upscaled; about 3× the time). A bundled
 `music` id resolves through `TRACKS`; a user track's (`u-…`) needs `--music` (its file) and `--music-lufs` (its
 loudness), which `renderInChild` adds from the track's row (this process has its own userData, no DB): without them

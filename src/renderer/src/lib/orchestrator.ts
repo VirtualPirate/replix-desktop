@@ -2,7 +2,7 @@
 // Job events are applied to the store in lib/jobs.ts by runId, so a reload
 // never loses a result.
 import { create } from "zustand";
-import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
+import { VERIFY_EMAIL_TO_DOWNLOAD, runKind } from "@shared/options";
 import type { Demo } from "@shared/types";
 import { api } from "./api";
 import { exportingNow, lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
@@ -47,7 +47,7 @@ function stopFailed(runId: string, e: unknown) {
   useToast.getState().show(`Couldn't stop this: ${reason(e)}`);
 }
 
-/** Text, a yellow Length or no version yet: the model's agent makes the next version. Otherwise the latest is rendered again with the new options. */
+/** A `make` job (the model's agent writes the next version) or a `render` job of the latest version: runKind. */
 async function run(demoId: string, messageId: string) {
   const d = demoOf(demoId);
   const p = st().projects.find((x) => x.id === d?.projectId);
@@ -55,7 +55,7 @@ async function run(demoId: string, messageId: string) {
   const m = d?.chat[at] as UserMessage | undefined;
   if (!d || !p || m?.role !== "user") return;
   const latest = d.versions.at(-1);
-  const kind = latest && !m.text && !m.changed.includes("length") ? "render" : "make";
+  const kind = runKind(!!latest, m.text, m.changed);
   const version = (latest?.number ?? 0) + 1;
   const runId = st().startRun(demoId, kind, version, m.id);
   const base = { projectId: p.id, demoId, runId, version, options: m.options };

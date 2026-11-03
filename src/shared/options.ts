@@ -1,5 +1,5 @@
-// Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills).
-import type { Agent, CaptionPreset, Cli, Effort, Fps, Model, ModelInfo, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
+// Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills, the run kind).
+import type { Agent, CaptionPreset, Cli, Effort, Fps, Frame, Model, ModelInfo, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
 
 /** The agents Replix can run: `bin` is the CLI it looks for, `install` the command that installs it. */
 export const AGENTS: { id: Agent; name: string; bin: string; install: string }[] = [
@@ -90,7 +90,24 @@ export const isUserTrack = (m: Music): m is `u-${string}` => m.startsWith("u-");
 export const isMusic = (v: unknown): v is Music => TRACKS.some((t) => t.id === v) || (typeof v === "string" && USER_TRACK.test(v));
 
 /** One composer pill per key, in tab order. */
-export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "fps", "autoZoom"];
+export const OPTION_KEYS: OptionKey[] = ["voice", "music", "captions", "length", "format", "fps", "autoZoom", "frame"];
+
+/** The chrome around the app in the video (Tools › Video › Frame). */
+export const FRAMES: { id: Frame; label: string; description: string }[] = [
+  { id: "none", label: "None", description: "Your app fills the video, with nothing around it." },
+  { id: "browser", label: "Browser", description: "A browser window with traffic lights and an address bar." },
+  { id: "window", label: "App window", description: "A desktop window with a title bar and no address bar." },
+  { id: "laptop", label: "Laptop", description: "Your app on a laptop screen. Needs a wide video." },
+];
+/** What a demo of each style starts on, and what options saved without a `frame` mean. */
+export const DEFAULT_FRAME: Record<Style, Frame> = { walkthrough: "none", polished: "browser", launch: "none", spotlight: "none", neon: "none", airy: "none", aurora: "none", halo: "none", kinetic: "none", sky: "none" };
+export const frameOf = (o: Pick<Options, "frame">, style: Style): Frame => o.frame ?? DEFAULT_FRAME[style];
+/** The laptop needs a wide video: it is off in 9:16. */
+export const frameFits = (frame: Frame, format: VideoFormat) => !(frame === "laptop" && format === "9:16");
+
+/** Text, a yellow Length or Frame (both change the page) or no version yet: the agent makes the next version. Otherwise
+ *  the latest is rendered again with the new options. */
+export const runKind = (hasVersion: boolean, text: string, changed: OptionKey[]) => (hasVersion && !text && !changed.includes("length") && !changed.includes("frame") ? "render" : "make");
 
 export const FORMATS: VideoFormat[] = ["16:9", "9:16", "1:1"];
 /** Output size per format. */
@@ -168,6 +185,8 @@ export function checkOptions(v: unknown): Options {
   num("captionX", -50, 50);
   num("captionY", -50, 50);
   if (o.length !== null && !(Number.isInteger(o.length) && (o.length as number) >= LENGTH_MIN && (o.length as number) <= LENGTH_MAX)) bad("length");
+  // `frame` may be missing (options saved before frames existed). It isn't in DEFAULT_OPTIONS, so it goes on by hand.
+  if (o.frame !== undefined) oneOf("frame", FRAMES.map((x) => x.id));
   // Only known keys go on.
-  return Object.fromEntries(Object.keys(DEFAULT_OPTIONS).map((k) => [k, o[k]])) as Options;
+  return { ...Object.fromEntries(Object.keys(DEFAULT_OPTIONS).map((k) => [k, o[k]])), ...(o.frame !== undefined ? { frame: o.frame } : {}) } as Options;
 }

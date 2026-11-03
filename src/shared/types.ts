@@ -30,7 +30,10 @@ export type CaptionStyle = {
   captionColor: string;
 };
 
-/** The Tools panel. Only `length` changes the agent's HTML; the rest apply at render time. */
+/** The chrome around the app in the video. */
+export type Frame = "none" | "browser" | "window" | "laptop";
+
+/** The Tools panel. Only `length` and `frame` change the agent's HTML; the rest apply at render time. */
 export type Options = CaptionStyle & {
   voice: Voice;
   music: Music;
@@ -39,10 +42,12 @@ export type Options = CaptionStyle & {
   format: VideoFormat;
   fps: Fps;
   autoZoom: boolean;
+  /** Optional so options saved before frames existed stay valid; read it with `frameOf`. */
+  frame?: Frame;
 };
 
 /** One composer pill per key, in tab order. */
-export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom";
+export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "fps" | "autoZoom" | "frame";
 
 /** The coding agent that writes a version: Claude Code or Codex. A demo's model decides which one runs. */
 export type Agent = "claude" | "codex";

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_FRAME, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, frameFits, frameOf, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
 import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserTrack } from "@shared/types";
 import { api } from "./api";
 
@@ -36,6 +36,8 @@ type State = {
   tracks: UserTrack[];
   /** Files being added to the user's music, and failed ones until dismissed. Not saved. */
   imports: MusicImport[];
+  /** Demos whose Frame the user has picked (even to the value it had): their preview shows the sample still before v1. Not saved. */
+  framePicked: Id[];
   /** The track new demos start with (Make default); null = DEFAULT_OPTIONS.music. See defaultMusic(). */
   defaultMusic: Music | null;
   /** The styles starred in the style browser: at the top of the Style menu. */
@@ -60,9 +62,9 @@ type State = {
   setModel: (id: Id, model: Model) => void;
   /** Also becomes the effort of the next new demo. */
   setEffort: (id: Id, effort: Effort) => void;
-  /** Only while the demo has no version and no run in progress. New demos always start at the default. */
+  /** Only while the demo has no version and no run in progress. New demos always start at the default. The frame goes back to the new style's default. */
   setStyle: (id: Id, style: Style) => void;
-  /** A Tools edit: `key`'s pill turns yellow until the next Send, even if the value is set back. */
+  /** A Tools edit: `key`'s pill turns yellow until the next Send, even if the value is set back. Format 9:16 on the Laptop frame falls back to the style's frame, and that pill turns yellow too. */
   setOptions: (id: Id, patch: Partial<Options>, key: OptionKey) => void;
 
   /** Send: the message carries every option and the yellow pills, which clear; before v1, the style too; any reference images. */
@@ -174,7 +176,7 @@ export const useStore = create<State>()((set, get) => {
     model: startModel(),
     effort: get().effort ?? DEFAULT_EFFORT,
     style: DEFAULT_STYLE,
-    options: { ...DEFAULT_OPTIONS, music: defaultMusic(get()) },
+    options: { ...DEFAULT_OPTIONS, music: defaultMusic(get()), frame: DEFAULT_FRAME[DEFAULT_STYLE] },
     changed: [],
     tab: "audio",
     chat: [],
@@ -223,6 +225,7 @@ export const useStore = create<State>()((set, get) => {
     stopping: [],
     tracks: [],
     imports: [],
+    framePicked: [],
     defaultMusic: null,
     favoriteStyles: [],
     connectCli: (found) => set({ cli: found.claude, codex: found.codex }),
@@ -282,15 +285,23 @@ export const useStore = create<State>()((set, get) => {
       patch(id, () => ({ effort }));
     },
 
-    setStyle: (id, style) => patch(id, (d) => (d.versions.length || pendingRun(d) || d.style === style ? {} : { style })),
+    setStyle: (id, style) =>
+      patch(id, (d) => (d.versions.length || pendingRun(d) || d.style === style ? {} : { style, options: { ...d.options, frame: DEFAULT_FRAME[style] } })),
 
     // Picking the value that's already set isn't an edit.
-    setOptions: (id, change, key) =>
-      patch(id, (d) =>
-        Object.entries(change).every(([k, v]) => d.options[k as keyof Options] === v)
-          ? {}
-          : { options: { ...d.options, ...change }, changed: d.changed.includes(key) ? d.changed : [...d.changed, key] },
-      ),
+    setOptions: (id, change, key) => {
+      // Any pick counts, even of the frame it already has (the sample still shows the choice).
+      if (key === "frame") set((s) => (s.framePicked.includes(id) ? {} : { framePicked: [...s.framePicked, id] }));
+      patch(id, (d) => {
+        if (Object.entries(change).every(([k, v]) => d.options[k as keyof Options] === v)) return {};
+        const options = { ...d.options, ...change };
+        // The Laptop needs a wide video: 9:16 switches to the style's frame, and the pill says so.
+        const fellBack = !frameFits(frameOf(options, d.style), options.format);
+        if (fellBack) options.frame = DEFAULT_FRAME[d.style];
+        const changed = [...new Set<OptionKey>([...d.changed, key, ...(fellBack ? (["frame"] as const) : [])])];
+        return { options, changed };
+      });
+    },
 
     addUserMessage: (id, text, images = []) => {
       const d = find(id);

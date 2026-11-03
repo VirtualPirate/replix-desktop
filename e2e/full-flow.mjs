@@ -237,8 +237,8 @@ const run = {
     check("a new project opens its first demo", true, page.url());
     check("toolbar reads Draft", /Draft/.test(await toolbarTag()));
     const texts = [];
-    for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom"]) texts.push(await pillText(n));
-    check("7 pills with the defaults", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On", texts.join(" | "));
+    for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom", "Frame"]) texts.push(await pillText(n));
+    check("8 pills with the defaults (a new demo is Polished: Frame Browser)", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On | Frame Browser", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     check("effort menu shows High (High effort to screen readers), right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High"
@@ -301,6 +301,7 @@ const run = {
     await openDemo();
     // New demos start on Polished; the main demo is a walkthrough so the rest of the suite covers that skill (the style phase covers Polished).
     await chat().getByRole("radiogroup", { name: "Style" }).getByRole("radio", { name: "Walkthrough", exact: true }).click();
+    check("picking Walkthrough before v1 resets the frame to its default: Frame None", (await pillText("Frame")) === "Frame None", await pillText("Frame"));
     await composer().fill(PROMPT1);
     await sendButton().click();
     await until(async () => /Making v1/.test(await chat().innerText()), { timeout: 10_000, what: "Making v1" });
@@ -360,7 +361,7 @@ const run = {
     const r = runs();
     check("v1 ran Claude once with the full model id", r.length === 1 && r[0].model === "claude-opus-5-5", r.map((x) => x.model).join(","));
     check("v1 ran Claude with --effort high", effortArg(r[0]) === "high", JSON.stringify(r[0]?.argv));
-    check("v1 job.json: prompt, no history, no previous, length null", r[0]?.job?.prompt === PROMPT1 && r[0].job.history.length === 0 && !r[0].job.previous && r[0].job.length === null);
+    check("v1 job.json: prompt, no history, no previous, length null, frame none", r[0]?.job?.prompt === PROMPT1 && r[0].job.history.length === 0 && !r[0].job.previous && r[0].job.length === null && r[0].job.options.frame === "none", JSON.stringify(r[0]?.job?.options?.frame));
   },
 
   async v2() {

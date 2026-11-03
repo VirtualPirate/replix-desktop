@@ -1,11 +1,11 @@
-// Runnable self-check for the database: `npm run check:db`.
+// Runnable self-check for the database, and the option rules of the rows it stores: `npm run check:db`.
 // Bundles with esbuild and runs under Electron's Node (ELECTRON_RUN_AS_NODE=1).
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Demo, Project, UserTrack } from "@shared/types";
-import { DEFAULT_OPTIONS } from "../../shared/options";
+import { DEFAULT_OPTIONS, checkOptions, frameFits, frameOf, runKind } from "../../shared/options";
 import { closeDb, dropUnusedMusic, getMusic, listMusic, load, migrate, openDb, putMusic, save } from "./index";
 import { migrations } from "./migrations";
 
@@ -39,6 +39,17 @@ const demo: Demo = {
 };
 
 try {
+  // `frame` is optional: options saved before frames validate and have none, a given one is kept, a bad one refused.
+  assert.equal("frame" in checkOptions(DEFAULT_OPTIONS), false);
+  assert.equal(checkOptions({ ...DEFAULT_OPTIONS, frame: "laptop" }).frame, "laptop");
+  for (const frame of ["phone", null]) assert.throws(() => checkOptions({ ...DEFAULT_OPTIONS, frame }), { message: "Invalid option frame" });
+  assert.equal(frameOf(DEFAULT_OPTIONS, "walkthrough"), "none");
+  assert.equal(frameOf(DEFAULT_OPTIONS, "polished"), "browser");
+  assert.equal(frameOf({ frame: "window" }, "polished"), "window");
+  assert.ok(!frameFits("laptop", "9:16") && frameFits("laptop", "16:9") && frameFits("browser", "9:16"));
+  // A Send makes a page (agent) with text, a yellow Length or Frame, or no version yet; else it renders the latest.
+  assert.deepStrictEqual([runKind(false, "", []), runKind(true, "", ["voice"]), runKind(true, "", ["length"]), runKind(true, "", ["frame"]), runKind(true, "tweak", ["voice"])], ["make", "render", "make", "make", "make"]);
+
   // Fresh DB: every migration runs.
   const fresh = join(dir, "fresh.db");
   openDb(fresh);
@@ -46,9 +57,9 @@ try {
   save({ projects: { upsert: [project] }, demos: { upsert: [demo] }, settings });
   assert.deepStrictEqual(load(), { projects: [project], demos: [demo], settings });
 
-  // An upsert replaces the whole demo; a copy may reuse message ids.
+  // An upsert replaces the whole demo; a copy may reuse message ids; a frame round-trips.
   const edited: Demo = { ...demo, chat: demo.chat.slice(0, 2), versions: [], changed: [] };
-  const copy: Demo = { ...demo, id: "d2", createdAt: 1200 };
+  const copy: Demo = { ...demo, id: "d2", createdAt: 1200, options: { ...options, frame: "window" } };
   save({ demos: { upsert: [edited, copy] }, settings: { cli: null } });
   assert.deepStrictEqual(load().demos, [edited, copy]);
   assert.deepStrictEqual(load().settings, { cli: null, codex: settings.codex, model: "gpt-5.6-sol", effort: "low", defaultMusic: "u-abc-1", favoriteStyles: ["launch", "walkthrough"] });
@@ -126,6 +137,22 @@ try {
   assert.equal(userVersion(upgraded), migrations.length);
   assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings"]);
   upgraded.close();
+
+  // Migration 4, on demos saved before frames: a walkthrough or polished one with a version gets "browser" (its pages
+  // have a browser bar), so does one saved before styles (a walkthrough); one without a version, and other styles,
+  // get none. Only the demo's options change: its messages' and versions' stay as they were.
+  const framed = join(dir, "framed.db");
+  const v3 = new DatabaseSync(framed);
+  migrate(v3, migrations.slice(0, 3));
+  v3.prepare("INSERT INTO projects (id, data) VALUES (?, ?)").run(project.id, JSON.stringify(project));
+  const rows: Record<string, Partial<Demo>> = { w: { style: "walkthrough" }, p: { style: "polished" }, old: { style: undefined }, w0: { style: "walkthrough", versions: [] }, a: { style: "aurora" } };
+  for (const [id, x] of Object.entries(rows)) v3.prepare("INSERT INTO demos (id, project_id, data) VALUES (?, ?, ?)").run(id, project.id, JSON.stringify({ ...demo, id, ...x }));
+  v3.close();
+  openDb(framed);
+  const after = load().demos;
+  assert.deepStrictEqual(after.map((d) => [d.id, d.options.frame]), [["w", "browser"], ["p", "browser"], ["old", "browser"], ["w0", undefined], ["a", undefined]]);
+  assert.deepStrictEqual(after[0], { ...demo, id: "w", style: "walkthrough", options: { ...options, frame: "browser" } });
+  closeDb();
 
   console.log("db.check: ok");
 } finally {

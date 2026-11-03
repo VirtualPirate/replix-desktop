@@ -2,8 +2,8 @@ import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Lock, Sparkle, SquaresFour, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, IMAGE_TYPES, OPTION_KEYS, SIZES, STYLES, agentModels, agentOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
-import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, ToolsTab } from "@shared/types";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, FRAMES, IMAGE_TYPES, OPTION_KEYS, SIZES, STYLES, agentModels, agentOf, frameOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
+import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
 import { WIDE, useMedia } from "@/lib/use-media";
@@ -28,7 +28,7 @@ import { StyleBrowser, StyleMenu, StylePicture, styleOf, suggestedStyles } from 
 /* ---------- pills ---------- */
 
 /** Each option's pill: its name, the Tools tab it opens and its value as the pill reads it. */
-const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options) => string }> = {
+const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options, style: Style) => string }> = {
   voice: { name: "Voice", tab: "audio", value: (o) => voiceName(o.voice) },
   // A user track by its name. Names change only on the Music page, which this page isn't mounted with.
   music: { name: "Music", tab: "audio", value: (o) => musicName(o.music, useStore.getState().tracks) },
@@ -37,23 +37,24 @@ const PILLS: Record<OptionKey, { name: string; tab: ToolsTab; value: (o: Options
   format: { name: "Format", tab: "video", value: (o) => o.format },
   fps: { name: "Frame rate", tab: "video", value: (o) => `${o.fps} fps` },
   autoZoom: { name: "Auto zoom", tab: "video", value: (o) => (o.autoZoom ? "On" : "Off") },
+  frame: { name: "Frame", tab: "video", value: (o, style) => FRAMES.find((f) => f.id === frameOf(o, style))?.label ?? "None" },
 };
 
 const PILL = "inline-flex h-(--rx-control-md) max-w-full items-center gap-2xs whitespace-nowrap rounded-pill border bg-surface px-sm text-footnote";
 const pill = (changed: boolean) => cn(PILL, changed ? "border-changed" : "border-border");
 
 /** "Length: 60s", plus ", changed" for screen readers when it's yellow. */
-const pillLabel = (k: OptionKey, o: Options, changed: boolean) => `${PILLS[k].name}: ${PILLS[k].value(o)}${changed ? ", changed" : ""}`;
+const pillLabel = (k: OptionKey, o: Options, style: Style, changed: boolean) => `${PILLS[k].name}: ${PILLS[k].value(o, style)}${changed ? ", changed" : ""}`;
 
 /** The pill's text. `label` (a sent pill has no aria-label of its own) replaces it for screen readers. */
-function PillText({ k, o, label }: { k: OptionKey; o: Options; label?: string }) {
+function PillText({ k, o, style, label }: { k: OptionKey; o: Options; style: Style; label?: string }) {
   return (
     <>
       <span aria-hidden={!!label} className="text-subtle">
         {PILLS[k].name}
       </span>
       <span aria-hidden={!!label} className="min-w-0 truncate">
-        {PILLS[k].value(o)}
+        {PILLS[k].value(o, style)}
       </span>
       {label ? <span className="sr-only">{label}</span> : null}
     </>
@@ -291,9 +292,10 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
                 <span className="sr-only">Style: {styleOf(m.style).short}</span>
               </span>
             ) : null}
-            {OPTION_KEYS.map((k) => (
+            {/* A message sent before frames existed has no frame, and no Frame pill. */}
+            {OPTION_KEYS.filter((k) => k !== "frame" || m.options.frame).map((k) => (
               <span key={k} className={cn(pill(m.changed.includes(k)), "text-muted")}>
-                <PillText k={k} o={m.options} label={pillLabel(k, m.options, m.changed.includes(k))} />
+                <PillText k={k} o={m.options} style={m.style ?? demo.style} label={pillLabel(k, m.options, m.style ?? demo.style, m.changed.includes(k))} />
               </span>
             ))}
           </div>
@@ -586,11 +588,11 @@ function Composer({ demo, onPill, attach, onBrowse }: { demo: Demo; onPill: (tab
             <button
               key={k}
               type="button"
-              aria-label={pillLabel(k, demo.options, demo.changed.includes(k))}
+              aria-label={pillLabel(k, demo.options, demo.style, demo.changed.includes(k))}
               onClick={() => onPill(PILLS[k].tab)}
               className={cn(pill(demo.changed.includes(k)), "text-text transition-[border-color] duration-(--rx-dur)", !demo.changed.includes(k) && "hover:border-border-strong")}
             >
-              <PillText k={k} o={demo.options} />
+              <PillText k={k} o={demo.options} style={demo.style} />
             </button>
           ))}
         </div>

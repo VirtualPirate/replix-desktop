@@ -98,4 +98,13 @@ export const migrations: string[] = [
   /* 3: the user's music. `data` is the JSON UserTrack; main writes these rows (music:*), never db.save. */ `
   CREATE TABLE music (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   `,
+  /* 4: frames. A walkthrough or polished demo with a version (no style: saved before styles, a walkthrough) and no
+     frame keeps the browser bar its pages were made with; the rest take their style's default (frameOf). Only the
+     demo's options change, not its messages' or versions'. */ `
+  UPDATE demos SET data = json_set(data, '$.options.frame', 'browser')
+  WHERE coalesce(json_extract(data, '$.style'), 'walkthrough') IN ('walkthrough', 'polished')
+    AND json_array_length(data, '$.versions') > 0
+    AND json_type(data, '$.options') = 'object'
+    AND json_extract(data, '$.options.frame') IS NULL;
+  `,
 ];
