@@ -42,7 +42,7 @@ desktop/
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
 - **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
-  `polished`, `launch`, `spotlight`, `neon` or `airy`, one skill each. It can change only while the demo has no version and no run in progress
+  `polished`, `launch`, `spotlight`, `neon`, `airy` or `kinetic`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
@@ -197,7 +197,7 @@ the saved file), `error` (its message) or `stopped` (the user's Stop; a timeout 
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`, `launch` → `create-launch-demo-video`,
-`spotlight` → `create-spotlight-demo-video`, `neon` → `create-neon-demo-video`, `airy` → `create-airy-demo-video`),
+`spotlight` → `create-spotlight-demo-video`, `neon` → `create-neon-demo-video`, `airy` → `create-airy-demo-video`, `kinetic` → `create-kinetic-demo-video`),
 copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version and
 its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
 
@@ -270,7 +270,7 @@ new demo and pick <Full name>."; a render option request names the option in the
 
 ```jsonc
 {
-  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy: the skill running
+  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | kinetic: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
@@ -311,7 +311,7 @@ start of `play()`, boxes in stage px of the 1280×800 stage):
 { started: true, duration: 41.2,
   captions: [{ text: "Pick the Classic template.", start: 2.8, end: 6.1 }],     // say() … hush() / next say() / end
   pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }],
-  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon, airy), so no auto zoom
+  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon, airy, kinetic), so no auto zoom
   sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch, spotlight, neon, airy): swish whoosh pop press chime sparkle ting
                                                   //   glint key count (key and count are half-second rolls, cued every 0.5 s)
                                                   //   impact riser (a hit a hard cut lands on; a 1.9 s build ending on its cue)
@@ -350,7 +350,8 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
   1280×800 stage scaled to fit and centred with black bars (or the colour of the page's
-  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight, neon and airy skeletons set to their background), in a same-origin `srcdoc` iframe whose `<base>` is the
+  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight, neon, airy and kinetic skeletons set to their background; it is read on every frame, so the
+  kinetic skeleton switches it on each cut between its white and black scenes and fades it with the end card), in a same-origin `srcdoc` iframe whose `<base>` is the
   page's folder (so `assets/…` loads); auto zoom inside
   the letterbox rect; captions on top in frame coordinates, in the user's style: main resolves it with
   `src/shared/captions.ts` (`k = min(W, H) / 540`, the render's bundled fonts) and passes it to `__frame.setup`.
@@ -382,7 +383,12 @@ real screens as neon-rimmed windows in 3D swapped through an echo stack, white i
 a brand-tinted haze, a flat illustrated persona from problem to outcome, the brand ring becoming the logo, a step strand and
 converging lines, then the real screens on a floating app card cut on motion, its own engine: `persona`, `clutter`, `feel`,
 `brand`, `steps`, `converge`, `node`, `scene`, `highlight`, `focus`, `show`, `confetti`, `windows`, `next`, `word`, `team`,
-`logo`; it sets `camera`, `sfx` and the letterbox meta too; `assets/REFERENCE.md` names the video it was modelled on).
+`logo`; it sets `camera`, `sfx` and the letterbox meta too; `assets/REFERENCE.md` names the video it was modelled on) and
+`create-kinetic-demo-video` (kinetic: a feature tour in kinetic type on white with black interludes, headlines that build word
+by word over the real screens in rimmed 3D windows, one move per feature, its own engine: `line`, `feature`, `scene`, `lift`,
+`macro`, `orbit`, `draw`, `ring`, `pill`, `tiles`, `working`, `split`, `typed`, `letters`, `dark`, `light`, `logo`; it sets
+`camera` and the letterbox meta (switched per scene) and cues no sound effects of its own; `assets/REFERENCE.md` names the
+video it was modelled on).
 Each has the same layout and job contract:
 
 ```

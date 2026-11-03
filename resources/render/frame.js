@@ -100,9 +100,8 @@
       stage.srcdoc = html;
     });
     const win = stage.contentWindow;
-    // A light page can ask for bars in its own colour: <meta name="replix-letterbox" content="#f6f6fb">.
-    const fill = stage.contentDocument.querySelector('meta[name="replix-letterbox"]')?.content ?? "";
-    $("frame").style.background = CSS.supports("color", fill) ? fill : "";
+    barFill = null;
+    bars();
     await settle(stage.contentDocument);
     if (captionText) await document.fonts.load(`${capText.style.fontWeight} 32px ${capText.style.fontFamily}`, captionText).catch(() => null);
     // play() starts on document.fonts.ready, without virtual time passing.
@@ -138,8 +137,19 @@
     };
   }
 
+  /** A light page can ask for bars in its own colour: <meta name="replix-letterbox" content="#f6f6fb">. It is
+   *  read on every frame, so a page that cuts between light and dark scenes changes it with them. */
+  let barFill = null;
+  function bars() {
+    const fill = stage.contentDocument.querySelector('meta[name="replix-letterbox"]')?.content ?? "";
+    if (fill === barFill) return;
+    barFill = fill;
+    $("frame").style.background = CSS.supports("color", fill) ? fill : "";
+  }
+
   async function show(i, view, mark) {
     await to(i);
+    bars();
     const { rect, cap } = view;
     stage.style.transform = `scale(${(scale * SW) / rect.w}) translate(${-rect.x}px, ${-rect.y}px)`;
     caps.style.opacity = cap ? String(cap.alpha) : "0";
