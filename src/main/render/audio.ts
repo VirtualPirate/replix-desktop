@@ -280,6 +280,16 @@ export const SFX: Record<Sfx, Synth> = {
     lead: 2.95,
     args: tone("0.6*(2*random(0)-1)*pow(10,(-13+13*t/2.95)/20)*min(1,t/0.6)", 2.96, "highpass=f=2500,highpass=f=2500,lowpass=f=14000,afade=t=out:st=2.95:d=0.01"),
   },
+  // Something pops in (the sky style's only designed sound): a 2.18 kHz tick and, 42 ms later, a 5.95 kHz tick
+  // 8 dB softer, ~5 ms each.
+  tick: {
+    gain: -15,
+    args: tone(
+      "0.8*exp(-pow((t-0.0012)/0.0032,2))*sin(2*PI*2175*t)+0.32*exp(-pow((t-0.0442)/0.0028,2))*sin(2*PI*5950*(t-0.043))+0.08*exp(-t/0.0004)*(2*random(0)-1)+0.03*gte(t,0.043)*exp(-(t-0.043)/0.0004)*(2*random(1)-1)",
+      0.07,
+      "highpass=f=300,afade=t=out:st=0.062:d=0.008",
+    ),
+  },
 };
 
 /** The sound's wav, generated once. Bump the version in the name when its args change. */

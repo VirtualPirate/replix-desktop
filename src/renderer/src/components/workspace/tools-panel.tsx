@@ -39,7 +39,7 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
 /** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. */
-const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour" };
+const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour", sky: "A sky story" };
 
 function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string; name?: string }[]; onChange: (v: T) => void; className?: string }) {
   return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
@@ -631,7 +631,7 @@ function VideoTab({ o, style, set }: { o: Options; style: Style; set: Set }) {
         <Seg label="Frame rate" value={String(o.fps)} options={FPS_RATES.map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => set({ fps: Number(v) as Fps }, "fps")} />
         <Note>60 fps moves smoother. Rendering takes about a fifth longer.</Note>
       </Section>
-      {/* A launch, spotlight, neon, airy, aurora, halo or kinetic video's page moves its own camera (its timeline's `camera`), so the render skips auto zoom. */}
+      {/* A launch, spotlight, neon, airy, aurora, halo, kinetic or sky video's page moves its own camera (its timeline's `camera`), so the render skips auto zoom. */}
       {OWN_CAMERA[style] ? (
         <Section title="Auto zoom">
           <Note>{OWN_CAMERA[style]} moves its own camera.</Note>

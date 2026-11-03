@@ -42,7 +42,7 @@ desktop/
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
 - **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `walkthrough` (default; every new demo starts there),
-  `polished`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo` or `kinetic`, one skill each. It can change only while the demo has no version and no run in progress
+  `polished`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
@@ -160,7 +160,8 @@ name a collected track (Try again), and `jobs:start` then refuses it.
       claude.log | codex.log                     make job: the agent's raw output (stream-json / JSONL) and stderr
       index.html                                 the demo: the agent's transcription of the UI + play() script
       assets/<name>-<hash>.<ext>                 the repo's images the page shows (`tools.image`; Codex: work/assets/,
-                                                 copied out with the page); a new version starts with the latest one's
+                                                 copied out with the page); a new version starts with the latest one's,
+                                                 a v1 with its skeleton's (the skill's assets/assets/: sky's sk-sky.jpg)
       options.json                               what it is rendered with (written before the agent runs: the stills use it)
       video.mp4  thumb.jpg  frame.jpg            the mp4; first-caption frame letterboxed (card); its 1280×800 stage (caption preview)
       stills/                                    PNGs the agent rendered to check its work
@@ -198,9 +199,9 @@ the saved file), `error` (its message) or `stopped` (the user's Stop; a timeout 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`, `launch` → `create-launch-demo-video`,
 `spotlight` → `create-spotlight-demo-video`, `neon` → `create-neon-demo-video`, `airy` → `create-airy-demo-video`,
-`aurora` → `create-aurora-demo-video`, `halo` → `create-halo-demo-video`, `kinetic` → `create-kinetic-demo-video`),
-copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` for v1, the latest version and
-its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
+`aurora` → `create-aurora-demo-video`, `halo` → `create-halo-demo-video`, `kinetic` → `create-kinetic-demo-video`, `sky` → `create-sky-demo-video`),
+copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.html` and the images in its
+`assets/assets/` for v1, the latest version and its `assets/` for v2+), writes `job.json` and runs the model's agent. A Claude model:
 
 ```
 claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
@@ -271,7 +272,7 @@ new demo and pick <Full name>."; a render option request names the option in the
 
 ```jsonc
 {
-  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | aurora | halo | kinetic: the skill running
+  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | aurora | halo | kinetic | sky: the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
@@ -312,13 +313,14 @@ start of `play()`, boxes in stage px of the 1280×800 stage):
 { started: true, duration: 41.2,
   captions: [{ text: "Pick the Classic template.", start: 2.8, end: 6.1 }],     // say() … hush() / next say() / end
   pointer: [{ type: "move", time: 5.0, end: 5.9, box: { x, y, w, h } }, { type: "click", time: 5.98, box }],
-  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon, airy, aurora, halo, kinetic), so no auto zoom
-  sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch, spotlight, neon, airy, aurora, halo): swish whoosh pop press chime sparkle ting
+  camera: true,                                   // optional: the page moves its own camera (launch, spotlight, neon, airy, aurora, halo, kinetic, sky), so no auto zoom
+  sfx: [{ type: "swish", time: 1.2 }] }           // optional: sound cues (launch, spotlight, neon, airy, aurora, halo, sky): swish whoosh pop press chime sparkle ting
                                                   //   glint key count (key and count are half-second rolls, cued every 0.5 s)
                                                   //   impact riser (a hit a hard cut lands on; a 1.9 s build ending on its cue)
                                                   //   boom (a sub whoomp peaking on its cue: airy's change of shot) puff (a shape pops in) cheer (2.4 s of clapping)
                                                   //   snap (a page switches) typing (half a second of light typing, cued every 0.5 s) blip (a small glass
                                                   //   blip: a line or a chip appears) hiss (a 2.95 s noise build cut dead on its cue: aurora's iris)
+                                                  //   tick (a crisp double tick as something pops in: sky's only designed sound)
 ```
 
 The app reads it without the agent (`timeline` command, and pass 1 of every render) and uses it for the voice, the
@@ -353,7 +355,7 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 
 - **Compositor** (`resources/render/frame.html`): a W×H frame (16:9 1920×1080, 9:16 1080×1920, 1:1 1080×1080); the
   1280×800 stage scaled to fit and centred with black bars (or the colour of the page's
-  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight, neon, airy, aurora, halo and kinetic skeletons set to their background; read on every frame, so a page that
+  `<meta name="replix-letterbox" content="<css colour>">`, which the launch, spotlight, neon, airy, aurora, halo, kinetic and sky skeletons set to their background; read on every frame, so a page that
   changes worlds changes its bars with it, as halo does between white and near-black and kinetic on each cut between its
   white and black scenes and with its end card), in a same-origin `srcdoc` iframe whose `<base>` is the
   page's folder (so `assets/…` loads); auto zoom inside
@@ -404,7 +406,13 @@ the video it was modelled on) and
 by word over the real screens in rimmed 3D windows, one move per feature, its own engine: `line`, `feature`, `scene`, `lift`,
 `macro`, `orbit`, `draw`, `ring`, `pill`, `tiles`, `working`, `split`, `typed`, `letters`, `dark`, `light`, `logo`; it sets
 `camera` and the letterbox meta (switched per scene) and cues no sound effects of its own; `assets/REFERENCE.md` names the
-video it was modelled on).
+video it was modelled on) and
+`create-sky-demo-video` (sky: a story told in words on an off-white canvas, the artefact writing itself and leaking into
+other tools, a pile-up, a statement, a question over an orbit diagram, a giant "Meet" and the logo on a sky of clouds,
+then the real screens rising out of the clouds in close-ups cut on motion, a second chapter on a warm wallpaper, a
+closing thought and the logo on the clouds; its own engine: `doc`, `marks`, `pile`, `line`, `orbit`, `meet`, `scene`,
+`focus`, `track`, `show`, `hide`, `type`, `end`; it sets `camera`, `sfx` and the letterbox meta too; its backdrop photo is
+`assets/assets/sk-sky.jpg`, which every v1 starts with, and `assets/REFERENCE.md` names the video and the photo).
 Each has the same layout and job contract:
 
 ```

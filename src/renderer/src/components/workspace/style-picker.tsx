@@ -50,6 +50,8 @@ const PICTURES: Record<Style, string> = {
     "bg-[#fff] before:right-[-46%] before:top-[-42%] before:h-[184%] before:aspect-square before:rounded-pill before:shadow-[0_0_0_2px_#c9a6f2,0_0_9px_3px_rgb(153_81_221/.3)] after:left-[20%] after:top-[34%] after:h-[48%] after:w-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_3px_#d4b5f4,0_5px_12px_rgb(153_81_221/.35)] after:[transform:perspective(120px)_rotateX(10deg)_rotateY(9deg)]",
   kinetic:
     "bg-[#fff] before:left-[27%] before:top-[17%] before:h-[9%] before:w-[46%] before:rounded-pill before:bg-[linear-gradient(90deg,#141414_0_48%,transparent_48%_54%,#ff5419_54%)] after:inset-x-[19%] after:top-[38%] after:-bottom-[8%] after:rounded-t-[3px] after:bg-[linear-gradient(90deg,#f4f4f5_0_20%,#fff_20%)] after:shadow-[0_-1.5px_0_#ff5419,0_0_0_1px_#f3d9cf,0_-6px_16px_rgb(255_84_25/.28)] after:[transform:perspective(120px)_rotateX(16deg)]",
+  sky:
+    "bg-[linear-gradient(180deg,#9aabb7,#c2c5c7_56%,#e9e6e2_72%,#fbfbfb)] before:left-1/2 before:top-[16%] before:h-[30%] before:aspect-square before:-translate-x-1/2 before:rounded-pill before:bg-[#fff] before:shadow-[0_0_0_3px_rgb(255_255_255/.35),0_4px_10px_rgb(40_50_70/.15)] after:inset-x-[16%] after:top-[56%] after:h-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_2px_rgb(255_255_255/.6),0_6px_14px_rgb(40_60_100/.2)] after:[transform:perspective(120px)_rotateX(14deg)]",
 };
 
 /** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */

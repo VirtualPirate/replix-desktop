@@ -56,6 +56,7 @@ export const STYLES: { id: Style; label: string; short: string; description: str
   { id: "aurora", label: "Aurora teaser", short: "Aurora", description: "A short dark teaser: your screens as glass in a beam of light, a 3D card ring, a logo on a glowing horizon.", purpose: "Launch", bestFor: "Teasers, social posts", length: "20–35 s" },
   { id: "halo", label: "Halo launch", short: "Halo", description: "A bright launch film: words that land one by one on glowing brand rings, your screens lit up and up close, a logo build.", purpose: "Launch", bestFor: "Launch day, landing pages", length: "45–65 s" },
   { id: "kinetic", label: "Kinetic tour", short: "Kinetic", description: "A feature tour in kinetic type: headlines that build word by word over your screens in 3D, on white with dark interludes.", purpose: "Explainer", bestFor: "Product pages, sales demos", length: "50–80 s" },
+  { id: "sky", label: "Sky story", short: "Sky", description: "A calm story told in words: typed lines on white, your brand rises over the clouds, your screens float up close.", purpose: "Explainer", bestFor: "Landing pages, sales decks", length: "45–70 s" },
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
