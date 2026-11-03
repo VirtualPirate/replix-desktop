@@ -31,7 +31,7 @@ npx vite --config src/renderer/vite.standalone.config.ts   # renderer alone in a
 There is no lint script and no test framework. Checks are standalone scripts:
 
 ```bash
-npm run check:db                                                   # migrations + save/load round trip
+npm run check:db                                                   # migrations (the frame one too) + save/load round trip + option rules (checkOptions, frames, runKind)
 node --experimental-strip-types src/renderer/src/lib/db-sync.check.mjs   # store → DB diff
 node src/main/render/zoom.check.mjs                                # auto zoom keyframes
 npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--phases v1,v2,pills]
@@ -53,8 +53,9 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 - **Renderer is the single writer of project/demo rows.** The Zustand store (`renderer/src/lib/store.ts`) holds
   state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own,
   but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
-  `lib/orchestrator.ts` routes a Send: text, a yellow Length pill or no version yet → `make` job (fresh Claude
-  Code or Codex process, the model's agent); other yellow pills only → `render` job (no agent).
+  `lib/orchestrator.ts` routes a Send (`runKind` in `src/shared/options.ts`): text, a yellow Length or Frame pill or
+  no version yet → `make` job (fresh Claude Code or Codex process, the model's agent); other yellow pills only →
+  `render` job (no agent).
 - **Main owns the machine.** It runs SQLite (`node:sqlite`, no native modules), Claude Code and Codex
   processes, the render engine and files. Long work is a job: `jobs.start(kind, input)`
   streams `JobEvent`s on `jobs:event`. The renderer applies them at app level (`lib/jobs.ts`), so leaving a page

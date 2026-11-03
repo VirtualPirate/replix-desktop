@@ -9,6 +9,7 @@ import { cn } from "@/components/ui/cn";
 import { StopButton } from "./chat-bar";
 import { ExportDialog } from "./export-dialog";
 import { FrameSample } from "./frame-sample";
+import { OWN_CAMERA } from "./tools-panel";
 
 // The preview pane always shows the latest version: an empty frame before v1
 // (with Stop while v1 is being made), then its mp4 with a header (Export…)
@@ -303,9 +304,10 @@ export function Preview({ demo }: { demo: Demo }) {
   const v = demo.versions.at(-1);
   const making = !v && pendingRun(demo);
   const [exportOpen, setExportOpen] = useState(false);
-  // Before v1, from the first Frame pick on: a sample still of the pick in the demo's style (not while v1 is being made).
+  // Before v1, from the first Frame pick on: a sample still of the pick in the demo's style (not while v1 is being made,
+  // and never for a style that has no Frame section).
   const picked = useStore((s) => s.framePicked.includes(demo.id));
-  const sample = !v && !making && picked ? { style: demo.style, frame: frameOf(demo.options, demo.style) } : null;
+  const sample = !v && !making && picked && !OWN_CAMERA[demo.style] ? { style: demo.style, frame: frameOf(demo.options, demo.style) } : null;
   return (
     <div className="flex size-full min-h-0 flex-col">
       {v ? (

@@ -39,8 +39,9 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
 }
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
-/** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. */
-const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour", sky: "A sky story" };
+/** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. They own
+ *  their stage too: no Frame section, and no sample still in the preview. */
+export const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour", sky: "A sky story" };
 
 function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string; name?: string }[]; onChange: (v: T) => void; className?: string }) {
   return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
@@ -508,7 +509,7 @@ const lengths = LENGTHS.map((l) => ({ value: l === null ? "auto" : String(l), la
 /** Four cards, each a small sample still. The Laptop is off in 9:16. */
 function FrameSection({ o, style, changed, set }: { o: Options; style: Style; changed: boolean; set: Set }) {
   const frame = frameOf(o, style);
-  const wide = o.format !== "9:16";
+  const wide = frameFits("laptop", o.format);
   const note = !wide ? "Laptop needs a wide video, so it is off in 9:16." : changed ? "A new frame asks the agent to re-render the video." : FRAMES.find((f) => f.id === frame)?.description;
   return (
     <Section title="Frame">

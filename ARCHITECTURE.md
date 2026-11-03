@@ -49,10 +49,15 @@ desktop/
   the video, `none`, `browser`, `window` or `laptop`. Optional, so options saved before frames stay valid: read it
   with `frameOf` (missing: the style's default, `browser` for polished, `none` for every other style). A new demo
   starts on its style's default and `setStyle` resets it. The laptop is off in 9:16 (`frameFits`): an edit that
-  leaves it there switches to the style's default and turns the Frame pill yellow. Like `length` it changes the page.
-  Its pill is the composer's last (`OPTION_KEYS`: voice, music, captions, length, format, fps, autoZoom, frame); a
-  message sent before frames has no Frame pill. A Send carries the resolved frame (`frameOf`), and Try again on a
-  message sent before frames sends the demo's, so every job's options have one.
+  leaves it there switches to the style's default and turns the Frame pill yellow. Like `length` it changes the page:
+  only the walkthrough and polished skills draw it (their `assets/frames/`); the eight styles in `OWN_CAMERA`
+  (`components/workspace/tools-panel.tsx`) own their stage and ignore it. It is picked in Tools › Video › Frame, the
+  tab's last section (four cards, the laptop `aria-disabled` in 9:16), which an `OWN_CAMERA` style doesn't have.
+  Before v1, once a frame was picked (`framePicked`) and while v1 isn't being made, the preview shows a sample still
+  of it in the demo's style (`frame-sample.tsx`), never for an `OWN_CAMERA` style. Its pill is the composer's last
+  (`OPTION_KEYS`: voice, music, captions, length, format, fps, autoZoom, frame); a message sent before frames has no
+  Frame pill. A Send carries the resolved frame (`frameOf`), and Try again on a message sent before frames sends the
+  demo's, so every job's options have one.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
   (`CLAUDE_MODELS`: Fable 5.1, Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
   (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
@@ -293,7 +298,8 @@ Tools › Video › Frame.
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
   "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, "frame": "browser", … },
-                                                              // frame: the page's chrome (always set); the rest info only
+                                                              // frame: the page's chrome (always set), drawn by the walkthrough
+                                                              // and polished skills (assets/frames/); the rest info only
   "changed": ["length"],
   "repo": "/home/me/my-app",
   "progress": "/…/v2/progress.jsonl",                        // Codex: …/v2/work/progress.jsonl
@@ -431,6 +437,9 @@ Each has the same layout and job contract:
 ```
 SKILL.md                 what the agent does with a job.json: map the flow, read the source, write/edit index.html, verify stills
 assets/skeleton.html     placeholder shell + token scale + the playback engine that records window.__timeline
+assets/frames/*.html     walkthrough and polished only: none, browser, window and laptop.html, each a FRAME:CSS and a
+                         FRAME:HTML block that replace the skeleton's marked regions; data-frame on #stage (walkthrough)
+                         or #window (polished) names the page's frame
 scripts/progress.mjs     node scripts/progress.mjs <progress.jsonl> "<label>"
 ```
 

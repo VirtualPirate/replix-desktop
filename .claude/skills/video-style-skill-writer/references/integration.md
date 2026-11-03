@@ -40,13 +40,13 @@ Prefer what exists; extend the contract only when the style cannot work without 
 | File | Change |
 |---|---|
 | `src/shared/types.ts` | Add the id to `Style` |
-| `src/shared/options.ts` | Add `{ id, label, short, description }` to `STYLES` |
+| `src/shared/options.ts` | Add `{ id, label, short, description }` to `STYLES`, and the style's `DEFAULT_FRAME` entry (a `Record<Style, Frame>`: typecheck fails without it): `none` for a style in `OWN_CAMERA` (only walkthrough and polished draw frames) |
 | `src/main/paths.ts` | Add the folder to `SKILLS` |
 | `src/renderer/src/components/workspace/style-picker.tsx` | Add the style's poster still `src/renderer/src/assets/style-thumbnails/<id>.svg` (160×100 viewBox, self-contained) and its `THUMBS` entry |
-| `src/renderer/src/components/workspace/tools-panel.tsx` | A style whose page moves its own camera: add it to `OWN_CAMERA` (the Auto zoom and bars notes); e2e asserts the note's text |
+| `src/renderer/src/components/workspace/tools-panel.tsx` | A style whose page moves its own camera: add it to `OWN_CAMERA` (the Auto zoom and bars notes; it also hides the Frame section and the preview's sample still); e2e asserts the note's text. A style left out of it gets the Frame section, so its skill must draw the four frames as walkthrough and polished do (`assets/frames/`, the FRAME markers, `data-frame`, a Frame section in SKILL.md) |
 | Every other style's `SKILL.md` | Nothing. A skill never knows about other skills: it names no other style or skill folder, not even in its "another style" reply ("…start a new demo and pick that style."). Never edit another style's skill to add a new one |
 | `e2e/full-flow.mjs` | Style phase: card count, a run of the new skill (prompt, `r.skill`, `job.style`), the version tag, any Tools change; add its demo id to the cleanup loop |
-| Per-style default options | None exist: `DEFAULT_OPTIONS` (`src/shared/options.ts`) is global, so a new demo of any style starts with Ava, Soft focus and Minimal (white) captions. A style that needs other defaults is a product change: ask the user first |
+| Per-style default options | Only the frame (`DEFAULT_FRAME`, above); the rest of `DEFAULT_OPTIONS` (`src/shared/options.ts`) is global, so a new demo of any style starts with Ava, Soft focus and Minimal (white) captions. A style that needs other defaults is a product change: ask the user first |
 | A new music track | The file in `resources/music/`, an entry in `TRACKS` in `src/shared/options.ts` and in `src/main/render/audio.ts` (with its measured `lufs`); licence it |
 | `e2e/fake-claude.mjs` | Only if the skeleton has new anchors (see Engine rules) |
 | `ARCHITECTURE.md`, `CLAUDE.md` | Styles, skill map, `job.json` style values, timeline fields, skills list |

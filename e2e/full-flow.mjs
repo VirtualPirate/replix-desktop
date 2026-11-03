@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex]
+//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,narrow,download,account,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -78,7 +78,7 @@ await new Promise((r) => verifyApi.listen(0, "127.0.0.1", r));
 verifyApi.unref();
 /** VERIFY_EMAIL_TO_DOWNLOAD as built (src/shared/options.ts): off, Download saves with no dialog. */
 const verifyOn = /VERIFY_EMAIL_TO_DOWNLOAD = true;/.test(readFileSync(join(desktop, "src", "shared", "options.ts"), "utf8"));
-const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,narrow,download,account,menus,restart,codex";
+const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,narrow,download,account,menus,restart,codex";
 // --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
 const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
@@ -1114,6 +1114,104 @@ const run = {
       await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
       await until(async () => !(await db()).demos.some((x) => x.id === id), { what: `${name} deleted` });
     }
+    await openDemo();
+  },
+
+  // Tools › Video › Frame on a new demo (made from the new skeletons: the fake won't convert a page made before frames).
+  async frame() {
+    await page.evaluate((h) => (location.hash = h), `#/p/${state.projectId}`);
+    await sleep(600);
+    const ids = new Set((await db()).demos.map((x) => x.id));
+    await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
+    await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !ids.has(page.url().split("/").pop()), { what: "a new demo" });
+    await sleep(500);
+    const id = page.url().split("/").pop();
+    const mine = async () => (await db()).demos.find((x) => x.id === id);
+    const group = () => tools().getByRole("radiogroup", { name: "Frame", exact: true }); // not "Frame rate"
+    const card = (name) => group().getByRole("radio", { name });
+    const checked = async () => (await group().getByRole("radio", { checked: true }).innerText()).trim();
+    const previewText = () => preview().innerText();
+    const sampleOf = (frame) => `Sample · Polished walkthrough · ${frame} · your video will look like this`;
+    const format = (f) => tools().getByRole("radiogroup", { name: "Format" }).getByRole("radio", { name: f }).click();
+    const browse = async (name) => {
+      await chat().getByRole("button", { name: "Browse all 10 styles", exact: true }).click();
+      const b = page.getByRole("dialog", { name: "Choose a style" });
+      await b.getByRole("radio", { name, exact: true }).click();
+      await b.getByRole("button", { name: "Use this style" }).click();
+      await sleep(300);
+    };
+    const versionAfter = (n) => until(async () => {
+      const x = await mine();
+      return x.versions.length > n && !(await jobsRunning()) && x;
+    }, { timeout: 3 * 60_000, every: 700, what: `v${n + 1} of the frame demo` });
+
+    // Before v1: four cards, Polished's frame (Browser) checked; a Laptop pick shows the sample still.
+    await tab("Video");
+    await group().scrollIntoViewIfNeeded();
+    const names = (await group().getByRole("radio").allInnerTexts()).map((t) => t.trim());
+    check("before v1: the Video tab's Frame section has None, Browser, App window, Laptop, Browser (Polished's) checked, no sample yet",
+      names.join() === "None,Browser,App window,Laptop" && (await checked()) === "Browser" && /Your video will play here\./.test(await previewText()), `${names.join()} | ${await checked()}`);
+    await shot("40-frame-section");
+    await card("Laptop").click();
+    check("picking Laptop shows the sample still in the preview", (await previewText()).includes(sampleOf("Laptop")) && (await pillText("Frame")) === "Frame Laptop", await previewText());
+    await shot("41-frame-sample-laptop");
+
+    // 9:16: the Laptop is off and the frame falls back to Polished's; a click on it does nothing.
+    await format("9:16");
+    const laptop = card("Laptop");
+    check("in 9:16 the Laptop is off (Not in 9:16, the note says why), the frame falls back to Browser, the Frame pill is yellow",
+      (await laptop.getAttribute("aria-disabled")) === "true" && /Not in 9:16/.test(await laptop.innerText()) && (await tools().innerText()).includes("Laptop needs a wide video, so it is off in 9:16.") && (await checked()) === "Browser"
+        && (await pillText("Frame")) === "Frame Browser" && (await yellow("Frame")) && (await previewText()).includes(sampleOf("Browser")), `${await checked()} | ${await pillText("Frame")}`);
+    await laptop.click({ force: true }); // aria-disabled: not actionable for Playwright
+    check("in 9:16 a click on the Laptop does nothing", (await checked()) === "Browser" && (await mine()).options.frame === "browser");
+    await shot("42-frame-9x16");
+
+    // An own-camera style: no Frame section, and the sample goes even after a pick.
+    await card("App window").click();
+    await browse("Launch video");
+    check("an own-camera style (Launch): no Frame section, its camera note", (await group().count()) === 0 && (await tools().innerText()).includes("A launch video moves its own camera."));
+    check("after a Frame pick, an own-camera style shows no sample still", !(await previewText()).includes("Sample ·") && /Your video will play here\./.test(await previewText()), await previewText());
+    await shot("43-frame-own-camera");
+
+    // Back to Polished (the frame resets to Browser) and 16:9; v1.
+    await browse("Polished walkthrough");
+    check("back on Polished: the Frame section, Browser checked", (await group().count()) === 1 && (await checked()) === "Browser" && (await mine()).style === "polished");
+    await format("16:9");
+    let n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    await until(async () => /Making v1/.test(await previewText()), { timeout: 10_000, what: "Making v1" });
+    check("while making v1: the preview says Making v1…, no sample", !(await previewText()).includes("Sample ·"));
+    let d = await versionAfter(0);
+    const v1 = readFileSync(latest(d).html, "utf8");
+    check("v1: one run, the page in Browser (data-frame on #window)", runs().length === n + 1 && runs().at(-1).job.options.frame === "browser" && /<div id="window"[^>]* data-frame="browser"/.test(v1), JSON.stringify(runs().at(-1)?.frame));
+
+    // After v1: a Frame-only Send (App window, no text) runs the agent, which swaps the frame.
+    await card("App window").click();
+    check("after v1: picking App window turns the Frame pill yellow and the note says the agent re-renders",
+      (await pillText("Frame")) === "Frame App window" && (await yellow("Frame")) && (await tools().innerText()).includes("A new frame asks the agent to re-render the video."));
+    n = runs().length;
+    await sendButton().click();
+    await until(async () => (await chat().innerText()).includes("Making v2"), { timeout: 10_000, what: "Making v2" });
+    d = await versionAfter(1);
+    await sleep(500);
+    await shot("44-frame-window-v2");
+    const r = runs().at(-1);
+    check("a Frame-only Send makes v2 with the agent: an empty prompt, changed frame, options.frame window, swapped from browser",
+      runs().length === n + 1 && r.job.prompt === "" && r.job.changed.join() === "frame" && r.job.options.frame === "window" && r.frame?.from === "browser" && r.frame?.to === "window",
+      JSON.stringify({ prompt: r?.job?.prompt, changed: r?.job?.changed, frame: r?.frame }));
+    const v2 = readFileSync(latest(d).html, "utf8");
+    check("v2's index.html has data-frame=\"window\" on #window and the window frame's blocks", /<div id="window"[^>]* data-frame="window"/.test(v2) && v2.includes("/* FRAME:CSS BEGIN (window) */") && v2.includes("<!-- FRAME:HTML BEGIN (window) -->") && (v2.match(/ data-frame="/g) ?? []).length === 1);
+    const vs = existsSync(latest(d).video) ? ffprobe(latest(d).video).streams.find((s) => s.codec_type === "video") : {};
+    check("v2's mp4 is 1920×1080", vs.width === 1920 && vs.height === 1080, `${latest(d).video} ${vs.width}×${vs.height}`);
+
+    // The project goes back to its one demo (menus counts them).
+    await page.evaluate((h) => (location.hash = h), `#/p/${state.projectId}`);
+    await sleep(600);
+    await page.getByRole("main").getByRole("button", { name: `${d.name} options`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await until(async () => !(await db()).demos.some((x) => x.id === id), { what: "the frame demo deleted" });
     await openDemo();
   },
 
