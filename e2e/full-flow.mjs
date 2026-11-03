@@ -838,15 +838,15 @@ const run = {
     await styleButton().click();
     await shot("21b-style-menu");
     const menuText = (await styleMenu().innerText()).trim();
-    check("Style menu, no favourites: Recent (Walkthrough), the star note, then Browse all 6 styles… with its shortcut",
-      /^Recent\s+Walkthrough\s+Clicks through the flow in your app, step by step\.\s+Star a style in the browser to keep it at the top here\.\s+Browse all 6 styles…/.test(menuText) && shortcut.test(menuText), menuText.replace(/\n/g, " | "));
+    check("Style menu, no favourites: Recent (Walkthrough), the star note, then Browse all 7 styles… with its shortcut",
+      /^Recent\s+Walkthrough\s+Clicks through the flow in your app, step by step\.\s+Star a style in the browser to keep it at the top here\.\s+Browse all 7 styles…/.test(menuText) && shortcut.test(menuText), menuText.replace(/\n/g, " | "));
     await page.getByRole("menuitemradio", { name: /^Walkthrough/ }).click();
     check("the Style menu picks a style", (await styleButton().getAttribute("aria-label")) === "Style: Walkthrough" && (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
-    await chat().getByRole("button", { name: "Browse all 6 styles", exact: true }).click();
+    await chat().getByRole("button", { name: "Browse all 7 styles", exact: true }).click();
     await browser().waitFor();
     await shot("21c-style-browser");
     check("Browse opens Choose a style: one card per style, the demo's style selected",
-      (await styles().count()) === 6 && (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Walkthrough");
+      (await styles().count()) === 7 && (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Walkthrough");
     await browser().getByRole("radio", { name: "Polished walkthrough", exact: true }).click();
     await browser().getByRole("button", { name: "Favourite", exact: true }).click();
     check("starring a style saves favoriteStyles", (await browser().getByRole("button", { name: "Favourite", exact: true }).getAttribute("aria-pressed")) === "true" && JSON.stringify(await favorites()) === '["polished"]', JSON.stringify(await favorites()));
@@ -855,7 +855,7 @@ const run = {
     await styleButton().click();
     const favText = (await styleMenu().innerText()).trim();
     check("the star puts a Favourites section at the top of the Style menu, no note",
-      /^Favourites\s+Polished walkthrough\s+The same flow[^\n]*\s+Recent\s+Walkthrough[\s\S]*Browse all 6 styles…/.test(favText) && !favText.includes("Star a style")
+      /^Favourites\s+Polished walkthrough\s+The same flow[^\n]*\s+Recent\s+Walkthrough[\s\S]*Browse all 7 styles…/.test(favText) && !favText.includes("Star a style")
         && (await page.getByRole("menuitemradio", { checked: true }).count()) === 1 && /^Polished walkthrough/.test((await page.getByRole("menuitemradio", { checked: true }).innerText()).trim()), favText.replace(/\n/g, " | "));
     await page.keyboard.press("Escape");
     await composer().press("ControlOrMeta+/"); // ⌘/ on macOS
@@ -938,7 +938,7 @@ const run = {
 
     // 4c: a spotlight video (the fourth style, picked in the browser) runs its own skill; its page moves its camera too.
     const spotlightId = await newDemo();
-    await chat().getByRole("button", { name: "Browse all 6 styles", exact: true }).click();
+    await chat().getByRole("button", { name: "Browse all 7 styles", exact: true }).click();
     await browser().waitFor();
     await browser().getByRole("radio", { name: "Spotlight", exact: true }).click();
     await browser().getByRole("button", { name: "Use this style" }).click();
@@ -958,7 +958,7 @@ const run = {
 
     // 4d: a neon promo (the fifth style, picked in the browser) runs its own skill; its page moves its camera too.
     const neonId = await newDemo();
-    await chat().getByRole("button", { name: "Browse all 6 styles", exact: true }).click();
+    await chat().getByRole("button", { name: "Browse all 7 styles", exact: true }).click();
     await browser().waitFor();
     await browser().getByRole("radio", { name: "Neon promo", exact: true }).click();
     await browser().getByRole("button", { name: "Use this style" }).click();
@@ -978,7 +978,7 @@ const run = {
 
     // 4e: an airy explainer (the sixth style, picked in the browser) runs its own skill; its page moves its camera too.
     const airyId = await newDemo();
-    await chat().getByRole("button", { name: "Browse all 6 styles", exact: true }).click();
+    await chat().getByRole("button", { name: "Browse all 7 styles", exact: true }).click();
     await browser().waitFor();
     await browser().getByRole("radio", { name: "Airy explainer", exact: true }).click();
     await browser().getByRole("button", { name: "Use this style" }).click();
@@ -995,6 +995,26 @@ const run = {
     await sleep(500);
     check("an airy demo's Video tab: a camera note, no Auto zoom switch", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("An airy explainer moves its own camera."));
     await shot("25e-style-airy");
+
+    // 4f: a halo launch (the seventh style, picked in the browser) runs its own skill; its page moves its camera too.
+    const haloId = await newDemo();
+    await chat().getByRole("button", { name: "Browse all 7 styles", exact: true }).click();
+    await browser().waitFor();
+    await browser().getByRole("radio", { name: "Halo launch", exact: true }).click();
+    await browser().getByRole("button", { name: "Use this style" }).click();
+    check("the browser picks Halo launch", (await styleButton().getAttribute("aria-label")) === "Style: Halo" && (await db()).demos.find((x) => x.id === haloId)?.style === "halo");
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    r = await nextRun(n);
+    check("the halo skill runs: /create-halo-demo-video <job.json>", r.prompt.startsWith("/create-halo-demo-video ") && r.skill === "create-halo-demo-video" && r.job?.style === "halo", r.prompt);
+    const hv = await idleUntil(haloId, "halo v1");
+    await sleep(500);
+    check("halo v1 is made, with the Halo tag", hv.versions.length === 1 && hv.style === "halo" && /\sHalo$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()), hv.chat.at(-1)?.text ?? "");
+    await pill("Format").click();
+    await sleep(500);
+    check("a halo demo's Video tab: a camera note, no Auto zoom switch", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("A halo launch moves its own camera."));
+    await shot("25f-style-halo");
 
     // 5: asking a made demo for another style: the skill's reply is the error card, no new version.
     await open(pickedId);
@@ -1014,7 +1034,7 @@ const run = {
 
     // The project goes back to its one demo (menus counts them).
     await projectPage();
-    for (const id of [pickedId, polishedId, launchId, spotlightId, neonId, airyId]) {
+    for (const id of [pickedId, polishedId, launchId, spotlightId, neonId, airyId, haloId]) {
       const name = (await db()).demos.find((x) => x.id === id).name;
       await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
       await page.getByRole("menuitem", { name: "Delete" }).click();

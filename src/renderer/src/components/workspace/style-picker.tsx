@@ -44,6 +44,8 @@ const PICTURES: Record<Style, string> = {
     "bg-[radial-gradient(120%_60%_at_50%_118%,#ff6a3d,#6d28ff_38%,#16082e_70%,#05040a)] before:inset-[22%_18%_20%] before:rounded-[3px] before:bg-[#0d0b18] before:shadow-[inset_0_0_0_1px_#9b7bff,-3px_0_8px_#7c4dff,3px_-2px_8px_#ffa040] before:[transform:perspective(120px)_rotateY(-14deg)_rotateX(8deg)] after:left-[30%] after:top-[34%] after:h-[8%] after:w-[30%] after:rounded-pill after:bg-[linear-gradient(90deg,#fff,#b9a2ff)]",
   airy:
     "bg-[radial-gradient(90%_80%_at_30%_40%,#fff,#dfe6fb_45%,#a9bcf2)] before:left-[17%] before:top-[30%] before:h-[40%] before:aspect-square before:rounded-pill before:bg-[#7fd6a0] before:shadow-[0_0_0_3px_#fff,0_0_0_9px_rgb(255_255_255/.45),0_6px_14px_rgb(60_90_200/.25)] after:right-[13%] after:top-[24%] after:h-[48%] after:w-[36%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_6px_14px_rgb(60_90_200/.25)]",
+  halo:
+    "bg-[#fff] before:right-[-46%] before:top-[-42%] before:h-[184%] before:aspect-square before:rounded-pill before:shadow-[0_0_0_2px_#c9a6f2,0_0_9px_3px_rgb(153_81_221/.3)] after:left-[20%] after:top-[34%] after:h-[48%] after:w-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_3px_#d4b5f4,0_5px_12px_rgb(153_81_221/.35)] after:[transform:perspective(120px)_rotateX(10deg)_rotateY(9deg)]",
 };
 
 /** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */
