@@ -527,16 +527,20 @@ function EffortMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
 const drafts = new Map<string, string>();
 const imageDrafts = new Map<string, string[]>();
 
-/** The draft's images (saved files) and how to add (dropped or pasted files) and set them. */
-type Attach = { images: string[]; add: (files: FileList) => void; set: (images: string[]) => void };
+/** The draft's images (saved files), how many are still saving, and how to add (dropped or pasted files) and set them. */
+type Attach = { images: string[]; pending: number; add: (files: FileList) => void; set: (images: string[]) => void };
 
 function useAttach(demo: Demo): Attach {
   const [images, setDraft] = useState(() => imageDrafts.get(demo.id) ?? []);
+  // Send waits for these: a picture still saving would miss the run and land in the next draft.
+  // ponytail: per mount; leaving the demo mid-save and coming back forgets the count.
+  const [pending, setPending] = useState(0);
   const set = (list: string[]) => (imageDrafts.set(demo.id, list), setDraft(list));
   const add = async (files: FileList) => {
     const all = [...files];
     const pictures = all.filter((f) => IMAGE_TYPES[f.type]);
     if (pictures.length < all.length) useToast.getState().show("Only PNG, JPEG, GIF and WebP images can be added.");
+    setPending((n) => n + pictures.length);
     // One at a time, in order. Read from the map: the draft may have changed while one was saving.
     for (const f of pictures) {
       try {
@@ -544,16 +548,18 @@ function useAttach(demo: Demo): Attach {
         set([...(imageDrafts.get(demo.id) ?? []), path]);
       } catch (e) {
         useToast.getState().show(`Couldn't add ${f.name}: ${(e as Error)?.message ?? e}`);
+      } finally {
+        setPending((n) => n - 1);
       }
     }
   };
-  return { images, add: (files) => void add(files), set };
+  return { images, pending, add: (files) => void add(files), set };
 }
 
 function Composer({ demo, onPill, attach, onBrowse }: { demo: Demo; onPill: (tab: ToolsTab) => void; attach: Attach; onBrowse: () => void }) {
   const [text, setDraft] = useState(() => drafts.get(demo.id) ?? "");
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
-  const can = canSend(demo, text, attach.images.length);
+  const can = !attach.pending && canSend(demo, text, attach.images.length);
   const running = lastCard(demo)?.role === "run";
   const submit = () => {
     if (!can) return;

@@ -405,9 +405,21 @@ const run = {
     await sleep(500);
     check("a dropped non-image is refused with a toast", (await thumbs().count()) === 1 && (await page.getByText("Only PNG, JPEG, GIF and WebP images can be added.").count()) === 1);
     const pasted = await files("paste");
+    // The save is held for 1.5 s in main (the handler wrapped from the test): with text in the prompt, Send stays off until the picture is in the draft.
+    await app.evaluate(({ ipcMain }) => {
+      const real = ipcMain._invokeHandlers.get("files:addImage");
+      ipcMain._invokeHandlers.set("files:addImage", async (...a) => (await new Promise((r) => setTimeout(r, 1500)), real(...a)));
+      globalThis.__realAddImage = real;
+    });
+    await composer().fill("Use this one");
     await composer().evaluate((el, dt) => el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })), pasted);
+    await sleep(300);
+    check("Send stays off while an image is still saving", (await thumbs().count()) === 1 && (await sendButton().isDisabled()));
     await until(async () => (await thumbs().count()) === 2, { timeout: 5000, what: "pasted image" }).catch(() => {});
     check("a pasted image is added too", (await thumbs().count()) === 2);
+    check("Send turns on once the image is saved", await sendButton().isEnabled());
+    await app.evaluate(({ ipcMain }) => ipcMain._invokeHandlers.set("files:addImage", globalThis.__realAddImage));
+    await composer().fill("");
     await page.getByRole("button", { name: "Remove reference image 2" }).click();
     check("Remove takes an image out of the draft", (await thumbs().count()) === 1);
     await shot("07c-image-draft");
