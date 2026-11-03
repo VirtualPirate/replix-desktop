@@ -1,18 +1,16 @@
-import { useId } from "react";
 import { cn } from "@/components/ui/cn";
 
-// Replix mark: three stacked frames, the front one with a play cut-out.
+// Replix mark: the front frame is an R whose leg kicks out through its bottom-right corner; one back frame at 40%
+// keeps the stack.
 export function LogoMark({ size = 24, className }: { size?: number; className?: string }) {
-  const maskId = useId();
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className={cn("shrink-0", className)}>
-      <mask id={maskId}>
-        <rect x="0" y="0" width="48" height="48" fill="white" />
-        <polygon points="27,24 27,34 35,29" fill="black" />
-      </mask>
-      <rect x="4" y="4" width="28" height="22" rx="5" fill="currentColor" opacity="0.28" />
-      <rect x="10" y="11" width="28" height="22" rx="5" fill="currentColor" opacity="0.58" />
-      <rect x="16" y="18" width="28" height="22" rx="5" fill="currentColor" mask={`url(#${maskId})`} />
+      <path fill="currentColor" opacity=".4" d="M9 3H27A6 6 0 0 1 33 9H15A6 6 0 0 0 9 15V30A6 6 0 0 1 3 24V9A6 6 0 0 1 9 3Z" />
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M15 9H33A6 6 0 0 1 39 15V21A6 6 0 0 1 33 27L45 45H36L24 27H18V36H15A6 6 0 0 1 9 30V15A6 6 0 0 1 15 9ZM18 15H27A3 3 0 0 1 27 21H18Z"
+      />
     </svg>
   );
 }
