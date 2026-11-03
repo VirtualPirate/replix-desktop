@@ -1336,8 +1336,8 @@ const run = {
     // 2: the menu opens on the current model's agent; the switch changes only the list.
     const d0 = await openDemo();
     await modelButton().click();
-    check("model menu opens on Claude Code: its 3 models and its footer",
-      (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 3 && /Runs in your Claude Code\. Settings-only changes don.t use it\./.test(await menu().innerText()));
+    check("model menu opens on Claude Code: its 4 models and its footer",
+      (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 4 && /Runs in your Claude Code\. Settings-only changes don.t use it\./.test(await menu().innerText()));
     await shot("28-model-menu-claude");
     await agentRadio("Codex").click();
     const names = await rows().allInnerTexts();
@@ -1347,7 +1347,7 @@ const run = {
     await shot("29-model-menu-codex");
     await agentRadio("Codex").focus();
     await page.keyboard.press("ArrowLeft");
-    const flipped = (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 3;
+    const flipped = (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 4;
     await page.keyboard.press("ArrowDown");
     check("keyboard: Left flips the switch, Down moves on to a model row", flipped && (await menu().isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute("role"))) === "menuitemradio");
     await agentRadio("Codex").click();
