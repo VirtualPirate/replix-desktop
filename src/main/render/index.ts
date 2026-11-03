@@ -56,9 +56,22 @@ function renderSession() {
 
 /** Runs a page call that returns a promise; page errors come back as Errors. */
 async function call<T>(win: BrowserWindow, expr: string): Promise<T> {
-  const r = await win.webContents.executeJavaScript(`Promise.resolve().then(() => ${expr}).then((v) => ({ v }), (e) => ({ e: String((e && e.message) || e) }))`);
-  if (r.e) throw new Error(r.e);
-  return r.v as T;
+  const wc = win.webContents;
+  // A page that crashed (out of memory, killed) never answers: fail now, not at the job's time limit.
+  if (wc.isCrashed()) throw new Error("the page crashed");
+  let off = () => {};
+  const gone = new Promise<never>((_, reject) => {
+    const on = (_e: unknown, d: { reason: string }) => reject(new Error(`the page crashed (${d.reason})`));
+    wc.once("render-process-gone", on);
+    off = () => wc.off("render-process-gone", on);
+  });
+  try {
+    const r = await Promise.race([wc.executeJavaScript(`Promise.resolve().then(() => ${expr}).then((v) => ({ v }), (e) => ({ e: String((e && e.message) || e) }))`), gone]);
+    if (r.e) throw new Error(r.e);
+    return r.v as T;
+  } finally {
+    off();
+  }
 }
 
 /** The demo's HTML with the virtual clock as its first script; relative URLs resolve next to the file. */
@@ -137,10 +150,12 @@ async function openDemo(file: string, options: Options, scale = 1): Promise<Demo
       await call(win, `__frame.show(${i}, ${JSON.stringify(view)}, ${want & 0xffffff})`);
       for (let tries = 0; ; tries++) {
         let timer: NodeJS.Timeout | undefined;
-        const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), 1500)));
+        // A paint takes longer the more pixels it has: 4K (scale 2, four times HD's) gets four times as long per try.
+        const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), 1500 * scale ** 2)));
         const buf = await Promise.race([got, late]);
         clearTimeout(timer);
         if (buf) return buf;
+        if (wc.isCrashed()) throw new Error(`the page crashed at frame ${i} (t=${(i / options.fps).toFixed(2)}s)`);
         if (tries >= 4) throw new Error(`frame ${i} (t=${(i / options.fps).toFixed(2)}s) never painted`);
         process.stderr.write(`warning: frame ${i} was slow to paint, repainting\n`);
         wc.invalidate();
