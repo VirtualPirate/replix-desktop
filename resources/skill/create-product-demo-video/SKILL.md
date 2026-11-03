@@ -19,14 +19,14 @@ You get the path of a `job.json` (after `/create-product-demo-video`, or after a
 | Field | Meaning |
 |---|---|
 | `style` | `walkthrough`: this skill. A demo's style never changes once it has a v1. |
-| `prompt` | What to show (v1) or what to change (v2+). `""` means only the Length changed: retime (see [Length](#length)). |
+| `prompt` | What to show (v1) or what to change (v2+). `""` means only the Length and/or the Frame changed: retime (see [Length](#length)) and/or swap the frame (see [Frame](#frame)). |
 | `history` | This demo's earlier prompts, oldest first (at most 5). Context only: `previous` already does all of them. |
 | `images` | Pictures the user attached to this prompt as reference (absolute paths, often none). See below. |
 | `previous` | The latest version's `index.html`. Absent for v1. Read-only. |
 | `out` | The file you write. It already holds the skeleton (v1) or a copy of `previous` (v2+). |
 | `reply` | Where you answer a prompt the page can't do (see below). Write it only then. |
 | `length` | Target length in seconds, or `null` for Auto. |
-| `options`, `changed` | The user's render options and which of them changed. Information only, see below. |
+| `options`, `changed` | The user's options and which of them changed. All are applied by the app at render time except `options.frame`, which you apply: see [Frame](#frame). |
 | `repo` | The user's project. Read-only. |
 | `progress` | The progress file. Write to it only through `tools.progress`. |
 | `tools` | Shell commands: `progress`, `timeline`, `frames`, `image`. Run each exactly as given and append your arguments. |
@@ -38,10 +38,11 @@ over what you see in them instead.
 
 Voice, music, caption style, format (16:9, 9:16, 1:1), frame rate and auto zoom are applied by the app at render time.
 Never build them into the page: no audio, no caption styling, no zoom or camera moves, no re-layout for a
-portrait format. The page is always the 1280×800 stage.
+portrait format. The page is always the 1280×800 stage. The frame around the app (`options.frame`) is the one
+option that is part of the page: see [Frame](#frame).
 
 When the prompt asks only for something the page must not do (another style, or one of these render options:
-voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
+voice, music, captions, format, frame rate, auto zoom; the frame is not one of them), leave `out` unchanged, write one or two plain sentences
 for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Walkthrough, and its
 style can't change. For another style, start a new demo and pick Polished walkthrough or Launch video."
 For a render option, name the option in the Tools panel that does it.
@@ -63,6 +64,50 @@ What you can do:
   paths: the app re-renders the page later, maybe after the repo has moved. The only files it loads are the
   images `tools.image` copied into `assets/` next to it (`assets/<name>`), which move with it to every version.
 
+## Frame
+
+`options.frame` is the chrome around the app in the video: `none`, `browser`, `window` or `laptop`. It is the
+only option that changes the page. Missing or unknown (an older job): this style's default, `none`. The frame
+sets the size of `#viewport`, the area every scene is drawn in; the stage stays the fixed 1280×800.
+
+| Frame | What it draws | `#viewport` | At stage |
+|---|---|---|---|
+| `none` (skeleton default) | nothing: the app fills the video | 1280×800 | (0, 0) |
+| `browser` | 44px bar: traffic lights and an address bar (`URLS`) | 1280×756 | (0, 44) |
+| `window` | 32px title bar: traffic lights, the product name centred, no address bar | 1280×768 | (0, 32) |
+| `laptop` | a laptop (bezel, notch, base) on a dark `#0b0b0c` stage | 1024×640 | (128, 69) |
+
+Each frame is a file in this skill's `assets/frames/` folder, next to `assets/skeleton.html`: `none.html`,
+`browser.html`, `window.html`, `laptop.html`. A file holds two blocks with the same markers as the skeleton: a CSS
+block (`/* FRAME:CSS BEGIN … */` to `/* FRAME:CSS END */`, in `<style>`) and a markup block
+(`<!-- FRAME:HTML BEGIN … -->` to `<!-- FRAME:HTML END -->`, first in `#stage`). **Applying a frame** is: replace
+each region in `out`, from its BEGIN line to its END line inclusive, with the same block from the frame file, and
+set `data-frame` on `#stage` to the frame's name. Do not edit inside the regions, and write no size, position,
+bar or bezel around `#viewport` anywhere else: the engine reads `#viewport`'s rect and works in every frame.
+Only `browser` has an address bar; the others ignore `URLS`.
+
+- **v1.** Read `options.frame` (missing: `none`). If it differs from the skeleton's (`data-frame` on `#stage` in
+  `out`), apply it **before** you transcribe any screen, and transcribe at that frame's `#viewport` size: a
+  laptop screen is 1024px wide, so the app's own breakpoints apply there. The skeleton's 48px topbar and 240px
+  sidebar are still only a default: measure the real shell.
+- **v2 and later.** If `changed` includes `frame`, or `options.frame` (missing: `none`) differs from `data-frame`
+  on `#stage` in `out`, apply the new frame and fix nothing else, except what the new `#viewport` size forces: a
+  screen that reflows or clips at the new size, a click target that now needs a scroll, something under the
+  caption zone. Keep the scenes, copy, captions and timing. An empty `prompt` with only `frame` changed means
+  exactly that, like the Length-only retime: swap, run the checks below, stop. With a `prompt` too, apply the
+  frame first, then do the prompt.
+- **A page made before frames.** No `data-frame` on `#stage` in `out` means the page was made before frames and
+  has the browser bar, so its frame is `browser`. To apply another frame to it, first give it the skeleton's
+  structure as `browser` (copy each part from `assets/skeleton.html` and `browser.html`): its bar markup
+  (`<div class="browserbar">`, first in `#stage`) becomes the markup block of `browser.html`; its CSS from the
+  `#stage` rule to the `#viewport` rule (the bar, dots and address bar between them) becomes the skeleton's
+  `#stage` and `#viewport` rules, just above its CSS region, then the CSS block of `browser.html`; `#stage` gets
+  `data-frame="browser"`; and the engine gets three lines of the skeleton's: `setUrl`, used for every
+  `$('#url').textContent = …` (only `browser` has `#url`), the `[data-name]` line after `[data-host]`'s, and
+  `moveTo`'s `scale` line in place of its own. Then apply the frame as usual.
+- **Never refuse it.** The frame is not a render option: do not `reply` that it can't be done. A prompt that
+  asks for a different frame ("put it in a laptop") is the same as `options.frame` changing: apply it.
+
 ## Report progress
 
 `<tools.progress> "<label>"` adds a step. The user watches these in the chat as the run's live checklist: the
@@ -75,6 +120,8 @@ period, and say what you are doing for the user: no file names, no jargon.
 - v2+: "Reading v2", "Adding the pricing page", "Retiming to 30s", "Checking stills"
 
 ## v1: build from the skeleton (no `previous`)
+
+First apply the [frame](#frame) if `options.frame` is not the skeleton's, so every screen is transcribed at its size.
 
 1. **Map the flow to routes.** Turn the prompt into an ordered list of real routes the user would pass
    through. Find the router first — a `routes/` directory, an `app/` tree, a `<Routes>` block, a route
@@ -132,7 +179,7 @@ period, and say what you are doing for the user: no file names, no jargon.
 
 - `length` set: the total duration (`duration` in `tools.timeline`) is within ±10 % of it. Aim at it.
 - `length` is `null` (Auto): what the flow needs, usually 30–60 s; a short flow can be 15–25 s.
-- Empty `prompt` (only Length changed): retime `out`. Keep the flow, scenes and caption text; change waits,
+- Empty `prompt` (only Length changed; if only Frame changed, see [Frame](#frame)): retime `out`. Keep the flow, scenes and caption text; change waits,
   pointer move times and typing speed, spread evenly. Shorter: trim holds toward the minimums (the caption
   hold rule, 800 ms after a state change). Only when that is still too long, drop the least important steps,
   with their captions. Longer: lengthen holds and slow the moves; never add screens or steps.
@@ -165,7 +212,7 @@ marks the run done.
 
 | Call | Effect |
 |---|---|
-| `scene(n)` | Cross-fade to scene `n`, update the address bar from `URLS` |
+| `scene(n)` | Cross-fade to scene `n`, update the address bar from `URLS` (browser frame only) |
 | `tap(sel, ms)` | Move the pointer to the element and click it (ripple + press) |
 | `moveTo(sel, ms)` / `click(sel)` | The two halves, when you need state changes between them |
 | `hideCursor()` / `place(x, y, 0)` | Reset the pointer when entering a scene |
@@ -194,7 +241,8 @@ Finish with one short line: what the video shows and how long it is.
 
 ## Conventions
 
-- **Stage is a fixed 1280×800** mock browser; 44px of that is browser chrome, leaving 1280×756 for the app.
+- **Stage is a fixed 1280×800**; the frame decides how much of it is the app (`#viewport`): 1280×800 (`none`),
+  1280×756 (`browser`), 1280×768 (`window`) or 1024×640 (`laptop`), see [Frame](#frame).
   The skeleton ships a 48px topbar, a 240px sidebar and a 1152px page — measure the real shell and change
   them if it differs. Content longer than the fold scrolls, same as the app.
 - **Pace:** ~2.8s title, 3–6s per screen, 1s+ hold after a state change so the viewer registers it. Rushed

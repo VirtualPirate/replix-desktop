@@ -3,6 +3,10 @@
 // Speaks `claude -p --output-format stream-json --verbose`. On `/<any create-…-video skill> <job.json>` it reports a
 // few steps through job.tools.progress and turns job.out (the skeleton, or a copy of the previous version) into a
 // small working demo: 3 screens, captions, 2 clicks, timed to job.length (12 s on Auto). It never renders video.
+// A skill with assets/frames/ (walkthrough, polished) gets its frame first, as SKILL.md says: when job.options.frame
+// (missing: the style's default) isn't the page's data-frame (missing: made before frames, so browser), the page's two
+// marked regions (FRAME:CSS, FRAME:HTML) are replaced by assets/frames/<frame>.html's and data-frame is set. A page
+// without the markers (made before frames) fails the run: the fake doesn't do SKILL.md's conversion of such a page.
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
 // `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).
@@ -10,13 +14,14 @@
 // After writing job.out it runs tools.timeline and tools.frames (Replix runs them outside the sandbox) and a frames
 // call with extra arguments, which Replix must refuse; a check that goes the other way fails the run.
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds} per run (--version and debug models calls are not logged)
+//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds, frame} per run (--version and debug models calls are not logged);
+//                                         frame: {from, to}, the page's frame and the job's (swapped when they differ), null for a skill without frames
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
 //   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
 //   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
 import { execSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const argv = process.argv.slice(2);
 const codex = /fake-codex\.mjs$/.test(process.argv[1] ?? "");
@@ -72,7 +77,13 @@ let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
 } catch { /* reported below */ }
-if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ agent: codex ? "codex" : "claude", argv, model, effort, skill, skillPath: skillPath || null, prompt, job, claudeMds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS !== "1" }) + "\n");
+// The installed skill: Claude Code's in <cwd>/.claude/skills (cwd: the project dir), Codex's next to the SKILL.md it was given.
+const frameDir = job && skill ? join(skillPath ? dirname(skillPath) : join(process.cwd(), ".claude", "skills", skill), "assets", "frames") : "";
+// The style's default is DEFAULT_FRAME's (src/shared/options.ts): browser for polished, none for walkthrough.
+const frame = frameDir && existsSync(frameDir)
+  ? { from: readFileSync(job.out, "utf8").match(/ data-frame="([a-z]+)"/)?.[1] ?? "browser", to: job.options?.frame ?? (job.style === "polished" ? "browser" : "none") }
+  : null;
+if (process.env.REPLIX_FAKE_LOG) appendFileSync(process.env.REPLIX_FAKE_LOG, JSON.stringify({ agent: codex ? "codex" : "claude", argv, model, effort, skill, skillPath: skillPath || null, prompt, job, claudeMds: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS !== "1", frame }) + "\n");
 
 if (codex) {
   out({ type: "thread.started", thread_id: session });
@@ -131,7 +142,7 @@ if (!nowrite && job.tools.image && existsSync(join(job.repo, "public", "logo.png
     if (ok) logo = printed;
   }
 tool("Write", { file_path: job.out, content: "…" });
-if (!nowrite) writeFileSync(job.out, demo(readFileSync(job.out, "utf8")));
+if (!nowrite) writeFileSync(job.out, demo(framed(readFileSync(job.out, "utf8"))));
 if (codex && !nowrite)
   for (const [command, ok] of [[job.tools.timeline, true], [`${job.tools.frames} 1,2`, true], [`${job.tools.frames} 1 --out /tmp/x`, false]]) {
     tool("Bash", { command });
@@ -146,6 +157,18 @@ if (codex && !nowrite)
 say(`v${v} is ready: about ${job.length ?? 12} seconds.`);
 result(false, "Done.");
 process.exit(0);
+
+/** html in the job's frame: each marked region swapped for the frame file's block, data-frame set (SKILL.md, Frame). */
+function framed(html) {
+  if (!frame || frame.from === frame.to) return html;
+  const file = readFileSync(join(frameDir, `${frame.to}.html`), "utf8");
+  for (const region of [/\/\* FRAME:CSS BEGIN[\s\S]*?\/\* FRAME:CSS END \*\//, /<!-- FRAME:HTML BEGIN[\s\S]*?<!-- FRAME:HTML END -->/]) {
+    const block = file.match(region)?.[0];
+    if (!block || !region.test(html)) fail(`${job.out} has no FRAME markers to swap for the ${frame.to} frame`);
+    html = html.replace(region, () => block);
+  }
+  return html.replace(/ data-frame="[a-z]+"/, ` data-frame="${frame.to}"`);
+}
 
 /** job.out with the fake's scenes and play(). Anchors: the scenes sit between `<div id="viewport">` and
  *  `<div id="ripple"></div>` (the launch skeleton: inside `<div class="rx-layer" id="rx-world">`, before the

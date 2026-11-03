@@ -1,0 +1,26 @@
+<!-- Frame "laptop". Replace the skeleton's two marked regions with the two blocks below (each from its BEGIN line to its END line, inclusive), and set data-frame on #stage to "laptop". -->
+/* FRAME:CSS BEGIN (laptop) */
+#stage { background: #0b0b0c; }
+#viewport { left: 128px; top: 69px; width: 1024px; height: 640px; z-index: 1; border-radius: 8px 8px 0 0; }
+#chrome { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.lp-bezel {
+  position: absolute; left: 110px; top: 51px; width: 1060px; height: 676px;
+  border: 18px solid #1a1a1c; border-radius: 26px 26px 0 0;
+}
+.lp-notch {
+  position: absolute; left: 586px; top: 69px; width: 108px; height: 14px;
+  border-radius: 0 0 12px 12px; background: #1a1a1c;
+}
+.lp-base {
+  position: absolute; left: 54px; top: 727px; width: 1172px; height: 22px;
+  border-radius: 0 0 24px 24px; background: linear-gradient(#d4d7db, #9da2a9);
+}
+/* FRAME:CSS END */
+
+<!-- FRAME:HTML BEGIN (laptop) -->
+  <div id="chrome">
+    <div class="lp-bezel"></div>
+    <div class="lp-notch"></div>
+    <div class="lp-base"></div>
+  </div>
+<!-- FRAME:HTML END -->

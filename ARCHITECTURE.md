@@ -474,7 +474,7 @@ for that version.
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |
-| `REPLIX_FAKE_LOG=<file>` | fake-claude/fake-codex: append one JSON line per run (agent, argv, model, effort, skill, skillPath, prompt, job); they take `/<any create-…-video skill> <job.json>` / `[$<skill>](<SKILL.md>) <job.json>` |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude/fake-codex: append one JSON line per run (agent, argv, model, effort, skill, skillPath, prompt, job, frame: `{from, to}`, the page's frame and the job's, which a walkthrough or polished run swaps in as its SKILL.md says, null for a style without frames); they take `/<any create-…-video skill> <job.json>` / `[$<skill>](<SKILL.md>) <job.json>` |
 | `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |
 | `REPLIX_FAKE_REPLY_ONCE=<file>` | fake-claude: if the file exists, delete it, write `job.reply` and leave `job.out` unchanged (one answered run) |

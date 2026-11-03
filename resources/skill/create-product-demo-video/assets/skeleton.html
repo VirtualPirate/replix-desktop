@@ -69,29 +69,19 @@ html, body {
 body { display: grid; place-items: center; overflow: hidden; }
 svg { display: block; }
 
-/* ---------------- stage / mock browser ---------------- */
-#stage {
-  position: relative; width: 1280px; height: 800px;
-  background: var(--card); border-radius: 14px; overflow: hidden;
-  box-shadow: 0 40px 80px -30px oklch(22% 0.02 255 / 0.35);
-  transform-origin: center center;
-}
-.browserbar {
-  height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
-  background: oklch(94.5% 0.005 250); border-bottom: 1px solid var(--border);
-}
-.dots { display: flex; gap: 7px; }
-.dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
-.dots i:nth-child(1) { background: oklch(72% 0.16 25); }
-.dots i:nth-child(2) { background: oklch(82% 0.14 85); }
-.dots i:nth-child(3) { background: oklch(78% 0.15 145); }
-.urlbar {
-  flex: 1; max-width: 560px; margin: 0 auto; height: 26px; border-radius: 999px;
-  background: var(--card); border: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground);
-}
-#viewport { position: relative; width: 100%; height: calc(100% - 44px); background: var(--background); overflow: hidden; }
+/* ---------------- stage + frame ----------------
+   #stage is always the 1280×800 frame of the video. What surrounds the app is the
+   FRAME (none, browser, window or laptop): one marked CSS region and one marked
+   markup region, swapped as a pair for assets/frames/<frame>.html. The frame
+   decides where #viewport (the app area every scene lives in) sits and how big it
+   is: 1280×800 (none), 1280×756 (browser), 1280×768 (window), 1024×640 (laptop).
+   Nothing else positions or sizes it. This skeleton ships the `none` frame. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; transform-origin: center center; }
+#viewport { position: absolute; background: var(--background); overflow: hidden; }
+/* FRAME:CSS BEGIN (none) */
+#stage { background: var(--card); }
+#viewport { left: 0px; top: 0px; width: 1280px; height: 800px; }
+/* FRAME:CSS END */
 .scene {
   position: absolute; inset: 0; opacity: 0; visibility: hidden;
   transform: translateY(8px); transition: opacity .4s ease, transform .4s ease;
@@ -407,14 +397,9 @@ svg { display: block; }
 </head>
 <body>
 
-<div id="stage">
-  <div class="browserbar">
-    <div class="dots"><i></i><i></i><i></i></div>
-    <div class="urlbar">
-      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      <span id="url"></span>
-    </div>
-  </div>
+<div id="stage" data-frame="none">
+  <!-- FRAME:HTML BEGIN (none) -->
+<!-- FRAME:HTML END -->
 
   <div id="viewport">
 
@@ -594,26 +579,29 @@ $$('[data-sidebar]').forEach((el) => {
 });
 $$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
 $$('[data-host]').forEach((el) => { el.textContent = PRODUCT.host; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
 
 /* ---------------------------------------------------------------------------
    Playback engine — do not edit below except URLS and play().
    ------------------------------------------------------------------------- */
 const scenes = $$('.scene');
 
-// The address bar per scene. Real routes only — paths the router actually has.
+// The address bar per scene (browser frame only; other frames ignore it). Real routes only — paths the router actually has.
 const URLS = {
   0: PRODUCT.host,
   1: `${PRODUCT.host}/REPLACE-route`,
   9: PRODUCT.host,
 };
-$('#url').textContent = PRODUCT.host;
+// Only the browser frame has an address bar (#url); every other frame ignores URLS.
+const setUrl = (t) => { const u = $('#url'); if (u) u.textContent = t; };
+setUrl(PRODUCT.host);
 function scene(n) {
   scenes.forEach((s) => s.classList.toggle('on', +s.dataset.scene === n));
-  if (URLS[n]) $('#url').textContent = URLS[n];
+  if (URLS[n]) setUrl(URLS[n]);
 }
 
 /* The timeline the app reads: captions and pointer events in seconds from the
-   start of play(), boxes in stage px (1280×800, browser bar included). The app
+   start of play(), boxes in stage px (1280×800, frame included). The app
    draws the captions, speaks them and zooms on the clicks; say() draws nothing. */
 window.__timeline = { started: false, duration: 0, captions: [], pointer: [] };
 let playStart = 0;
@@ -654,7 +642,7 @@ async function moveTo(sel, ms = 900) {
   await reveal(el);
   const vp = $('#viewport').getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  const scale = vp.width / 1280;
+  const scale = $('#stage').getBoundingClientRect().width / 1280; // the stage's scale, not the viewport's: a laptop screen is narrower
   cursor.style.opacity = 1;
   const time = sinceStart(), end = sinceStart(ms);
   place((r.left + r.width / 2 - vp.left) / scale - 2, (r.top + r.height / 2 - vp.top) / scale - 2, ms);

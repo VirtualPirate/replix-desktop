@@ -56,7 +56,7 @@
   --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Backdrop — the stage around the browser window; the title and outro play
+  /* Backdrop — the stage around the window; the title and outro play
      on it. Derived from --brand, so it follows the app once the tokens above
      are the app's. Only change it if the result fights the brand. */
   --bd-base: color-mix(in oklab, var(--brand) 16%, oklch(14% 0.01 260));
@@ -83,10 +83,14 @@ html, body {
 body { display: grid; place-items: center; overflow: hidden; }
 svg { display: block; }
 
-/* ---------------- stage: backdrop + floating browser window ----------------
-   The stage is the 1280×800 frame. The browser window floats on the backdrop
-   at a fixed spot: 1152×728 at (64, 36), so the app area (#viewport) is
-   1152×684 at stage (64, 80). Don't move or resize it per scene. */
+/* ---------------- stage: backdrop + floating window ----------------
+   The stage is the 1280×800 frame. The app floats on the backdrop in #window, at
+   a fixed spot that depends on the FRAME (none, browser, window or laptop): one
+   marked CSS region and one marked markup region, swapped as a pair for
+   assets/frames/<frame>.html. The frame sets #window's box and where #viewport
+   (the app area every scene lives in) sits in it: 1152×728 (none), 1152×684
+   (browser), 1152×696 (window), 1024×640 (laptop). Don't move or resize either
+   per scene. This skeleton ships the `browser` frame. */
 #stage {
   position: relative; width: 1280px; height: 800px; overflow: hidden;
   border-radius: 14px; background: var(--bd-base); perspective: 1800px;
@@ -109,22 +113,25 @@ svg { display: block; }
 }
 @keyframes drift { to { transform: translate(5%, -4%) scale(1.06); } }
 
-#window {
-  position: absolute; left: 64px; top: 36px; width: 1152px; height: 728px;
-  border-radius: 14px; overflow: hidden; background: var(--card);
-  box-shadow: 0 0 0 1px oklch(100% 0 0 / 0.10), 0 44px 90px -30px oklch(0% 0 0 / 0.7), 0 16px 32px -18px oklch(0% 0 0 / 0.5);
-  transform-origin: 50% 75%;
-}
+#window { position: absolute; overflow: hidden; transform-origin: 50% 75%; }
+#viewport { position: absolute; overflow: hidden; }
 /* Card scenes (title, outro) show on the backdrop: the window drops its chrome. */
 #window.bare { background: none; box-shadow: none; }
-#window.bare .browserbar,
+#window.bare #chrome,
 #window.bare #viewport > :not(.scene, #ripple, #spot, #callouts, #cursor) { visibility: hidden; }
-
+/* FRAME:CSS BEGIN (browser) */
+#window {
+  left: 64px; top: 36px; width: 1152px; height: 728px; --card-pt: 0px; --card-pb: 44px;
+  border-radius: 14px; background: var(--card);
+  box-shadow: 0 0 0 1px oklch(100% 0 0 / 0.10), 0 44px 90px -30px oklch(0% 0 0 / 0.7), 0 16px 32px -18px oklch(0% 0 0 / 0.5);
+}
+#viewport { left: 0px; top: 44px; width: 1152px; height: 684px; }
+#chrome { position: absolute; left: 0; top: 0; right: 0; height: 44px; pointer-events: none; }
 .browserbar {
-  height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 16px;
+  height: 100%; display: flex; align-items: center; gap: 14px; padding: 0 16px;
   background: oklch(94.5% 0.005 250); border-bottom: 1px solid var(--border);
 }
-.dots { display: flex; gap: 7px; }
+.dots { display: flex; gap: 7px; position: relative; }
 .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; }
 .dots i:nth-child(1) { background: oklch(72% 0.16 25); }
 .dots i:nth-child(2) { background: oklch(82% 0.14 85); }
@@ -135,7 +142,7 @@ svg { display: block; }
   display: flex; align-items: center; justify-content: center; gap: 7px;
   font-family: var(--font-mono); font-size: 11.5px; color: var(--muted-foreground);
 }
-#viewport { position: relative; width: 100%; height: calc(100% - 44px); overflow: hidden; }
+/* FRAME:CSS END */
 .scene { position: absolute; inset: 0; visibility: hidden; background: var(--background); }
 .scene.on, .scene.leaving { visibility: visible; }
 .scene.on { z-index: 2; }
@@ -327,7 +334,7 @@ svg { display: block; }
 .card-scene {
   background: none; color: var(--bd-ink);
   display: grid; place-content: center; justify-items: center; gap: 22px; text-align: center;
-  padding: 0 72px 44px;   /* 44px: optical centre on the stage, not in the window */
+  padding: var(--card-pt) 72px var(--card-pb);   /* the frame sets both: optical centre on the stage, not in the window */
 }
 .card-scene h1 {
   font-size: 58px; font-weight: 700; letter-spacing: -0.035em; line-height: 1.06;
@@ -410,14 +417,18 @@ svg { display: block; }
 
 <div id="stage">
   <div id="backdrop"></div>
-  <div id="window" class="bare">
-  <div class="browserbar">
-    <div class="dots"><i></i><i></i><i></i></div>
-    <div class="urlbar">
-      <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-      <span id="url"></span>
+  <div id="window" class="bare" data-frame="browser">
+  <!-- FRAME:HTML BEGIN (browser) -->
+  <div id="chrome">
+    <div class="browserbar">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="urlbar">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span id="url"></span>
+      </div>
     </div>
   </div>
+<!-- FRAME:HTML END -->
 
   <div id="viewport">
 
@@ -586,11 +597,13 @@ $$('[data-host]').forEach((el) => { el.textContent = PRODUCT.host; });
 const scenes = $$('.scene');
 const stage = $('#stage'), win = $('#window'), viewport = $('#viewport');
 
-// The address bar per scene. Real routes only — paths the router actually has.
+// The address bar per scene (browser frame only; other frames ignore it). Real routes only — paths the router actually has.
 const URLS = {
   1: `${PRODUCT.host}/REPLACE-route`,
 };
-$('#url').textContent = PRODUCT.host;
+// Only the browser frame has an address bar (#url); every other frame ignores URLS.
+const setUrl = (t) => { const u = $('#url'); if (u) u.textContent = t; };
+setUrl(PRODUCT.host);
 
 /* The timeline the app reads: captions and pointer events in seconds from the
    start of play(), boxes in stage px (1280×800). The app draws the captions,
@@ -736,7 +749,7 @@ function scene(n, how) {
   if (isCard(next)) hideCursor();
   const prev = current;
   current = next;
-  const url = () => { if (URLS[n]) $('#url').textContent = URLS[n]; };
+  const url = () => { if (URLS[n]) setUrl(URLS[n]); };
 
   if (isCard(next) && isCard(prev)) {
     if (prev) leave(prev, { opacity: [1, 0], translate: ['0 0', '0 -16px'] }, 320);
