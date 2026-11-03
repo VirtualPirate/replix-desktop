@@ -41,11 +41,11 @@ Never build them into the page: no audio, no caption styling, no zoom or camera 
 portrait format. The page is always the 1280×800 stage. The frame around the app (`options.frame`) is the one
 option that is part of the page: see [Frame](#frame).
 
-When the prompt asks only for something the page must not do (another style, or one of these render options:
-voice, music, captions, format, frame rate, auto zoom; the frame is not one of them), leave `out` unchanged, write one or two plain sentences
+When the prompt asks only for something the page must not do (another style, another frame, or one of these render
+options: voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
 for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Walkthrough, and its
-style can't change. For another style, start a new demo and pick Polished walkthrough or Launch video."
-For a render option, name the option in the Tools panel that does it.
+style can't change. For another style, start a new demo and pick that style."
+For a render option, name the option in the Tools panel that does it; for another frame, Tools › Video › Frame.
 
 What you can do:
 - Change only `out` (and its `assets/`, through `tools.image`), and write `reply` only in the case above. `tools.frames` writes stills into its own
@@ -77,6 +77,8 @@ sets the size of `#viewport`, the area every scene is drawn in; the stage stays 
 | `window` | 32px title bar: traffic lights, the product name centred, no address bar | 1280×768 | (0, 32) |
 | `laptop` | a laptop (bezel, notch, base) on a dark `#0b0b0c` stage | 1024×640 | (128, 69) |
 
+The laptop's notch covers `#viewport` x 458–566, y 0–14 (stage 586–694, 69–83): keep text and click targets out of it.
+
 Each frame is a file in this skill's `assets/frames/` folder, next to `assets/skeleton.html`: `none.html`,
 `browser.html`, `window.html`, `laptop.html`. A file holds two blocks with the same markers as the skeleton: a CSS
 block (`/* FRAME:CSS BEGIN … */` to `/* FRAME:CSS END */`, in `<style>`) and a markup block
@@ -102,11 +104,13 @@ Only `browser` has an address bar; the others ignore `URLS`.
   (`<div class="browserbar">`, first in `#stage`) becomes the markup block of `browser.html`; its CSS from the
   `#stage` rule to the `#viewport` rule (the bar, dots and address bar between them) becomes the skeleton's
   `#stage` and `#viewport` rules, just above its CSS region, then the CSS block of `browser.html`; `#stage` gets
-  `data-frame="browser"`; and the engine gets three lines of the skeleton's: `setUrl`, used for every
-  `$('#url').textContent = …` (only `browser` has `#url`), the `[data-name]` line after `[data-host]`'s, and
-  `moveTo`'s `scale` line in place of its own. Then apply the frame as usual.
-- **Never refuse it.** The frame is not a render option: do not `reply` that it can't be done. A prompt that
-  asks for a different frame ("put it in a laptop") is the same as `options.frame` changing: apply it.
+  `data-frame="browser"`; and in the engine every `$('#url').textContent = …` becomes `setUrl(…)`, with the
+  skeleton's `setUrl` line before the first (only `browser` has `#url`), the skeleton's `[data-name]` line goes
+  after the `[data-host]` one, and `moveTo`'s `scale` line becomes the skeleton's. Then apply the frame as usual.
+- **Only `options.frame` sets the frame.** A prompt that asks for a different frame ("put it in a laptop") is like
+  a render option: the next run applies `options.frame` again, which would undo it. If that is all the prompt
+  asks, leave `out` unchanged and `reply` that the frame is picked in Tools › Video › Frame. If it asks for other
+  changes too, do those and keep the frame `options.frame` says.
 
 ## Report progress
 

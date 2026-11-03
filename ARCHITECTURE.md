@@ -274,9 +274,11 @@ Every Send that runs an agent is a new process (no `--resume`, no Codex session 
 when the agent exits, the run fails: its error is the trimmed `reply.txt` (first 400 characters) when the skill wrote
 one, else "Claude Code stopped before it wrote index.html." (or "Codex stopped …"). Every skill writes `reply` instead of `out`
 only when the prompt asks only for something the page must not do (another style, or a render option: voice, music,
-captions, format, frame rate, auto zoom): one or two plain sentences for the user. A style request after v1 gets
-"This demo is a <Short name>, and its style can't change. To get a <full name, lower case> of the same flow, start a
-new demo and pick <Full name>."; a render option request names the option in the Tools panel.
+captions, format, frame rate, auto zoom; walkthrough and polished: another frame too, which only `options.frame`
+sets): one or two plain sentences for the user. A style request after v1 gets "This demo is a <its name>, and its
+style can't change. For another style, start a new demo and pick that style." (launch, spotlight and neon name the
+styles to pick instead); a render option request names the option in the Tools panel, a frame request
+Tools › Video › Frame.
 
 ### job.json
 

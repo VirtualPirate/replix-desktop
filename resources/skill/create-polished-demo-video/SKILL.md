@@ -50,11 +50,11 @@ Never build them into the page: no audio, no caption drawing or styling, no zoom
 portrait format. The page is always the 1280×800 stage. The frame the app floats in (`options.frame`) is the one
 option that is part of the page: see [Frame](#frame).
 
-When the prompt asks only for something the page must not do (another style, or one of these render options:
-voice, music, captions, format, frame rate, auto zoom; the frame is not one of them), leave `out` unchanged, write one or two plain sentences
+When the prompt asks only for something the page must not do (another style, another frame, or one of these render
+options: voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
 for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Polished walkthrough, and its
-style can't change. For another style, start a new demo and pick Walkthrough or Launch video."
-For a render option, name the option in the Tools panel that does it.
+style can't change. For another style, start a new demo and pick that style."
+For a render option, name the option in the Tools panel that does it; for another frame, Tools › Video › Frame.
 Asking for more or less motion, emphasis or a different title is not a style change: do it.
 
 What you can do:
@@ -87,6 +87,8 @@ option that changes the page. Missing or unknown (an older job): this style's de
 | `window` | the same window with a 32px title bar: traffic lights, the product name centred, no address bar | 1152×696 | (64, 68) |
 | `laptop` | a laptop (bezel, notch, base) centred | 1024×640 | (128, 69) |
 
+The laptop's notch covers `#viewport` x 458–566, y 0–14 (stage 586–694, 69–83): keep text and click targets out of it.
+
 Each frame is a file in this skill's `assets/frames/` folder, next to `assets/skeleton.html`: `none.html`,
 `browser.html`, `window.html`, `laptop.html`. A file holds two blocks with the same markers as the skeleton: a CSS
 block (`/* FRAME:CSS BEGIN … */` to `/* FRAME:CSS END */`, in `<style>`) and a markup block
@@ -112,12 +114,14 @@ with the window (`#window.bare`). Only `browser` has an address bar; the others 
   structure as `browser`, the frame the skeleton ships (copy each part from `assets/skeleton.html`): its bar
   markup (`<div class="browserbar">`, first in `#window`) becomes the skeleton's markup region; its CSS from the
   `#window` rule to the `#viewport` rule (`#window.bare`, the bar, dots and address bar between them) becomes the
-  skeleton's, from its `#window` rule to `/* FRAME:CSS END */`; `.card-scene`'s `padding` becomes the
+  skeleton's, from its first `#window` rule to `/* FRAME:CSS END */`; `.card-scene`'s `padding` becomes the
   skeleton's, `var(--card-pt) 72px var(--card-pb)`; `#window` gets `data-frame="browser"`; and every
   `$('#url').textContent = …` in the engine becomes `setUrl(…)`, with the skeleton's `setUrl` line before the
   first (only `browser` has `#url`). Then apply the frame as usual.
-- **Never refuse it.** The frame is not a render option: do not `reply` that it can't be done. A prompt that
-  asks for a different frame ("put it in a laptop") is the same as `options.frame` changing: apply it.
+- **Only `options.frame` sets the frame.** A prompt that asks for a different frame ("put it in a laptop") is like
+  a render option: the next run applies `options.frame` again, which would undo it. If that is all the prompt
+  asks, leave `out` unchanged and `reply` that the frame is picked in Tools › Video › Frame. If it asks for other
+  changes too, do those and keep the frame `options.frame` says.
 
 ## Report progress
 
