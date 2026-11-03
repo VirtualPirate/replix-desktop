@@ -1,0 +1,1559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour; the engine sets it from the night sky. -->
+<meta name="replix-letterbox" content="#03060f" />
+<title>REPLACE: product — aurora teaser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the aurora look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 255);
+  --brand: oklch(56% 0.17 255);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The aurora look. The engine derives the whole palette from --brand: the sky (the
+     beam, the rims, the glow), the ice (the light type), the deep glass and the violet of the
+     star, all in the brand's hue on a near-black night. --au-sky: auto follows --brand; set a
+     colour here only when the brand is near-black, grey or very light and the product has
+     another accent. --font-display sets every word the engine draws. ---- */
+  --font-display: 'Inter', var(--font-sans);
+  --au-sky: auto;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: var(--au-lb, #03060f); -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame: a night sky in the brand's hue. Layers, back to front: #au-sky (the
+   void, the grid, the beam, the planet, the horizon, the specks), #au-back (what sits behind
+   the window: the opener's logo, the title, the depth shot's dim panels and the name in its
+   slot), #rx-world (the app screens, moved into one glass window), #rx-flat (unused),
+   #au-shade (the risen window's foot fading into the night), #au-fx (the engine's graphics:
+   the floats, the orbit, the chat, the card ring, the iris, the end card), #au-edges, #cursor.
+   The engine owns all of them; you write scenes. */
+#stage { position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--au-night, #03060f); transform-origin: center center; isolation: isolate; }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#rx-world { perspective: 1800px; perspective-origin: 640px 400px; }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser). The engine
+   frames it in a glass window (.au-win). Its children are the app (shell + page). */
+.scene { position: absolute; left: 0; top: 0; width: 1200px; height: 750px; overflow: hidden; border-radius: 18px; background: var(--background); }
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.card { border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.input .ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* ---------------- the aurora look: what the engine draws (all prefixed au-) ---------------- */
+/* The night sky (#au-sky): the void, a blueprint grid, one beam of light from the top with dust
+   falling through it, the planet of the opener, the far horizon of the end card, star specks,
+   the vignette. Colours are --au-* tokens the engine computes from --brand. */
+#au-sky { background: radial-gradient(130% 60% at 50% 0%, color-mix(in oklab, var(--au-night) 60%, var(--au-void)) 0%, var(--au-void) 45%, color-mix(in oklab, var(--au-void) 55%, #000) 80%); }
+#au-sky > *, .au-planet > i, .au-stars > i { position: absolute; display: block; pointer-events: none; }
+/* The end card's night: lighter than the void, brightest low in the middle. */
+.au-haze { inset: 0; opacity: 0; background: radial-gradient(85% 75% at 50% 85%, var(--au-haze) 0%, var(--au-night) 48%, transparent 100%); }
+.au-grid { left: -300px; top: -300px; width: 1880px; height: 1400px; transform-origin: 940px 700px; opacity: 0;
+  background-image: linear-gradient(90deg, rgb(190 205 255 / .08) 1px, transparent 1px), linear-gradient(rgb(190 205 255 / .08) 1px, transparent 1px);
+  background-size: 172.2px 172.2px; background-position: 51.6px 46px;
+  -webkit-mask-image: radial-gradient(40% 42% at 50% 55%, #000 35%, rgb(0 0 0 / .45) 75%, transparent 100%); mask-image: radial-gradient(40% 42% at 50% 55%, #000 35%, rgb(0 0 0 / .45) 75%, transparent 100%); }
+.au-beam { left: 200px; top: 0; width: 900px; height: 800px; opacity: 0; transform-origin: 450px 0;
+  -webkit-mask-image: linear-gradient(#000 0 58%, transparent 100%); mask-image: linear-gradient(#000 0 58%, transparent 100%);
+  -webkit-mask-size: 100% 1100px; mask-size: 100% 1100px; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+.au-beam::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgb(255 255 255 / .014) 0 7px, transparent 7px 16px, rgb(0 0 0 / .02) 16px 22px, transparent 22px 31px); }
+.au-dust { position: absolute; inset: 0; background-repeat: repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 40% 60%, transparent 82%); mask-image: linear-gradient(90deg, transparent 18%, #000 40% 60%, transparent 82%); }
+/* The end card's light: a soft cone opening down onto the horizon. */
+.au-cone { left: 90px; top: 120px; width: 1100px; height: 680px; opacity: 0;
+  background: radial-gradient(42% 85% at 50% 85%, var(--au-beam-hot), color-mix(in oklab, var(--au-beam-hot) 55%, var(--au-beam)) 30%, color-mix(in oklab, var(--au-beam) 75%, transparent) 55%, color-mix(in oklab, var(--au-beam-edge) 50%, transparent) 80%, transparent 100%);
+  -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
+/* The planet: placed by its rim's top (translate y), scaled about that point. Lit royal blue at
+   the open; dark with specks once the window stands in front of it. */
+.au-planet { left: 190px; top: 0; width: 900px; height: 900px; translate: 0 1096px; transform-origin: 450px 0; opacity: 0; }
+.au-planet > i { border-radius: 50%; }
+.au-atmo { left: -333px; top: -333px; width: 1566px; height: 1566px;
+  background: radial-gradient(closest-side, transparent 56%, color-mix(in oklab, var(--au-hot) 90%, transparent) 57.5%, color-mix(in oklab, var(--au-hot) 58%, transparent) 63%, color-mix(in oklab, var(--au-beam) 34%, transparent) 72%, color-mix(in oklab, var(--au-planet) 16%, transparent) 86%, transparent 100%); }
+.au-pcap { left: 170px; top: -110px; width: 520px; height: 170px;
+  background: radial-gradient(closest-side, var(--au-violet), color-mix(in oklab, var(--au-violet) 40%, transparent) 55%, transparent); }
+.au-body { inset: 0;
+  background: linear-gradient(color-mix(in oklab, var(--au-planet) 78%, var(--au-hot)) 0%, var(--au-planet) 9%, color-mix(in oklab, var(--au-planet) 80%, var(--au-void)) 21%, color-mix(in oklab, var(--au-planet) 55%, var(--au-void)) 32%, color-mix(in oklab, var(--au-planet) 30%, var(--au-void)) 60%);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--au-rim) 85%, transparent), inset 0 26px 0 -24px color-mix(in oklab, var(--au-hot) 55%, var(--au-rim)),
+    0 -2px 10px 2px color-mix(in oklab, var(--au-rim) 75%, transparent), 0 -8px 40px 6px color-mix(in oklab, var(--au-violet) 40%, transparent); }
+.au-dark { inset: 2px; opacity: 0; background-color: color-mix(in oklab, var(--au-void) 85%, var(--au-planet)); background-repeat: repeat; }
+.au-horizon { left: -2610px; top: 0; width: 6500px; height: 6500px; border-radius: 50%; translate: 0 821px; opacity: 0;
+  background: radial-gradient(9% 4% at 50% 0%, color-mix(in oklab, var(--au-planet) 60%, var(--au-beam-hot)), var(--au-planet) 35%, color-mix(in oklab, var(--au-planet) 40%, var(--au-void)) 70%, color-mix(in oklab, var(--au-void) 70%, var(--au-violet)) 100%);
+  box-shadow: inset 0 3px 0 var(--au-rim), inset 0 6px 6px -2px color-mix(in oklab, var(--au-ice-hi) 60%, transparent), 0 -3px 14px 1px color-mix(in oklab, var(--au-rim) 70%, transparent); }
+.au-glowband { left: 0; right: 0; top: 0; height: 160px; translate: 0 700px; opacity: 0;
+  background: radial-gradient(58% 100% at 50% 100%, color-mix(in oklab, var(--au-beam-hot) 85%, #fff 5%), color-mix(in oklab, var(--au-beam) 70%, var(--au-violet)) 45%, transparent); }
+.au-stars { left: 0; right: 0; top: 330px; height: 470px; opacity: 0;
+  -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
+.au-stars > i { inset: 0 0 -330px; background-repeat: repeat; }
+/* Before the iris: an indigo wash creeps in from the top corners. */
+.au-corners { inset: 0; opacity: 0; background: radial-gradient(circle at 0 0, color-mix(in oklab, var(--au-planet) 70%, transparent), transparent 45%), radial-gradient(circle at 100% 0, color-mix(in oklab, var(--au-violet) 60%, transparent), transparent 45%); }
+.au-vignette { inset: 0; background: radial-gradient(120% 95% at 50% 42%, transparent 46%, color-mix(in oklab, var(--au-void) 55%, #000) 100%); }
+/* The iris's glow, outside the closing star (strokes, no blur). */
+.au-irisglow { inset: 0; overflow: visible; }
+/* Whatever crosses the stage's edges fades into the bars. */
+#au-edges { position: absolute; inset: 0; z-index: 65; pointer-events: none;
+  background: linear-gradient(90deg, var(--au-void), transparent 4%, transparent 96%, var(--au-void)), linear-gradient(var(--au-void), transparent 6%, transparent 94%, var(--au-void)); }
+
+/* The risen window runs off the bottom of the frame: its foot fades into the night, so a caption
+   (drawn there, white) stays readable over a light app. */
+#au-shade { position: absolute; left: 0; right: 0; bottom: 0; height: 250px; opacity: 0; pointer-events: none;
+  background: linear-gradient(transparent, color-mix(in oklab, var(--au-void) 72%, transparent) 58%, var(--au-void)); }
+/* Cameras scale whole layers about the stage's centre. */
+#rx-world, #rx-flat, .au-cam { transform-origin: 640px 404px; }
+.au-cam { position: absolute; inset: 0; }
+#rx-world > .scene { visibility: hidden; }
+/* The window: one glass frame the scenes move into. Its pose: translate (its top centre) and scale. */
+.au-hero { position: absolute; left: 28px; top: 0; width: 1224px; height: 774px; transform-origin: 612px 0; visibility: hidden; }
+.au-hero.au-on { visibility: visible; }
+.au-win { position: absolute; inset: 0; padding: 12px; border-radius: 27px;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--au-beam) 70%, var(--au-hot)) 0px, color-mix(in oklab, var(--au-fade) 75%, var(--au-beam)) 12px, var(--au-fade) 13px, color-mix(in oklab, var(--au-fade) 80%, var(--au-glass)) 100%);
+  box-shadow: inset 0 0 0 1px rgb(0 10 40 / .9), inset 0 2.5px 0 1px color-mix(in oklab, var(--au-rim) 75%, var(--au-beam)), inset 1.5px 0 0 1px color-mix(in oklab, var(--au-ice-deep) 70%, transparent), inset -1.5px 0 0 1px color-mix(in oklab, var(--au-ice-deep) 70%, transparent); }
+.au-win > .scene { left: 12px; top: 12px; visibility: visible; border-radius: 16px; box-shadow: 0 0 0 1px color-mix(in oklab, var(--au-screen) 75%, #000); }
+/* The backlight of the depth shot: a bloom over the window's top edge, a band under it, a halo. */
+.au-bloom { position: absolute; left: -300px; top: -380px; width: 1824px; height: 1534px; opacity: 0; pointer-events: none;
+  background: radial-gradient(58% 46% at 50% 22%, color-mix(in oklab, var(--au-beam-hot) 95%, #fff 5%), color-mix(in oklab, var(--au-halo) 85%, transparent) 20%, color-mix(in oklab, var(--au-hot) 65%, transparent) 45%, color-mix(in oklab, var(--au-beam) 32%, transparent) 72%, transparent),
+    radial-gradient(22% 7% at 50% 77%, color-mix(in oklab, var(--au-halo) 85%, transparent), transparent 70%),
+    radial-gradient(52% 48% at 50% 50%, color-mix(in oklab, var(--au-hot) 75%, transparent), color-mix(in oklab, var(--au-beam) 35%, transparent) 55%, transparent 76%); }
+/* Glass the engine draws: brand-tinted, lit from above, a dark hairline outside, a halo. */
+.au-glass { position: absolute; border-radius: 15px; overflow: hidden;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--au-beam-hot) 62%, transparent) 0%, color-mix(in oklab, var(--au-glass) 66%, transparent) 35%, color-mix(in oklab, var(--au-screen) 60%, var(--au-glass)) 100%);
+  border: 1px solid color-mix(in oklab, var(--au-ice) 40%, transparent); border-top-color: color-mix(in oklab, var(--au-ice-hi) 90%, transparent);
+  box-shadow: inset 0 0 8px color-mix(in oklab, var(--au-ice) 25%, transparent), 0 0 0 1px rgb(0 0 10 / .35), 0 0 36px 2px color-mix(in oklab, var(--au-halo) 22%, transparent); }
+.au-copy { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.au-float { padding: 0; }
+/* The motif: a 4-point sparkle, and the glass orb that carries it. */
+.au-spark { display: block; overflow: visible; }
+.au-orb { position: absolute; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 36% 28%, color-mix(in oklab, var(--au-ice-hi) 80%, #fff) 0%, var(--au-ice) 30%, var(--au-beam) 62%, color-mix(in oklab, var(--au-fade) 80%, var(--au-planet)) 100%);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--au-rim) 85%, transparent), inset -4px -6px 10px color-mix(in oklab, var(--au-planet) 60%, transparent), 0 0 26px 6px color-mix(in oklab, var(--au-halo) 50%, transparent); }
+.au-orb > .au-spark { width: 50%; height: 50%; }
+/* Type the engine draws: Inter-class, tracked open. */
+.au-t { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; font-family: var(--font-display); line-height: 1; }
+.au-t > span { display: inline-block; }
+.au-lit { background: linear-gradient(90deg, var(--au-ice) 0%, var(--au-ice-hi) 50%, var(--au-ice) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* A band of light crossing the text, left to right (animate background-position 100% → 0%). */
+.au-sheen { background: linear-gradient(90deg, var(--au-ice-deep) 0 40%, var(--au-ice-hi) 50%, var(--au-ice-deep) 60% 100%); background-size: 300% 100%; background-position: 100% 0; -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* Text that whitens left to right (animate background-position 100% → 0%). */
+.au-sweep { background: linear-gradient(90deg, #fff 0%, #fff 33.3%, var(--au-ice-deep) 40%, var(--au-fade) 58%, var(--au-fade) 100%); background-size: 300% 100%; background-position: 100% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* The opener's lockup: the real mark and the name, lit by the beam. */
+.au-lock { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 47px; white-space: nowrap; }
+.au-mark { position: relative; flex: none; display: grid; place-items: center; width: 92px; height: 92px; }
+.au-mark > :is(svg, img) { width: 100%; height: 100%; object-fit: contain; display: block; }
+.au-name { font-family: var(--font-display); font-weight: 500; font-size: 113px; letter-spacing: 0.02em; line-height: 1; }
+/* The title over the risen window: an orb between two light lines, a bold line, a light line. */
+.au-title { position: absolute; left: 0; top: 0; width: 1280px; height: 260px; }
+.au-title > .au-orb { left: 608px; top: 55px; width: 64px; height: 64px; }
+.au-hl { position: absolute; top: 86px; height: 2px; width: 239px; border-radius: 2px; box-shadow: 0 0 6px 1px color-mix(in oklab, var(--au-ice) 30%, transparent); }
+.au-hl.au-l { left: 291px; transform-origin: 100% 50%; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--au-ice) 60%, transparent)); }
+.au-hl.au-r { left: 750px; transform-origin: 0 50%; background: linear-gradient(90deg, color-mix(in oklab, var(--au-ice) 60%, transparent), transparent); }
+.au-hs { position: absolute; top: 80px; width: 14px; height: 14px; }
+.au-head { top: 140px; font-weight: 700; font-size: 46px; letter-spacing: 0.05em; }
+.au-sub { top: 193px; font-weight: 400; font-size: 37px; letter-spacing: 0.04em; }
+/* The depth shot's far plane: dim copies of the app's panels around the window, hairlines, and
+   the product's name rising out of a slot. */
+.au-hair { position: absolute; background: color-mix(in oklab, var(--au-ice) 14%, transparent); }
+.au-ghost { position: absolute; border-radius: 12px; overflow: hidden; isolation: isolate; background: color-mix(in oklab, var(--au-planet) 40%, var(--au-void)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--au-ice) 10%, transparent); }
+.au-ghost > .au-copy { filter: brightness(.8) saturate(.5); opacity: .62; }
+.au-ghost::after { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, color-mix(in oklab, var(--au-planet) 45%, var(--au-void)) 58%, transparent); }   /* a glaze in the night's hue: light and dark UIs both go dim and blue */
+.au-slot { position: absolute; left: -200px; right: -200px; top: -300px; height: 474px; overflow: hidden; }
+.au-wm { position: absolute; left: 0; right: 0; bottom: -10px; text-align: center; white-space: nowrap; font-family: var(--font-display); font-weight: 600; line-height: 1; letter-spacing: -0.01em; color: color-mix(in oklab, var(--au-ice-deep) 62%, transparent); }
+.au-wm > span { display: inline-block; white-space: pre; }
+/* Engine-built groups (orbit, chat, ring, end card) are full-stage layers. */
+.au-g { position: absolute; inset: 0; }
+
+/* The orbit: a glass disc with the announcement, two rings of glass bubbles turning opposite ways. */
+.au-orbit .au-cam { transform-origin: 640px 400px; }
+.au-ring { position: absolute; border-radius: 50%; }
+.au-bub { position: absolute; border-radius: 50%; display: grid; place-items: center; color: #eaf3ff;
+  background: linear-gradient(110deg, color-mix(in oklab, var(--au-beam-hot) 75%, #fff) 0%, var(--au-hot) 30%, color-mix(in oklab, var(--au-hot) 55%, var(--au-planet)) 55%, color-mix(in oklab, var(--au-planet) 55%, var(--au-void)) 85%, var(--au-night) 100%);
+  box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--au-ice) 85%, transparent), 0 0 26px 6px color-mix(in oklab, var(--au-halo) 40%, transparent); }
+.au-bub > :is(svg, img) { width: 46%; height: 46%; object-fit: contain; }
+.au-disc { position: absolute; left: 456px; top: 216px; width: 368px; height: 368px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 28%, color-mix(in oklab, var(--au-beam) 80%, transparent), color-mix(in oklab, var(--au-hot) 45%, var(--au-planet)) 50%, color-mix(in oklab, var(--au-planet) 80%, transparent) 78%, color-mix(in oklab, var(--au-planet) 60%, var(--au-hot)));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--au-ice-deep) 85%, transparent), 0 0 18px 4px color-mix(in oklab, var(--au-halo) 40%, transparent); }
+.au-disc::before { content: ""; position: absolute; inset: 12px; border-radius: 50%; border: 3px solid color-mix(in oklab, var(--au-fade) 70%, transparent);
+  box-shadow: inset 0 0 26px 10px color-mix(in oklab, var(--au-ice) 14%, transparent); }
+.au-otext { position: absolute; left: 640px; top: 400px; translate: -50% -50%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  font-family: var(--font-display); font-weight: 800; line-height: .95; white-space: nowrap; }
+.au-otext > span { display: inline-block; background: linear-gradient(90deg, #fff 0 45%, color-mix(in oklab, var(--au-ice) 45%, transparent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* The chat: the question typed into a glass bubble, the product answering on a glass card. */
+.au-chat .au-cam { transform-origin: 640px 400px; }
+.au-bubble { position: absolute; left: 317px; top: 198px; width: 650px; height: 79px; border-radius: 22.7px;
+  background: linear-gradient(90deg, var(--au-night) 0%, color-mix(in oklab, var(--au-planet) 70%, var(--au-hot)) 25%, var(--au-hot) 50%, color-mix(in oklab, var(--au-planet) 70%, var(--au-hot)) 75%, var(--au-night) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--au-ice) 35%, transparent), inset 0 0 0 1px color-mix(in oklab, var(--au-fade) 60%, transparent); }
+.au-q { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.au-qtext { position: absolute; left: 50px; top: 50%; translate: 0 -50%; font: 400 20.4px/1 var(--font-display); letter-spacing: .02em; color: #fff; white-space: pre; }
+.au-caret { display: inline-block; width: 1.5px; height: 1.37em; margin-left: .25em; vertical-align: -.34em; background: currentColor; }
+.au-who { position: absolute; left: 19.5px; bottom: calc(100% + 9.5px); font: 400 19.5px/1 var(--font-display); letter-spacing: .02em; color: color-mix(in oklab, var(--au-ice) 60%, #8a94a3); white-space: nowrap; }
+.au-avatar { position: absolute; left: 234.5px; top: 165.5px; width: 71px; height: 71px; border-radius: 50%; transform-origin: 0 50%;
+  background: radial-gradient(circle at 30% 25%, var(--au-fade) 0%, color-mix(in oklab, var(--au-planet) 80%, var(--au-void)) 45%, color-mix(in oklab, var(--au-planet) 40%, var(--au-void)) 80%);
+  box-shadow: inset 0 1.2px 0 color-mix(in oklab, var(--au-ice-deep) 90%, transparent), 0 0 0 1px color-mix(in oklab, var(--au-fade) 70%, transparent), 0 0 18px color-mix(in oklab, var(--au-halo) 25%, transparent); }
+.au-avatar svg { width: 100%; height: 100%; fill: none; stroke: color-mix(in oklab, var(--au-ice-deep) 90%, transparent); stroke-width: 2.2; }
+.au-answer { position: absolute; left: 317px; top: 340px; width: 650px; min-height: 302px; border-radius: 22px; padding: 48px 72px 40px 70px; transform-origin: 50% 50%;
+  background: radial-gradient(42% 45% at 50% 0%, color-mix(in oklab, var(--au-beam-hot) 80%, transparent), color-mix(in oklab, var(--au-beam) 30%, transparent) 50%, transparent 80%),
+    linear-gradient(180deg, color-mix(in oklab, var(--au-planet) 75%, var(--au-fade)) 0%, color-mix(in oklab, var(--au-planet) 85%, var(--au-void)) 38%, color-mix(in oklab, var(--au-planet) 65%, var(--au-void)) 70%, color-mix(in oklab, var(--au-planet) 45%, var(--au-void)) 100%);
+  box-shadow: inset 0 1.5px 0 color-mix(in oklab, var(--au-rim) 75%, transparent), inset -1px 0 0 color-mix(in oklab, var(--au-ice) 60%, transparent), inset 1px 0 0 color-mix(in oklab, var(--au-fade) 70%, transparent), inset 0 -1px 0 color-mix(in oklab, var(--au-planet) 60%, transparent); }
+.au-answer p { position: relative; font: 300 20.4px/26.7px var(--font-display); letter-spacing: .02em; margin: 0 0 23.7px; }
+.au-answer p:last-child { margin-bottom: 0; }
+.au-answer p::before { content: ""; position: absolute; left: -19.3px; top: 11px; width: 4.5px; height: 4.5px; border-radius: 50%; background: currentColor; }
+.au-arow { position: absolute; left: 1012px; top: 413px; width: 0; height: 0; }
+.au-aname { position: absolute; right: 61px; bottom: 33.5px; font: 400 19.5px/1 var(--font-display); letter-spacing: .02em; color: color-mix(in oklab, var(--au-ice) 70%, #9aa6b6); white-space: nowrap; }
+.au-dot { position: absolute; width: 18px; height: 18px; margin: -9px; top: -2px; border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--au-ice-deep) 80%, #fff), color-mix(in oklab, var(--au-hot) 55%, var(--au-beam)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--au-ice) 70%, transparent), 0 0 8px color-mix(in oklab, var(--au-halo) 35%, transparent); }
+.au-star { position: absolute; left: 0; top: 0; width: 77px; height: 77px; margin: -38.5px; }
+.au-sdisc { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 74% 26%, rgb(255 238 250 / .95) 0 9%, transparent 24%), radial-gradient(circle at 86% 62%, color-mix(in oklab, var(--au-violet) 50%, transparent), transparent 55%),
+    radial-gradient(circle at 36% 30%, color-mix(in oklab, var(--au-ice) 85%, #fff), color-mix(in oklab, var(--au-ice-deep) 85%, var(--au-beam)) 42%, color-mix(in oklab, var(--au-hot) 60%, var(--au-beam)) 78%);
+  box-shadow: 0 0 0 1.2px color-mix(in oklab, var(--au-ice) 85%, transparent); }
+.au-sdisc > .au-spark { width: 50%; height: 50%; }
+.au-shalo { position: absolute; inset: -60%; border-radius: 50%; opacity: .25; background: radial-gradient(closest-side, color-mix(in oklab, var(--au-ice) 55%, transparent), color-mix(in oklab, var(--au-halo) 18%, transparent) 55%, transparent); }
+/* Blueprint construction lines along the panels' edges, faded toward the frame. */
+.au-rule { position: absolute; background: #fff; opacity: 0; }
+.au-rule.au-h { left: -400px; width: 2080px; height: 1.5px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 20%, rgb(0 0 0 / .3) 25.8%, rgb(0 0 0 / .55) 31.2%, rgb(0 0 0 / .65) 34.3%, #000 36% 68.5%, rgb(0 0 0 / .74) 77.1%, rgb(0 0 0 / .39) 82.8%, transparent 88.5%);
+  mask-image: linear-gradient(90deg, transparent 20%, rgb(0 0 0 / .3) 25.8%, rgb(0 0 0 / .55) 31.2%, rgb(0 0 0 / .65) 34.3%, #000 36% 68.5%, rgb(0 0 0 / .74) 77.1%, rgb(0 0 0 / .39) 82.8%, transparent 88.5%); }
+.au-rule.au-v { top: -500px; height: 1800px; width: 1.5px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 28.5%, rgb(0 0 0 / .3) 34%, rgb(0 0 0 / .55) 38.9%, #000 46% 56%, rgb(0 0 0 / .3) 63.6%, rgb(0 0 0 / .07) 68.5%, transparent 71%);
+  mask-image: linear-gradient(180deg, transparent 28.5%, rgb(0 0 0 / .3) 34%, rgb(0 0 0 / .55) 38.9%, #000 46% 56%, rgb(0 0 0 / .3) 63.6%, rgb(0 0 0 / .07) 68.5%, transparent 71%); }
+
+/* The ring: glass feature cards, curved into a cylinder (each card cut into vertical strips). */
+.au-fcard { position: absolute; left: 0; top: 0; width: 380px; height: 433px; border-radius: 19px; overflow: hidden; color: var(--au-ice);
+  background: radial-gradient(110px 110px at 0 0, color-mix(in oklab, var(--au-ice) 75%, transparent), transparent 70%),
+    linear-gradient(140deg, color-mix(in oklab, var(--au-hot) 75%, var(--au-planet)) 0%, color-mix(in oklab, var(--au-hot) 45%, var(--au-planet)) 22%, color-mix(in oklab, var(--au-planet) 55%, var(--au-void)) 52%, color-mix(in oklab, var(--au-planet) 28%, var(--au-void)) 72%, var(--au-void) 100%);
+  box-shadow: inset 0 2.5px 0 color-mix(in oklab, var(--au-ice) 85%, transparent), inset 2px 0 0 color-mix(in oklab, var(--au-ice) 55%, transparent), inset -2px 0 0 color-mix(in oklab, var(--au-ice-deep) 45%, transparent); }
+.au-fring { position: absolute; left: 190px; top: 132px; width: 0; height: 0; }
+.au-fring::before { content: ""; position: absolute; left: calc(-1 * var(--r)); top: calc(-1 * var(--r)); width: calc(2 * var(--r)); height: calc(2 * var(--r)); border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--au-ice) 35%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 40%); mask-image: linear-gradient(transparent, #000 40%); }
+.au-forb { position: absolute; left: 145px; top: 87px; width: 90px; height: 90px; border-radius: 50%; display: grid; place-items: center; color: #eaf3ff;
+  background: radial-gradient(circle at 30% 75%, color-mix(in oklab, var(--au-ice-deep) 80%, #fff), color-mix(in oklab, var(--au-hot) 80%, var(--au-beam)) 70%);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--au-ice) 80%, transparent), 0 0 16px color-mix(in oklab, var(--au-halo) 45%, transparent); }
+.au-forb > :is(svg, img) { width: 44%; height: 44%; object-fit: contain; }
+.au-fpanel { position: absolute; left: 26px; right: 26px; bottom: 26px; padding: 18px 20px; border-radius: 14px; font-family: var(--font-display);
+  background: color-mix(in oklab, var(--au-void) 40%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--au-ice) 14%, transparent); }
+.au-fpanel b { display: block; font-weight: 500; font-size: 19px; letter-spacing: .02em; color: var(--au-ice-hi); }
+.au-fpanel span { display: block; margin-top: 8px; font-weight: 300; font-size: 15px; line-height: 21px; letter-spacing: .02em; color: color-mix(in oklab, var(--au-ice) 75%, transparent); }
+.au-farrow { position: absolute; right: 16px; top: 16px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--au-ice); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--au-ice) 45%, transparent); }
+.au-farrow svg { width: 14px; height: 14px; }
+.au-3d { position: absolute; inset: 0; perspective: 1556px; perspective-origin: 640px 404px; }
+.au-ringc { position: absolute; left: 640px; top: 404px; width: 0; height: 0; transform-style: preserve-3d; }
+.au-strip { position: absolute; top: -216.5px; height: 433px; overflow: hidden; }
+
+/* The iris and the end card. */
+.au-oldsky { position: absolute; inset: 0; background: radial-gradient(22% 60% at 51% 0%, color-mix(in oklab, var(--au-beam) 80%, transparent), transparent), var(--au-void); }
+.au-bloomw { position: absolute; inset: 0; opacity: 0; }
+.au-svg { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; overflow: visible; }
+.au-elock { position: absolute; inset: 0; transform-origin: 640px 404px; }
+.au-ename { position: absolute; top: 0; font-family: var(--font-display); font-weight: 600; font-size: 106px; letter-spacing: -0.01em; line-height: 1; white-space: nowrap; color: transparent;
+  -webkit-background-clip: text; background-clip: text; background-repeat: no-repeat;
+  background-image: linear-gradient(90deg, transparent, var(--au-ice) 50%, transparent), linear-gradient(var(--au-ice-deep), var(--au-ice-deep)); background-size: 270px 100%, 100% 100%; background-position: -270px 0, 0 0; }
+.au-etag { position: absolute; left: 0; right: 0; text-align: center; font-family: var(--font-display); font-weight: 400; font-size: 38px; letter-spacing: .02em; line-height: 1; white-space: nowrap; }
+.au-etag > span { display: inline-block; background: linear-gradient(90deg, #fff 0 33.3%, rgb(255 255 255 / .42) 40%, rgb(255 255 255 / .42) 100%); background-size: 300% 100%; background-position: 55% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; }
+.au-emark { position: absolute; display: grid; place-items: center; }
+.au-emark > :is(svg, img) { width: 100%; height: 100%; object-fit: contain; display: block; }
+.au-ehalo { position: absolute; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, rgb(255 255 255 / .6), rgb(255 255 255 / .18) 50%, transparent); }
+.au-tap { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px; border-radius: 50%; pointer-events: none; z-index: 69;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--au-ice) 80%, transparent), 0 0 18px 4px color-mix(in oklab, var(--au-halo) 50%, transparent); }
+
+/* ---------------- cursor ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 0; height: 0; opacity: 0; pointer-events: none; }
+#cursor svg { position: absolute; left: -4px; top: -3px; width: 40px; height: 46px; overflow: visible; transform-origin: 4px 3px; filter: drop-shadow(0 4px 10px rgb(0 0 0 / .5)); }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="rx-layer" id="au-sky"></div>
+  <div class="rx-layer" id="au-back"></div>
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs
+         data-in on the blocks that rise in when the screen arrives (in order);
+         data-pop on pills and badges that pop; data-count on a number that counts
+         up (its own element); data-grow on chart bars that grow from their base;
+         `hidden` on what appears later; show() brings it in.             -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="home"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead" data-in>
+              <div>
+                <h1>REPLACE: page title</h1>
+                <div class="desc">REPLACE: page description, verbatim from the route</div>
+              </div>
+              <div class="actions"><span class="chip" id="chip-example" data-pop>REPLACE: a filter</span><button class="btn sm" id="btn-example">Primary action</button></div>
+            </div>
+            <div style="display:flex;gap:16px">
+              <div class="card stat" id="stat-1" data-in style="width:240px"><div class="k">REPLACE: a metric</div><div class="v" data-count>1,284</div></div>
+              <div class="card stat" id="stat-2" data-in style="width:240px"><div class="k">REPLACE: a metric</div><div class="v" data-count>92%</div></div>
+              <div class="card stat" id="stat-3" data-in style="width:240px"><div class="k">REPLACE: a metric</div><div class="v">REPLACE</div></div>
+            </div>
+            <div class="card" id="card-example" data-in style="padding:20px;width:520px;margin-top:16px">
+              <div class="label">REPLACE: a real item</div>
+              <div class="hint" style="margin-top:6px">REPLACE: its detail line</div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============== 2 · EXAMPLE SECOND SCREEN =============== -->
+    <section class="scene" data-scene="2">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead" data-in><div><h1>REPLACE: the next page</h1><div class="desc">REPLACE: its description</div></div></div>
+            <div class="card" id="list-example" data-in style="padding:20px;width:700px">
+              <div class="label">REPLACE: a real list</div>
+              <div style="display:flex;align-items:flex-end;gap:10px;height:120px;margin-top:16px">
+                <i data-grow style="width:18px;height:60%;border-radius:4px;background:var(--brand)"></i><i data-grow style="width:18px;height:85%;border-radius:4px;background:var(--brand)"></i>
+                <i data-grow style="width:18px;height:45%;border-radius:4px;background:var(--brand)"></i><i data-grow style="width:18px;height:100%;border-radius:4px;background:var(--brand)"></i>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  <div id="au-shade"></div>
+  <div class="rx-layer" id="au-fx"></div>
+  <div id="au-edges"></div>
+  <div id="cursor"><svg viewBox="0 0 40 46"><path d="M4 3v34l9-8 6 14 6-3-6-13h12z" fill="#fff" stroke="rgb(10 20 50 / .55)" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+// The engine draws these too (orbit bubbles, ring cards): 24-unit stroke paths.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name and mark are written down. The mark is the
+   app's actual logo svg (no width/height attributes), or <img src="assets/…" alt=""> of the
+   file tools.image copied. The opener, the end card and the topbar use them; `tagline` is
+   the line under the name on the end card (the product's own tagline or call to action). */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  tagline: 'REPLACE: the product\'s tagline',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), sky = $('#au-sky'), back = $('#au-back'), world = $('#rx-world'), flat = $('#rx-flat'), fx = $('#au-fx'), shade = $('#au-shade');
+const scenes = $$('.scene');
+const NS = 'http://www.w3.org/2000/svg';
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds
+   from the start of play(), boxes in stage px. `camera`: this page moves its own
+   camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ---------------- colour: the whole palette from --brand ---------------- */
+function rgbOf(css) {
+  const c = document.createElement('canvas').getContext('2d');
+  c.fillStyle = '#000'; c.fillStyle = css; c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}
+function oklchOf([R, G, B]) {
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const [r, g, b] = [lin(R), lin(G), lin(B)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const Bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, Bb), ((Math.atan2(Bb, A) * 180) / Math.PI + 360) % 360];
+}
+/* Every colour the engine draws, from one hue: the brand's, its lightness held at 0.55–0.70
+   and its chroma at 0.10–0.17 (a grey or near-black brand gets a steel blue). Fixed lightness
+   per role, so contrast never depends on the brand. Cool brands take violet accents, warm ones
+   pink. The darks lean halfway toward blue (265°). */
+const AU = {};
+(function paint() {
+  const root = getComputedStyle(document.documentElement);
+  const own = root.getPropertyValue('--au-sky').trim();
+  const [L, C, H] = oklchOf(rgbOf(own && own !== 'auto' ? own : root.getPropertyValue('--brand').trim()));
+  const grey = !(C >= 0.03);
+  const c = grey ? 0.06 : clamp(C, 0.10, 0.17), h = grey ? 255 : H, dir = grey || (h >= 120 && h <= 275) ? 1 : -1;
+  const dh = h + ((((265 - h) % 360) + 540) % 360 - 180) / 2;
+  const k = (l, ch, hu) => `oklch(${l.toFixed(3)} ${Math.max(0, ch).toFixed(3)} ${(((hu % 360) + 360) % 360).toFixed(1)})`;
+  Object.assign(AU, {
+    void: k(0.135, 0.030, dh), night: k(0.181, 0.046, dh), haze: k(0.279, 0.078, dh),
+    'beam-edge': k(0.253, c * 0.37, h + 3), beam: k(0.605, c * 0.83, h - 11), 'beam-hot': k(0.712, c * 0.88, h - 1),
+    halo: k(0.689, c * 0.95, h - 1), rim: k(0.86, c * 0.54, h - 28), planet: k(0.394, c * 0.71, h + 7),
+    ice: k(0.878, c * 0.38, h - 13), 'ice-hi': k(0.972, c * 0.13, h - 41), 'ice-deep': k(0.77, c * 0.65, h + 8),
+    fade: k(0.498, c * 0.68, h + 4), hot: k(0.568, c * 1.25, h + 5), glass: k(0.547, c * 0.86, h + 12),
+    screen: k(0.279, c * 0.57, h + 22), violet: k(0.521, c * 1.27, h + 19 * dir), magenta: k(0.562, c * 1.21, h + 61 * dir),
+    'magenta-hi': k(0.667, c * 1.4, h + 63 * dir), 'pink-white': k(0.878, c * 0.45, h + 71 * dir),
+  });
+  for (const [n, v] of Object.entries(AU)) stage.style.setProperty(`--au-${n}`, v);
+  document.body.style.setProperty('--au-lb', AU.void);
+  // The bars of the video take the night's colour (the render reads this meta).
+  const probe = el('div'); probe.style.background = AU.void; stage.append(probe);
+  $('meta[name="replix-letterbox"]').content = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+})();
+
+/* Sound: the app mixes these in. The engine cues them on its own beats; sfx(type, ms) cues one by hand. */
+function sfx(type, at = 0) { __timeline.sfx.push({ type, time: sinceStart(at) }); }
+
+/* Motion language: every engine move uses these curves (fitted to the reference frames). */
+const E = {
+  out: 'cubic-bezier(.16,1,.3,1)',             // every arrival: exponential ease-out, settled by 0.9 s
+  exit: 'cubic-bezier(.55,0,1,.45)',           // a shot accelerating out into its cut
+  settle: 'cubic-bezier(.2,.6,.3,1)',          // small things settling: a line rising, a light focusing
+  cursor: 'cubic-bezier(.15,.5,.15,1)',        // the pointer gliding
+  // the opener
+  gridZoom: 'cubic-bezier(.12,.93,1,.81)', beamIn: 'cubic-bezier(0,0,.58,1)', planetIn: 'cubic-bezier(.15,.76,.41,.86)',
+  lockup: 'cubic-bezier(.1,.7,.3,1)', spin: 'cubic-bezier(.13,.55,.08,1.04)', popIn: 'cubic-bezier(.13,.78,.45,.95)', nameIn: 'cubic-bezier(.48,.14,.55,.74)',
+  sink: 'cubic-bezier(.895,.03,.685,.22)',     // the logo and the title sinking behind the window
+  // the window rising out of the horizon, the title over it
+  crane: 'cubic-bezier(.46,.07,.06,.9)', planet: 'cubic-bezier(.51,.2,.09,.92)', rise: 'cubic-bezier(.2,.54,.04,.99)', winScale: 'cubic-bezier(.07,.92,.38,.89)',
+  grow: 'cubic-bezier(0,.08,.44,1)', group: 'cubic-bezier(0,.09,.28,.98)', orb: 'cubic-bezier(.25,.31,0,.83)', fadeUp: 'cubic-bezier(0,.27,.12,1)', titleScale: 'cubic-bezier(0,.23,.34,1)',
+  card: 'cubic-bezier(.33,1,.68,1)', pop: 'cubic-bezier(.18,.48,.19,.87)', count: 'cubic-bezier(.23,.31,.27,1)',
+  // the depth shot
+  pull: 'cubic-bezier(.82,.24,.14,1)', pullY: 'cubic-bezier(.75,.27,.09,1.07)', flyOut: 'cubic-bezier(.6,0,.95,.6)', slot: 'cubic-bezier(.1,.2,.1,.99)',
+  // the chat
+  pullBack: 'cubic-bezier(.09,.3,0,1)', follow: 'cubic-bezier(.88,-.03,.36,1)', follow2: 'cubic-bezier(.79,.1,.11,1)', dock: 'cubic-bezier(.75,.09,.05,1)',
+  popChat: 'cubic-bezier(.25,.25,.02,1)', cardIn: 'cubic-bezier(.25,.5,0,1)', wipe: 'cubic-bezier(.1,.65,.25,1)', collapse: 'cubic-bezier(.55,0,1,.45)',
+  settleIn: 'cubic-bezier(.2,.7,.3,1)', label: 'cubic-bezier(.3,.55,.45,1)',
+  // the ring
+  cardRise: 'cubic-bezier(.18,.8,.16,.92)', cardRiseL: 'cubic-bezier(.175,.78,.23,.9)', cardRiseR: 'cubic-bezier(.13,.71,.36,.95)', lightUp: 'cubic-bezier(.43,0,.75,.95)',
+  orbPop: 'cubic-bezier(.157,.727,.375,.904)', bend: 'cubic-bezier(.5,.1,.2,1)', spin3d: 'cubic-bezier(.58,-.01,.31,.79)', elev: 'cubic-bezier(.41,.03,.29,.83)',
+  // the end
+  horizon: 'cubic-bezier(.19,.65,.42,.92)', brighten: 'cubic-bezier(.2,.6,.4,1)', nameEnd: 'cubic-bezier(.25,.8,.47,.95)', tagRise: 'cubic-bezier(.16,.62,.34,.99)',
+};
+/** Animate and hold the end (every engine move chains from the value it left). */
+const go = (n, kf, ms, easing = E.out, o = {}) => n.animate(kf, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+/** One property, one chain: the move starts from where the last one is now. */
+function tween(n, prop, to, ms, easing = E.out, o = {}) {
+  const from = getComputedStyle(n)[prop];
+  n.style[prop] = from;
+  if (n._tw?.[prop]) n._tw[prop].cancel();
+  const a = n.animate({ [prop]: [from, to] }, { duration: Math.max(1, ms), easing, fill: 'forwards', ...o });
+  (n._tw || (n._tw = {}))[prop] = a;
+  return a;
+}
+function setNow(n, prop, v) { if (n._tw?.[prop]) { n._tw[prop].cancel(); delete n._tw[prop]; } n.style[prop] = v; }
+/** A CSS cubic-bezier as a function (for the moves the engine samples itself). */
+function curve(css) {
+  const [x1, y1, x2, y2] = css.slice(css.indexOf('(')).match(/-?[\d.]+/g).map(Number);
+  const B = (a, b, t) => 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + t ** 3;
+  return (x) => {
+    if (x <= 0) return 0; if (x >= 1) return 1;
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 22; i++) { t = (lo + hi) / 2; if (B(x1, x2, t) < x) lo = t; else hi = t; }
+    return B(y1, y2, t);
+  };
+}
+const seg = (t, a, b, f = (x) => x) => f(clamp((t - a) / (b - a), 0, 1));
+/** Run fn(ms since start) every frame until it returns false. */
+function loop(fn) { const t0 = performance.now(); const tick = () => { if (fn(performance.now() - t0) !== false) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+
+/* ---------------- what is on stage ----------------
+   Every beat clears what the last one left, unless it builds on it. A shot is one thing on
+   stage: out() starts its exit and returns the ms until it is gone; gone() removes it. */
+let shots = [];
+const shot = (kind, node, out, gone = () => node.remove()) => { const s = { kind, el: node, out, gone }; shots.push(s); return s; };
+async function leave(keep = []) {
+  const going = shots.filter((s) => !keep.includes(s.kind));
+  shots = shots.filter((s) => keep.includes(s.kind));
+  if (!going.length) return 0;
+  if (!keep.includes('scene')) hideCursor();
+  const ms = Math.max(0, ...going.map((s) => (s.out ? s.out() : 0)));
+  await wait(ms);
+  going.forEach((s) => s.gone());
+  return ms;
+}
+const has = (kind) => shots.find((s) => s.kind === kind);
+
+/* ---------------- the night sky ----------------
+   One beam of light from the top in every shot, dust falling through it; a blueprint grid; the
+   planet that rises at the open and the far horizon that rises at the close; star specks; the
+   vignette. Each act lights what it needs and moves it; nothing in the sky is ever still. */
+/** A tile of specks: an SVG of seeded dots, for the beam's dust and the star field. */
+function specks(seed, w, h, n, { r = [0.45, 1], o = [0.3, 0.65], soft = 0 } = {}) {
+  const R = mulberry(seed);
+  let dots = '';
+  for (let i = 0; i < n; i++) {
+    const big = R() < soft, x = (R() * w).toFixed(1), y = (R() * h).toFixed(1);
+    const rr = big ? 2 + R() * 1.4 : r[0] + R() * (r[1] - r[0]), oo = big ? 0.15 + R() * 0.2 : o[0] + R() * (o[1] - o[0]);
+    dots += `<circle cx="${x}" cy="${y}" r="${rr.toFixed(2)}" fill="#eef7ff" fill-opacity="${oo.toFixed(2)}"${big ? ' filter="url(#b)"' : ''}/>`;
+  }
+  const defs = soft ? '<defs><filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.3"/></filter></defs>' : '';
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${defs}${dots}</svg>`)}")`;
+}
+const SKY = {};
+(function buildSky() {
+  const add = (cls, parent = sky) => { const n = el('i', cls); parent.append(n); return n; };
+  SKY.haze = add('au-haze');
+  SKY.grid = add('au-grid');
+  SKY.beam = add('au-beam');
+  // A Gaussian core (FWHM 211 px) over a wide soft skirt, as alpha of the beam colour.
+  const I = (x) => Math.exp(-(x * x) / (2 * 90 * 90)) + 0.32 * Math.exp(-(x * x) / (2 * 250 * 250));
+  SKY.beam.style.background = `linear-gradient(90deg, ${[...Array(19)].map((_, i) => { const x = -450 + i * 50, a = I(x) / I(0);
+    return `color-mix(in oklab, var(--au-beam) ${(100 * a).toFixed(1)}%, ${a > 0.25 ? 'var(--au-beam-edge)' : 'transparent'}) ${((i / 18) * 100).toFixed(1)}%`; }).join(', ')})`;
+  // Dust falls through the light (122 px/s; the far layer slower) and twinkles.
+  [[11, 0, 2130, 1700], [23, 140, 2900, 2300]].forEach(([seed, dx, fall, tw], k) => {
+    const d = add('au-dust', SKY.beam);
+    Object.assign(d.style, { backgroundImage: specks(seed, 300, 260, 330), backgroundSize: '300px 260px' });
+    go(d, { backgroundPosition: [`${dx}px 0px`, `${dx}px 260px`] }, fall, 'linear', { iterations: Infinity });
+    go(d, { opacity: k ? [0.9, 0.45, 0.9] : [0.5, 1, 0.5] }, tw, 'ease-in-out', { iterations: Infinity });
+  });
+  SKY.cone = add('au-cone');
+  SKY.planet = add('au-planet');
+  for (const k of ['atmo', 'pcap', 'body', 'dark']) SKY[k] = add(`au-${k}`, SKY.planet);
+  SKY.dark.style.backgroundImage = specks(5, 260, 200, 40, { r: [0.4, 0.9], o: [0.2, 0.55] });
+  SKY.glowband = add('au-glowband');
+  SKY.horizon = add('au-horizon');
+  SKY.stars = add('au-stars');
+  const st = add('', SKY.stars);
+  Object.assign(st.style, { backgroundImage: specks(37, 420, 330, 70, { r: [0.5, 1.2], o: [0.55, 1], soft: 0.3 }), backgroundSize: '420px 330px' });
+  go(st, { translate: ['0 0', '0 -330px'] }, 44600, 'linear', { iterations: Infinity });   // rising 7.4 px/s
+  go(st, { opacity: [1, 0.75, 1] }, 1900, 'ease-in-out', { iterations: Infinity });
+  SKY.corners = add('au-corners');
+  add('au-vignette');
+})();
+/** Cancel an element's own animations (their ends hold) and set its style. */
+const sreset = (n, props = {}) => { n.getAnimations().forEach((a) => a.cancel()); n._tw = {}; Object.assign(n.style, props); };
+const SKY_PARTS = ['haze', 'grid', 'beam', 'cone', 'planet', 'horizon', 'glowband', 'stars', 'corners'];
+/** Every act starts from a dark sky, each piece off and at rest; then it lights what it needs. */
+function skyOff() {
+  for (const k of SKY_PARTS) sreset(SKY[k], { opacity: '0', translate: '', scale: '', maskSize: '', webkitMaskSize: '' });
+  sreset(SKY.dark, { opacity: '0' });
+}
+/** The beam alone, as a cut-in shot has it: `len` how far down it reaches, powering on (opacity and focus). */
+function beamOn(o = 1, { len = 1100, from = 0.4, ms = 830 } = {}) {
+  Object.assign(SKY.beam.style, { maskSize: `100% ${len}px`, webkitMaskSize: `100% ${len}px`, scale: '1.6 1', opacity: String(o * from) });
+  tween(SKY.beam, 'opacity', String(o), ms, E.settle);
+  tween(SKY.beam, 'scale', '1 1', ms, E.settle);
+}
+
+/* ---------------- cameras ----------------
+   Each shot has one camera: a function of the ms since the shot began (and of the ms since its
+   exit began, while it accelerates into the cut). It scales whole layers about the stage's
+   centre; farther layers move less, nearer ones more. */
+let camFn = null, camT0 = 0, camOut = null;
+function camera(fn) { camFn = fn; camT0 = performance.now(); camOut = null; if (fn) fn(0, null); }
+const camExit = () => { if (camOut == null) camOut = performance.now(); };
+(function camTick() {
+  if (camFn) camFn(performance.now() - camT0, camOut == null ? null : performance.now() - camOut);
+  requestAnimationFrame(camTick);
+})();
+/** The extra ln-zoom of a shot accelerating into its cut: its rate climbs from rc to 0.47/s over 300 ms. */
+const pullOut = (o, rc = 0.05) => { const u = Math.min(o, 300) / 1000; return rc * u + ((0.47 - rc) * u ** 3) / 0.27; };
+const farCam = el('div', 'au-cam'), titleCam = el('div', 'au-cam'), floatCam = el('div', 'au-cam');
+back.append(farCam, titleCam);
+fx.append(floatCam);   // the floats sit in front of the window and of the shade under it
+function camReset() { camera(null); for (const n of [world, flat, farCam, titleCam, floatCam]) sreset(n, { scale: '', translate: '' }); }
+const table = (tab, t) => { if (t <= tab[0][0]) return tab[0][1]; for (let i = 1; i < tab.length; i++) if (t <= tab[i][0]) { const [a, va] = tab[i - 1], [b, vb] = tab[i]; return va + ((vb - va) * (t - a)) / (b - a); } return tab[tab.length - 1][1]; };
+
+/* ---------------- the motif: a 4-point sparkle with concave sides ---------------- */
+const SPARK_D = 'M0,-1 C.06,-.33 .33,-.06 1,0 C.33,.06 .06,.33 0,1 C-.06,.33 -.33,.06 -1,0 C-.33,-.06 -.06,-.33 0,-1Z';
+const sparkSVG = (fill = '#fff') => `<svg class="au-spark" viewBox="-1 -1 2 2"><path d="${SPARK_D}" style="fill:${fill}"/></svg>`;
+/** The sparkle as a path in stage px: centre, vertical tip radius A, turned `deg`; `fat` is the iris's shape. */
+function sparkleD(cx, cy, A, deg, fat = true) {
+  const [q, u, v] = fat ? [0.925, 0.19, 0.22] : [1, 0.3, 0.02];
+  const P = [[0, -1], [u * q, -v], [v * q, -u], [q, 0], [v * q, u], [u * q, v], [0, 1], [-u * q, v], [-v * q, u], [-q, 0], [-v * q, -u], [-u * q, -v], [0, -1]];
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const p = ([x, y]) => `${(cx + A * (x * c - y * s)).toFixed(1)} ${(cy + A * (x * s + y * c)).toFixed(1)}`;
+  let d = `M${p(P[0])}`;
+  for (let i = 1; i < 13; i += 3) d += `C${p(P[i])} ${p(P[i + 1])} ${p(P[i + 2])}`;
+  return `${d}Z`;
+}
+const iconHTML = (icon) => (!icon ? sparkSVG('currentColor') : /^\s*</.test(icon) ? (/^\s*<(path|circle|rect|g|line|polyline|polygon|ellipse)\b/.test(icon) ? svg(icon) : icon) : `<img src="${icon}" alt="">`);
+/** Shrink a text node's font until it is at most `max` px wide. */
+function fitText(n, max) { const w = n.offsetWidth; if (w > max) n.style.fontSize = `${(parseFloat(getComputedStyle(n).fontSize) * max) / w}px`; return n; }
+/** The product's lockup: its real mark and its name, lit by the beam. */
+function lockup() {
+  const lock = el('div', 'au-lock'), mark = el('span', 'au-mark', PRODUCT.mark), name = el('span', 'au-name au-lit');
+  name.textContent = PRODUCT.name;
+  lock.append(mark, name);
+  return { lock, mark, name };
+}
+
+/* ---------------- the window ----------------
+   One glass frame; a scene moves into it when it is shown. Its pose is its top centre (translate)
+   and its scale: risen over the horizon (HERO) or centred in the depth shot (FOCUS). */
+const hero = el('div', 'au-hero'), bloom = el('i', 'au-bloom'), win = el('div', 'au-win');
+hero.append(bloom, win);
+world.append(hero);
+const HERO = { y: 342, s: 0.89 }, FOCUS = { y: 208, s: 0.529 };
+let current = null, framing = null;   // the scene in the window; 'hero' or 'focus'
+const sceneOf = (n) => scenes.find((s) => +s.dataset.scene === n);
+function seat(s) { win.append(s); current = s; }
+function heroGone() {
+  sreset(hero); sreset(bloom, { opacity: '0' }); sreset(shade, { opacity: '0' }); hero.classList.remove('au-on');
+  $$('.scene', win).forEach((x) => { x.getAnimations().forEach((a) => a.cancel()); world.append(x); });
+  current = null; framing = null;
+}
+/** A selector is looked up in the screen on show first, then every screen, then the engine's own graphics. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  const found = (current && $(sel, current)) || $(sel, world) || $(sel, fx);
+  if (!found) throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+  return found;
+}
+const NUMRE = /-?\d[\d,]*(?:\.\d+)?/;
+/** Count the first number in n's text up from 0 (its format kept). */
+function countUp(n, at = 0, ms = 1500) {
+  const txt = (n._final ??= n.textContent), m = txt.match(NUMRE);
+  if (!m) return;
+  const to = +m[0].replace(/,/g, ''), dec = (m[0].split('.')[1] || '').length, comma = m[0].includes(',');
+  const pre = txt.slice(0, m.index), post = txt.slice(m.index + m[0].length), e = curve(E.count);
+  const fmt = (v) => (comma ? v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : v.toFixed(dec));
+  n.textContent = pre + fmt(0) + post;
+  setTimeout(() => loop((t) => { n.textContent = pre + fmt(to * e(t / ms)) + post; return t < ms; }), at);
+}
+/** A screen arriving: its [data-in] blocks rise in one after another, [data-pop] pills pop, [data-count]
+ *  numbers count up, [data-grow] bars grow from their base. */
+function buildIn(s, at = 0) {
+  $$('[data-in]', s).forEach((n, i) => {
+    n.getAnimations().forEach((a) => a.cancel());
+    go(n, { opacity: [0, 1] }, 180, 'linear', { delay: at + i * 133, fill: 'both' });
+    go(n, { translate: ['0 18px', '0 0'], scale: ['0.955 1', '1 1'] }, 500, E.card, { delay: at + i * 133, fill: 'both' });
+  });
+  $$('[data-pop]', s).forEach((n, i) => { n.getAnimations().forEach((a) => a.cancel()); go(n, { scale: [0, 1] }, 437, E.pop, { delay: at + 300 + i * 167, fill: 'both' }); });
+  $$('[data-count]', s).forEach((n) => countUp(n, at + 250));
+  const R = mulberry(7);
+  $$('[data-grow]', s).forEach((n) => {
+    n.getAnimations().forEach((a) => a.cancel());
+    n.style.transformOrigin = '50% 100%';
+    go(n, { scale: ['1 0', '1 1'] }, 2300 + R() * 300, E.out, { delay: at + 300 + R() * 433, fill: 'both' });
+  });
+}
+/** A copy of a real element on a pane of glass, `w` wide or `h` tall. */
+function glassCopy(n, { w, h, pad = 10 }) {
+  const c = n.cloneNode(true);
+  c.removeAttribute('id'); $$('[id]', c).forEach((x) => x.removeAttribute('id'));
+  c.removeAttribute('hidden'); c.classList.add('au-copy');
+  const W = (n.offsetWidth || 200) + 1, H = n.offsetHeight || 60, k = w ? w / W : h / H;   // +1: offsetWidth rounds down, and a line would wrap
+  Object.assign(c.style, { width: `${W}px`, height: `${H}px`, margin: '0', left: `${pad}px`, top: `${pad}px`, scale: String(k) });
+  const box = el('div', 'au-glass');
+  Object.assign(box.style, { width: `${W * k + 2 * pad}px`, height: `${H * k + 2 * pad}px` });
+  box.append(c);
+  return box;
+}
+
+/* ---------------- 1 · brand: the opener ---------------- */
+/** The opener: on the grid in the dark, the beam opens, the planet's rim rises into the bottom of
+ *  the frame, the product's mark spins in beside its name and the lockup settles back. */
+async function brand() {
+  await leave();
+  camReset();
+  skyOff();
+  setNow(SKY.grid, 'opacity', '1');
+  tween(SKY.grid, 'scale', '0.877', 2170, E.gridZoom);
+  setNow(SKY.beam, 'scale', '0.65 1');
+  tween(SKY.beam, 'opacity', '1', 340, E.beamIn, { delay: 30 });
+  tween(SKY.beam, 'scale', '1 1', 340, E.beamIn, { delay: 30 });
+  setNow(SKY.planet, 'opacity', '1');
+  tween(SKY.planet, 'translate', '0 583px', 790, E.planetIn);
+  const L = lockup();
+  back.append(L.lock);
+  fitText(L.name, 900 - 92 - 47);
+  const w = L.lock.offsetWidth, h = L.lock.offsetHeight;
+  Object.assign(L.lock.style, { left: `${640 - w / 2}px`, top: `${400 - h / 2}px`, transformOrigin: `${w / 2}px ${h / 2}px`, scale: '1.167' });
+  tween(L.lock, 'scale', '0.976', 520, E.lockup);
+  go(L.mark, { rotate: ['-213deg', '0deg'] }, 808, E.spin);
+  go(L.mark, { scale: [0, 1] }, 337, E.popIn, { delay: 17, fill: 'both' });
+  go(L.mark, { opacity: [0, 1] }, 270, 'linear', { fill: 'both' });
+  go(L.name, { opacity: [0, 1] }, 296, E.nameIn, { delay: 20, fill: 'both' });
+  sfx('swish', 130);
+  const b = shot('brand', L.lock, () => { b.sink(); return 330; }, () => L.lock.remove());
+  b.sink = () => { tween(L.lock, 'translate', '0 304px', 810, E.sink); tween(L.lock, 'scale', '0.8', 810, E.sink); };
+  await wait(480);
+  tween(L.lock, 'scale', '0.93', 3000, 'linear');   // it keeps settling back
+}
+
+/* ---------------- 2 · scene: the window rises out of the horizon ---------------- */
+/** Screen n in the glass window. With nothing on screen (or via: 'rise') the camera cranes down:
+ *  the planet and grid swing up, the window rises out of the horizon in front of them and settles,
+ *  its blocks building in; `title` ([bold, light]) builds over it; `float` (up to 3 selectors:
+ *  chips, a card) lifts copies of real UI onto glass beside it. via: 'cut' is a hard cut to the
+ *  same framing. With a window up it swaps the page instead. */
+async function scene(n, { via, title, float: floats = [] } = {}) {
+  const s = sceneOf(n);
+  if (!s) return warn(`scene(${n}): there is no <section class="scene" data-scene="${n}">`);
+  if (current && has('scene') && !via) return swap(n);
+  const b = has('brand');
+  await leave(via === 'cut' ? [] : ['brand']);
+  shots = shots.filter((x) => x !== b);
+  camReset();
+  const T = performance.now();
+  if (via === 'cut') {
+    skyOff();
+    Object.assign(SKY.grid.style, { opacity: '0.8', translate: '0 -291px', scale: '0.877' });
+    Object.assign(SKY.planet.style, { opacity: '1', translate: '0 258px', scale: '0.92' });
+    SKY.dark.style.opacity = '0.85';
+    Object.assign(SKY.beam.style, { opacity: '0.08', scale: '5 1' });
+    seat(s); hero.classList.add('au-on'); framing = 'hero';
+    sreset(hero, { translate: `0 ${HERO.y}px`, scale: String(HERO.s * 1.06) });
+    setNow(shade, 'opacity', '1');
+    tween(hero, 'scale', String(HERO.s), 1600, E.out);
+    buildIn(s, 120);
+    if (title) titleIn(title, 0);
+    if (floats.length) floatIn(floats, -400);
+    sfx('swish');
+  } else {
+    if (b) { b.sink(); setTimeout(() => b.gone(), 1300); }
+    else {   // the opener's sky, as brand() leaves it
+      skyOff();
+      Object.assign(SKY.grid.style, { opacity: '1', scale: '0.92' });
+      Object.assign(SKY.planet.style, { opacity: '1', translate: '0 620px' });
+      Object.assign(SKY.beam.style, { opacity: '1' });
+    }
+    // the crane: the grid and the planet swing up, the beam spreads out and dies
+    tween(SKY.grid, 'translate', '0 -291px', 1026, E.crane, { delay: 45 });
+    tween(SKY.planet, 'translate', '0 258px', 1101, E.planet, { delay: 92 });
+    tween(SKY.planet, 'scale', '0.92', 1400, E.out, { delay: 92 });
+    tween(SKY.dark, 'opacity', '0.85', 700, 'ease-in-out', { delay: 600 });
+    const bo = +getComputedStyle(SKY.beam).opacity || 1;
+    sreset(SKY.beam);
+    go(SKY.beam, [{ opacity: bo, scale: '1 1' }, { opacity: 0.72 * bo, scale: '1 1', offset: 0.4 }, { opacity: 0.59 * bo, scale: '1.55 1', offset: 0.66 },
+      { opacity: 0.24 * bo, scale: '4.5 1', offset: 0.86 }, { opacity: 0.08, scale: '5 1' }], 500, 'linear', { delay: 295, fill: 'both' });
+    // the window rises out of the horizon, big, and settles
+    seat(s); hero.classList.add('au-on'); framing = 'hero';
+    sreset(hero, { translate: '0 950px', scale: String(HERO.s * 1.388) });
+    tween(shade, 'opacity', '1', 700, 'ease-out', { delay: 700 });
+    tween(hero, 'translate', `0 ${HERO.y}px`, 1025, E.rise, { delay: 423 });
+    tween(hero, 'scale', String(HERO.s), 2251, E.winScale, { delay: 545 });
+    buildIn(s, 695);
+    if (title) titleIn(title, 535);
+    if (floats.length) floatIn(floats, 0);
+  }
+  sreset(bloom, { opacity: '0' });
+  // the hold: a slow dolly out, nearer layers faster (the title 0.6×, the floats 1.55×), then a drift that never stops
+  const t0 = via === 'cut' ? 200 : 1492;
+  camera((t, o) => {
+    const u = Math.max(0, t - t0) / 1000;
+    const d = 1 - 0.047 * (1 - Math.exp(-u / 0.9)), drift = 1 - 0.008 * u, x = o == null ? 1 : Math.exp(-pullOut(o, 0.02));
+    titleCam.style.scale = ((d * drift) ** 0.6 * x).toFixed(5);
+    floatCam.style.scale = ((d * drift) ** 1.55 * x).toFixed(5);
+    world.style.scale = (drift * x).toFixed(5);
+  });
+  shot('scene', hero, () => { camExit(); hideCursor(); return 300; }, heroGone);
+  await wait(via === 'cut' ? 600 : Math.max(0, 1450 - (performance.now() - T)));
+}
+
+/** The title over the risen window: a glass orb between two lines of light; the bold line fades up
+ *  and a band of light crosses it; the light line wipes in and whitens left to right. */
+function titleIn(t, at = 0) {
+  const [head, sub = ''] = Array.isArray(t) ? t : String(t).split(/\s*\/\s*/);
+  const g = el('div', 'au-title'), orb = el('i', 'au-orb', sparkSVG()), l = el('i', 'au-hl au-l'), r = el('i', 'au-hl au-r');
+  const sl = el('i', 'au-hs', sparkSVG('color-mix(in oklab, var(--au-ice) 80%, #fff)')), sr = el('i', 'au-hs', sparkSVG('color-mix(in oklab, var(--au-ice) 80%, #fff)'));
+  sl.style.left = '526px'; sr.style.left = '740px';
+  const h = el('div', 'au-t au-head', `<span class="au-sheen">${esc(head)}</span>`), sb = el('div', 'au-t au-sub', `<span class="au-sweep">${esc(sub)}</span>`);
+  g.append(l, r, sl, sr, orb, h, sb);
+  titleCam.append(g);
+  fitText(h.firstChild, 900); fitText(sb.firstChild, 1000);
+  go(g, { translate: ['0 70px', '0 0'] }, 831, E.group, { delay: at + 28, fill: 'both' });
+  for (const x of [l, r]) go(x, { scale: ['0 1', '1 1'], opacity: [0, 1] }, 802, E.grow, { delay: at, fill: 'both' });
+  for (const x of [sl, sr]) go(x, { scale: [0, 1], rotate: ['45deg', '0deg'] }, 420, E.out, { delay: at, fill: 'both' });
+  go(orb, { scale: [0, 1] }, 674, E.orb, { delay: at + 73, fill: 'both' });
+  go(orb.firstChild, { rotate: ['45deg', '0deg'] }, 520, E.out, { delay: at + 73, fill: 'both' });
+  go(h, { opacity: [0, 1] }, 828, E.fadeUp, { delay: at + 89, fill: 'both' });
+  go(h, { scale: [0.93, 1] }, 780, E.titleScale, { delay: at + 190, fill: 'both' });
+  const hw = h.firstChild.offsetWidth;
+  go(h.firstChild, { backgroundPosition: ['100% 0', '0% 0'] }, ((2 * hw) / 130) * 1000, 'linear', { delay: at + 200, fill: 'both' });
+  go(sb, { opacity: [0, 1] }, 200, 'linear', { delay: at + 190, fill: 'both' });
+  go(sb.firstChild, [{ backgroundPosition: '55% 0', easing: E.out }, { backgroundPosition: '32.5% 0', offset: 0.12 }, { backgroundPosition: '16.5% 0', offset: 0.8 }, { backgroundPosition: '0% 0' }], 3400, 'linear', { delay: at + 190, fill: 'both' });
+  sfx('ting', at + 230);
+  const ts = shot('title', g, () => 0, () => g.remove());
+  ts.sink = () => { tween(g, 'translate', '0 436px', 855, E.sink); tween(g, 'scale', '0.72', 855, E.sink); };
+}
+
+/** Copies of real UI on glass beside the risen window: small ones (chips) rise in on the left, one
+ *  wide one (a card) on the right. */
+function floatIn(items, at = 0) {
+  const g = el('div', 'au-g');
+  floatCam.append(g);
+  const chips = [], cards = [];
+  for (const sel of items.slice(0, 3)) { const n = pick(sel, 'scene'); (n.offsetWidth > 240 ? cards : chips).push(n); }
+  const parts = [];
+  [[60, 596, 457, 1960, 210], [40, 663, 171, 1600, 710]].slice(0, chips.length).forEach(([x, y, dy, ms, d], i) => {
+    const c = glassCopy(chips[i], { h: 40 });
+    Object.assign(c.style, { left: `${x}px`, top: `${y}px` });
+    g.append(c);
+    go(c, { translate: [`0 ${dy}px`, '0 0'] }, ms, E.out, { delay: Math.max(0, at + d), fill: 'both' });
+    sfx('blip', Math.max(0, at + d + 180));
+    parts.push([c, -1]);
+  });
+  if (cards[0]) {
+    const c = glassCopy(cards[0], { w: 225 });
+    g.append(c);
+    Object.assign(c.style, { left: `${1245 - c.offsetWidth}px`, top: '444px' });
+    go(c, { translate: ['0 338px', '0 0'] }, 1478, E.out, { delay: Math.max(0, at + 771), fill: 'both' });
+    sfx('blip', Math.max(0, at + 950));
+    parts.push([c, 1]);
+  }
+  const fs = shot('float', g, () => 0, () => g.remove());
+  fs.fly = () => parts.forEach(([c, side], i) => go(c, { translate: ['0 0', `${side * 340}px 0`] }, side < 0 ? 437 : 624, E.flyOut, { delay: side < 0 ? 77 + i * 107 : 135 }));
+}
+
+/* ---------------- 3 · focus: the depth shot ---------------- */
+/** Screen n alone and sharp in the middle of the frame, backlit, with dim copies of the product's
+ *  other panels around it and its name rising out of a slot behind it. From the risen window the
+ *  camera pulls back to it (the title sinks behind the window, the floats fly out); otherwise it
+ *  cuts in. The camera keeps drifting back, faster and faster, until the next cut. `panels`:
+ *  selectors (or scene numbers) for the ghosts; by default the other screens' [data-in] blocks. */
+async function focus(n, { panels } = {}) {
+  const s = n == null ? current : sceneOf(n);
+  if (!s) return warn(n == null ? 'focus(): no window on screen; give it a screen number' : `focus(${n}): there is no <section class="scene" data-scene="${n}">`);
+  const fromHero = framing === 'hero' && has('scene');
+  let settle;
+  if (fromHero) {
+    const ts = has('title'), fs = has('float');
+    await leave(['scene', 'title', 'float', 'far']);
+    shots = shots.filter((x) => x !== ts && x !== fs);
+    hideCursor();
+    camera(null);
+    if (ts) { ts.sink(); setTimeout(() => ts.gone(), 900); }
+    if (fs) { fs.fly(); setTimeout(() => fs.gone(), 900); }
+    tween(SKY.planet, 'opacity', '0', 400, 'linear');
+    tween(shade, 'opacity', '0', 600, 'ease-in-out', { delay: 200 });
+    tween(SKY.grid, 'opacity', '0', 500, 'linear');
+    tween(SKY.beam, 'opacity', '0', 400, 'linear');
+    if (s !== current) { const old = current; seat(s); go(s, { opacity: [0, 1] }, 233, 'linear', { delay: 150, fill: 'backwards' }); buildIn(s, 390); setTimeout(() => { if (old.parentNode === win) world.append(old); }, 400); }
+    tween(world, 'scale', '1', 1188, E.pull, { delay: 30 });
+    tween(hero, 'scale', String(FOCUS.s), 1188, E.pull, { delay: 30 });
+    tween(hero, 'translate', `0 ${FOCUS.y}px`, 1091, E.pullY, { delay: 129 });
+    sreset(bloom);
+    go(bloom, [{ opacity: 0 }, { opacity: 0.8, offset: 0.3 }, { opacity: 1 }], 650, 'ease-out', { delay: 510, fill: 'both' });
+    farIn(s, panels, 610);
+    sfx('swish', 640);
+    settle = 1220;
+  } else {
+    await leave();
+    camReset();
+    skyOff();
+    seat(s); hero.classList.add('au-on');
+    sreset(hero, { translate: `0 ${FOCUS.y - 14}px`, scale: String(FOCUS.s * 1.06) });
+    tween(hero, 'translate', `0 ${FOCUS.y}px`, 900, E.out);
+    tween(hero, 'scale', String(FOCUS.s), 900, E.out);
+    sreset(bloom, { opacity: '1' });
+    buildIn(s, 100);
+    farIn(s, panels, 0);
+    sfx('swish');
+    shot('scene', hero, null, heroGone);
+    settle = 700;
+  }
+  framing = 'focus';
+  setNow(SKY.beam, 'opacity', '0');
+  const sh = has('scene');
+  sh.out = () => { camExit(); hideCursor(); return 280; };
+  await wait(settle);
+  setNow(world, 'scale', '1');
+  // the camera drifts back, faster and faster, until the cut; the far plane (42 % deeper) moves less
+  camera((t, o) => {
+    const u = t / 1000, tc = (0.06 - 0.017) / 0.03;
+    let L = u < tc ? 0.017 * u + 0.015 * u * u : 0.017 * tc + 0.015 * tc * tc + 0.06 * (u - tc);
+    if (o != null) L += pullOut(o, Math.min(0.06, 0.017 + 0.03 * u));
+    const S = Math.exp(-L);
+    world.style.scale = S.toFixed(5);
+    farCam.style.scale = (1.42 / (1 / S + 0.42)).toFixed(5);
+  });
+}
+
+/** The far plane of the depth shot: hairlines in pairs along the gutters, dim copies of panels
+ *  in the cells around the window, and the product's name rising out of the slot above it. */
+function farIn(s, panels, at = 0) {
+  const g = el('div', 'au-g');
+  farCam.append(g);
+  const hair = (x, y, w, h) => { const i = el('i', 'au-hair'); Object.assign(i.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); g.append(i); return i; };
+  const lines = [...[150, 172, 398, 420, 640, 662].map((y) => hair(-300, y, 1880, 1)), ...[282, 304, 976, 998].map((x) => hair(x, -300, 1, 1400))];
+  lines.forEach((i, k) => go(i, { opacity: [0, 1] }, 400, 'ease-out', { delay: at + 40 * k, fill: 'both' }));
+  // the ghosts: copies of real panels, dimmed
+  let src = (panels?.length ? panels.map((p) => (typeof p === 'number' ? sceneOf(p) : pick(p, 'focus'))) : $$('[data-in]', world).filter((x) => !s.contains(x))).filter(Boolean);
+  if (!src.length) src = $$('[data-in]', s);
+  const CELLS = [[0, 182, 274, 208], [0, 430, 274, 202], [0, 672, 274, 180], [1006, 182, 274, 208], [1006, 430, 274, 202], [1006, 672, 274, 180], [316, 672, 648, 180]];
+  CELLS.forEach(([x, y, w, h], i) => {
+    if (!src.length) return;
+    const n = src[i % src.length], W = n.offsetWidth || w, H = n.offsetHeight || h, k = Math.min(1.2, Math.max(w / W, h / H));
+    const box = el('div', 'au-ghost'), c = n.cloneNode(true);
+    c.removeAttribute('id'); $$('[id]', c).forEach((q) => q.removeAttribute('id')); c.removeAttribute('hidden'); c.classList.add('au-copy');
+    Object.assign(c.style, { width: `${W}px`, height: `${H}px`, scale: String(k), margin: '0' });
+    Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    box.append(c); g.append(box);
+    go(box, { opacity: [0, 1] }, 300, 'ease-out', { delay: at + [0, 170, 330, 60, 240, 400, 520][i], fill: 'both' });
+  });
+  // the name, out of its slot (its baseline 10 px under the top hairline), then sinking into the dark
+  const slot = el('div', 'au-slot'), wm = el('div', 'au-wm');
+  slot.style.height = '450px';
+  slot.append(wm); g.prepend(slot);
+  const name = PRODUCT.name, cut = name.includes(' ') ? name.indexOf(' ') : (name.slice(1).search(/[A-Z]/) + 1 || Math.ceil(name.length / 2));
+  wm.innerHTML = `<span>${esc(name.slice(0, cut))}</span><span>${esc(name.slice(cut))}</span>`;
+  wm.style.fontSize = '156px';
+  const fw = wm.firstChild.offsetWidth + wm.lastChild.offsetWidth, fs = Math.min(156, (156 * 1000) / Math.max(1, fw));
+  Object.assign(wm.style, { fontSize: `${fs}px`, bottom: `${-(10 + 0.137 * fs)}px` });
+  [...wm.children].forEach((w, i) => go(w, { translate: [`0 ${fs * 1.05}px`, '0 0'] }, 1080, E.slot, { delay: at + 58 + i * 187, fill: 'both' }));
+  go(wm, { opacity: [0.7, 0.35] }, 2400, 'ease-in-out', { delay: at + 1300, fill: 'both' });
+  shot('far', g, () => 0, () => g.remove());
+}
+
+/* ---------------- in the window: swap, show, type ---------------- */
+/** Screen n replaces the one in the window: the nav highlight and the page cross-fade, then its
+ *  blocks rise in, 133 ms apart. Header and frame stay put. */
+async function swap(n) {
+  const s = sceneOf(n);
+  if (!s) return warn(`swap(${n}): there is no <section class="scene" data-scene="${n}">`);
+  if (s === current) return;
+  if (!current || !has('scene')) return scene(n);
+  const old = current;
+  seat(s);
+  s.getAnimations().forEach((a) => a.cancel());
+  go(s, { opacity: [0, 1] }, 233, 'linear', { fill: 'none' });
+  buildIn(s, 240);
+  sfx('snap');
+  await wait(233);
+  if (old.parentNode === win) world.append(old);
+  await wait(400);
+}
+/** Bring in an element that has `hidden`: it rises in like a block; its numbers count up. */
+async function show(sel) {
+  const t = pick(sel, 'show');
+  t.hidden = false;
+  t.getAnimations().forEach((a) => a.cancel());
+  go(t, { opacity: [0, 1] }, 180, 'linear', { fill: 'both' });
+  go(t, { translate: ['0 18px', '0 0'], scale: ['0.955 1', '1 1'] }, 500, E.card, { fill: 'both' });
+  $$('[data-count]', t).forEach((x) => countUp(x, 150));
+  if (t.matches('[data-count]')) countUp(t, 150);
+  sfx('blip');
+  await wait(400);
+}
+/** Typing into a field of the screen: a character every `ms`, a caret blinking hard. */
+async function type(sel, text, ms = 76) {
+  const t = pick(sel, 'type'), caret = el('i', 'au-caret');
+  t.textContent = ''; t.classList.remove('ph');
+  const span = el('span'); t.append(span, caret);
+  go(caret, [{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], 667, 'linear', { iterations: Infinity });
+  let keyAt = -Infinity;
+  for (const ch of String(text)) {
+    span.textContent += ch;
+    if (performance.now() - keyAt >= 500) { sfx('typing'); keyAt = performance.now(); }
+    await wait(ms);
+  }
+  await wait(133);
+  caret.remove();
+}
+
+/* ---------------- 4 · orbit: an announcement in a ring of features ---------------- */
+// The camera's scale of the disc (1 = its size just before the cut), from the hard cut on.
+const ORBIT_CAM = [[0, 2.242], [0.033, 2.097], [0.067, 1.875], [0.1, 1.718], [0.133, 1.613], [0.167, 1.536], [0.2, 1.476], [0.233, 1.427], [0.3, 1.359],
+  [0.4, 1.282], [0.5, 1.238], [0.6, 1.202], [0.7, 1.181], [0.8, 1.161], [0.9, 1.149], [1.0, 1.139], [1.1, 1.129], [1.2, 1.12]];
+/** Hard cut, the camera already pulling out of a glass disc: `head` (one bold word) over `sub` on
+ *  it; two rings of glass bubbles with `icons` (up to 6: the first 2 on the inner ring) fly in
+ *  from outside the frame and turn opposite ways, fast, slow, then fast into the next cut. */
+async function orbit(head, sub = '', icons = []) {
+  await leave();
+  camReset();
+  skyOff();
+  beamOn(0.8, { len: 1100 });
+  tween(SKY.beam, 'opacity', '1', 2000, 'ease-in', { delay: 900 });
+  const g = el('div', 'au-g au-orbit');
+  fx.append(g);
+  const layer = () => { const L = el('div', 'au-cam'); g.append(L); return L; };
+  const outer = layer(), inner = layer(), core = layer();
+  const ico = icons.length ? icons : [ICONS.chart, ICONS.check, ICONS.file, ICONS.home, ICONS.gear, ICONS.chart];
+  const ringOf = (L, R, angles, d, dir, list) => {
+    const base = el('i', 'au-ring'), m = `radial-gradient(circle ${R + 7}px at 50% 50%, transparent ${R - 6}px, rgb(0 0 0 / .3) ${R - 3.5}px, #000 ${R - 1.5}px, #000 ${R + 1}px, rgb(0 0 0 / .3) ${R + 3}px, transparent ${R + 6}px)`;
+    const ringEl = (bg) => { const i = el('i', 'au-ring'); Object.assign(i.style, { left: `${640 - R - 7}px`, top: `${400 - R - 7}px`, width: `${2 * R + 14}px`, height: `${2 * R + 14}px`, background: bg, webkitMaskImage: m, maskImage: m }); L.append(i); return i; };
+    ringEl('color-mix(in oklab, var(--au-ice-deep) 38%, transparent)');
+    // a comet tail behind each bubble: brightest 18° behind it, gone 158° behind
+    const hi = 'color-mix(in oklab, var(--au-ice-deep) 95%, #fff)';
+    for (const a of angles) ringEl(dir > 0 ? `conic-gradient(from ${a - 158 + 90}deg, transparent 0deg, ${hi} 140deg, transparent 140deg)` : `conic-gradient(from ${a + 18 + 90}deg, ${hi} 0deg, transparent 140deg)`);
+    return angles.map((a, k) => {
+      const bub = el('i', 'au-bub', iconHTML(list[k])), x = 640 + R * Math.cos((a * Math.PI) / 180), y = 400 + R * Math.sin((a * Math.PI) / 180);
+      Object.assign(bub.style, { left: `${x - d / 2}px`, top: `${y - d / 2}px`, width: `${d}px`, height: `${d}px` });
+      L.append(bub);
+      go(bub.firstChild, { opacity: [0, 1], scale: [0.6, 1] }, 120, 'ease-out', { delay: 250 + k * 40, fill: 'both' });
+      return bub;
+    });
+  };
+  const bOut = ringOf(outer, 384, [-23.6, 57.4, 153.3, -128.2], 112, 1, ico.slice(2, 6));
+  const bIn = ringOf(inner, 261, [-153.4, 26.6], 84, -1, ico.slice(0, 2));
+  const disc = el('i', 'au-disc'), tx = el('div', 'au-otext'), hd = el('span'), sb = el('span');
+  hd.textContent = String(head).replace(/\*/g, ''); sb.textContent = String(sub).replace(/\*/g, '');
+  tx.append(hd); if (sub) tx.append(sb);
+  core.append(disc, tx);
+  hd.style.fontSize = '100px'; fitText(hd, 290);
+  if (sub) { sb.style.fontSize = '48px'; sb.style.fontSize = `${clamp((48 * hd.offsetWidth) / sb.offsetWidth, 26, 64)}px`; fitText(sb, 300); }
+  go(hd, { opacity: [0.05, 1] }, 430, 'linear', { delay: 33, fill: 'both' });
+  if (sub) go(sb, { opacity: [0.05, 1] }, 430, 'linear', { delay: 233, fill: 'both' });
+  // rings nearer the camera than the disc (z .33 and .57) shrink faster as it pulls out
+  const near = (S, z) => { const d = 1 / S - z; return d > 0.05 ? (1 - z) / d : 20; };
+  camera((t, o) => {
+    const u = t / 1000, e = o == null ? 0 : o / 1000;
+    let S = u <= 1.2 ? table(ORBIT_CAM, u) : 1.12 * Math.exp(-0.05 * (u - 1.2));
+    if (o != null) S *= Math.exp(-pullOut(o, 0.06));
+    const wIn = 9.5 + 120 * Math.exp(-u / 0.3), wOut = 24 + 60 * Math.exp(-u / 0.45);
+    const aIn = -(9.5 * u + 36 * (1 - Math.exp(-u / 0.3))) + 47.1 - 80 * wIn * e ** 3, aOut = 24 * u + 27 * (1 - Math.exp(-u / 0.45)) - 54.9 + 80 * wOut * e ** 3;
+    core.style.scale = S.toFixed(4);
+    for (const [L, z, a, bs] of [[inner, 0.33, aIn, bIn], [outer, 0.57, aOut, bOut]]) {
+      const k = near(S, z);
+      L.style.scale = k.toFixed(4); L.style.opacity = k < 6 ? '1' : '0'; L.style.rotate = `${a.toFixed(2)}deg`;
+      for (const b of bs) b.style.rotate = `${(-a).toFixed(2)}deg`;
+    }
+  });
+  sfx('swish');
+  shot('orbit', g, () => { camExit(); return 260; }, () => g.remove());
+  await wait(900);
+}
+
+/* ---------------- 5 · ask: a question, and the product answering ---------------- */
+// The camera of the chat: in 1.55× too close and pulling back, two pans up to make room, and an
+// exit pan that the next shot's entrance carries on.
+/** Hard cut onto `question` (as the user would ask it) already being typed into a glass bubble,
+ *  `who` asking; the product's avatar answers: three dots, then a glass card with `answer` (up to 3
+ *  short paragraphs) written in one after another, blueprint lines growing along the panels. */
+async function ask(question, answer = [], { who = 'You', agent = PRODUCT.name } = {}) {
+  await leave();
+  camReset();
+  skyOff();
+  beamOn(1, { len: 560 });
+  const g = el('div', 'au-g au-chat'), zoom = el('div', 'au-cam'), pan = el('div', 'au-cam');
+  g.append(zoom); zoom.append(pan); fx.append(g);
+  pan.style.translate = '0 162.5px';
+  const A = Array.isArray(answer) ? answer.slice(0, 3) : [String(answer)];
+  pan.innerHTML = `
+    <i class="au-rule au-v" style="left:317px"></i><i class="au-rule au-v" style="left:966px"></i>
+    <i class="au-rule au-h" style="top:276px"></i><i class="au-rule au-h" style="top:197px"></i><i class="au-rule au-h" style="top:340px"></i><i class="au-rule au-h au-cb"></i>
+    <div class="au-avatar">${svg('<circle cx="12" cy="9.2" r="2.6"/><path d="M4.8 21.7a7.2 7.2 0 0 1 14.4 0"/>')}</div>
+    <div class="au-bubble"><div class="au-q"><span class="au-who">${esc(who)}</span><span class="au-qtext"><b style="font-weight:inherit"></b><i class="au-caret"></i></span></div></div>
+    <div class="au-answer">${A.map((p) => `<p>${esc(p)}</p>`).join('')}</div>
+    <div class="au-arow"><span class="au-aname">${esc(agent)}</span><i class="au-dot" style="left:-120px"></i><i class="au-dot" style="left:-95px"></i><i class="au-dot" style="left:-69px"></i>
+      <div class="au-star"><i class="au-shalo"></i><div class="au-sdisc">${sparkSVG('color-mix(in oklab, var(--au-ice-hi) 85%, var(--au-ice))')}</div></div></div>`;
+  const [q, qtext, caret, whoEl, avatar, bubble, card, arow, star, sdisc, shalo, aname] = ['.au-q', '.au-qtext b', '.au-caret', '.au-who', '.au-avatar', '.au-bubble', '.au-answer', '.au-arow', '.au-star', '.au-sdisc', '.au-shalo', '.au-aname'].map((x) => $(x, pan));
+  const dots = $$('.au-dot', pan), paras = $$('p', card), rules = $$('.au-rule', pan);
+  $('.au-cb', pan).style.top = `${340 + card.offsetHeight}px`;
+  // the question: two thirds typed at the cut, the rest at 13 a second
+  const full = String(question), pre = Math.min(full.length, Math.max(1, Math.round(full.length * 0.65)));
+  qtext.textContent = full.slice(0, pre);
+  for (let i = pre + 1; i <= full.length; i++) setTimeout(() => { qtext.textContent = full.slice(0, i); }, 33 + (i - pre - 1) * 76);
+  const typed = 33 + Math.max(0, full.length - pre - 1) * 76;
+  for (let k = 0; k * 500 < typed; k++) sfx('typing', k * 500);
+  go(caret, [{ opacity: 1 }, { opacity: 1, offset: 0.5 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], 667, 'linear', { iterations: Math.ceil((typed + 133) / 667), delay: -166 });
+  setTimeout(() => caret.remove(), typed + 133);
+  go(qtext.parentNode, { opacity: [0.5, 1] }, 533, 'linear', { fill: 'both' });
+  go(q, { scale: [1.087, 1] }, 700, E.settleIn, { fill: 'both' });
+  go(whoEl, { opacity: [0, 1] }, 630, E.label, { delay: 33, fill: 'both' });
+  go(avatar, { scale: [0, 1] }, 900, E.popChat, { delay: 67, fill: 'both' });
+  go(bubble, [{ filter: 'brightness(.45)' }, { filter: 'brightness(1.4)', offset: 0.57 }, { filter: 'brightness(1)' }], 3170, 'ease-in-out', { fill: 'both' });
+  // the answer comes: dots, the avatar of the product, then the card
+  const D = typed + 133;
+  dots.forEach((d, i) => {
+    go(d, { scale: [0, 1] }, 180, E.settle, { delay: D + i * 100, fill: 'both' });
+    go(d, [{ translate: '0 0' }, { translate: '0 26px', offset: 0.42 }, { translate: '0 -3px', offset: 0.82 }, { translate: '0 0' }], 420, 'ease-in-out', { delay: D + 180 + i * 100, fill: 'both' });
+    go(d, { opacity: [1, 0], transform: ['scale(1)', 'scale(0)'] }, 170, E.collapse, { delay: D + 1070 + i * 100, fill: 'both' });
+  });
+  go(star, { scale: [0, 1], translate: ['30px -72px', '0 0'] }, 900, E.popChat, { delay: D + 33, fill: 'both' });
+  go(sdisc.firstChild, { scale: [0, 1], rotate: ['-90deg', '0deg'] }, 550, E.settle, { delay: D + 260, fill: 'both' });
+  go(sdisc.firstChild, { transform: ['rotate(0deg)', 'rotate(960deg)'] }, 10000, 'linear', { delay: D + 810, fill: 'both' });
+  go(aname, { opacity: [0, 1], translate: ['4px 0', '0 0'] }, 300, 'linear', { delay: D + 367, fill: 'both' });
+  go(arow, { translate: ['0 0', '-16px -50px'] }, 1267, E.dock, { delay: D + 767, fill: 'both' });
+  go(sdisc, [{ filter: 'brightness(1)' }, { filter: 'brightness(1.5)', offset: 0.47 }, { filter: 'brightness(1.13)' }], 1900, 'ease-in-out', { delay: D + 867, fill: 'both' });
+  go(shalo, [{ opacity: 0.25 }, { opacity: 1, offset: 0.47 }, { opacity: 0.55 }], 1900, 'ease-in-out', { delay: D + 867, fill: 'both' });
+  const C = D + 1183;
+  go(card, { translate: ['0 125px', '0 0'], scale: [0.92, 1] }, 867, E.cardIn, { delay: C, fill: 'both' });
+  go(card, { opacity: [0, 1] }, 333, 'linear', { delay: C + 34, fill: 'both' });
+  const LIT = ['#fbffff', 'color-mix(in oklab, var(--au-ice) 90%, #fff)', 'color-mix(in oklab, var(--au-ice-deep) 75%, var(--au-fade))'];
+  paras.forEach((p, i) => {
+    const d = C + 100 + i * 270;
+    p.style.color = LIT[i];
+    go(p, { clipPath: ['inset(-24px 100% -24px -30px)', 'inset(-24px -30px -24px -30px)'] }, 1400, E.wipe, { delay: d, fill: 'both' });
+    go(p, { translate: ['0 20px', '0 0'], filter: ['blur(5px)', 'blur(0px)'] }, 600, E.settle, { delay: d, fill: 'both' });
+    go(p, [{ opacity: 0 }, { opacity: 0.5, offset: 0.07 }, { opacity: 1 }], 1500, 'linear', { delay: d, fill: 'both' });
+    go(p, { color: ['color-mix(in oklab, var(--au-hot) 80%, var(--au-beam))', LIT[i]] }, 1500, 'ease-in', { delay: d, fill: 'both' });
+    sfx('blip', d + 60);
+  });
+  rules.forEach((r, i) => {
+    const v = r.classList.contains('au-v');
+    go(r, { opacity: [0, v ? 0.35 : 0.3], scale: v ? ['1 .6', '1 1'] : ['.6 1', '1 1'] }, 450, E.settle, { delay: C + [200, 283, 400, 467, 567, 817][i], fill: 'both' });
+  });
+  // the camera: pulling back from the cut, then two pans up to make room; a drift through the hold
+  const P1 = curve(E.follow), P2 = curve(E.follow2), Z = curve(E.pullBack);
+  camera((t, o) => {
+    const zoomS = 1 + 0.4425 * (1 - Z(t / 2267)), drift = 1.076 - 0.0228 * (t / 1000);
+    const T = -101 * P1((t - 100) / 1267) - 61.5 * P2((t - (D + 767)) / 1167);
+    const X = o == null ? 0 : -175 * P1((o + 0) / 1300);
+    zoom.style.scale = (zoomS * drift).toFixed(5);
+    pan.style.translate = `0 ${(162.5 + T + X).toFixed(2)}px`;
+    // leaving, the answer runs ahead of the question, the product's avatar furthest
+    if (o != null) { card.style.marginTop = `${(0.58 * X).toFixed(2)}px`; arow.style.marginTop = `${(0.85 * X).toFixed(2)}px`; avatar.style.marginTop = `${(0.13 * X).toFixed(2)}px`; }
+  });
+  shot('chat', g, () => { camExit(); tween(SKY.beam, 'opacity', '0.41', 780, E.exit); return 780; }, () => g.remove());
+  await wait(C + 870);
+}
+
+/* ---------------- 6 · ring: the feature cards turn ---------------- */
+// Six glass cards on a cylinder seen from the front; each card is cut into strips so it truly curves.
+const RING = { N: 6, ARC: 56, K: 8, W: 380, H: 433 };
+RING.R = RING.W / ((RING.ARC * Math.PI) / 180);
+/** One glass feature card: `icon` in a glass orb with two hairline rings, `title` (1–3 words) and
+ *  `text` (a short line) on a dark pane, an arrow button. */
+const faceHTML = (c) => `<div class="au-fcard"><i class="au-fring" style="--r:62px"></i><i class="au-fring" style="--r:83px"></i><span class="au-forb">${iconHTML(c.icon)}</span>
+  <div class="au-fpanel"><b>${esc(c.title || '')}</b>${c.text ? `<span>${esc(c.text)}</span>` : ''}<i class="au-farrow">${svg('<path d="M7 17 17 7M9 7h8v8"/>')}</i></div></div>`;
+/** Hard cut, three glass cards already rising: the middle one with its orb popping and its words
+ *  coming in, the two behind it lighting up. The row bends into a ring of six cards (`cards`, up to
+ *  6 { icon, title, text }: the product's real features) that turns while the camera rises and rolls. */
+async function ring(cards = []) {
+  await leave();
+  camReset();
+  skyOff();
+  beamOn(1, { len: 560, from: 0.15, ms: 2410 });
+  tween(SKY.corners, 'opacity', '1', 1600, 'ease-in-out', { delay: 1150 });
+  const list = [...Array(RING.N)].map((_, i) => cards[i % Math.max(1, cards.length)] || { title: '' });
+  const g = el('div', 'au-g'), flatRow = el('div', 'au-cam'), d3 = el('div', 'au-3d'), rc = el('div', 'au-ringc');
+  d3.append(rc); g.append(d3, flatRow); fx.append(g);
+  // the flat trio: list[0] in front, list[5] and list[1] behind it at the sides
+  const trio = [[list[5], -1], [list[1], 1], [list[0], 0]].map(([c, j]) => {
+    const f = el('div', '', faceHTML(c)).firstChild;
+    Object.assign(f.style, { left: `${640 - 190 + j * 250}px`, top: `${404 - 216.5}px`, scale: j ? '0.877' : '1' });
+    flatRow.append(f);
+    return [f, j];
+  });
+  for (const [f, j] of trio) {
+    const [dy, ms, ease, d] = j === 0 ? [255, 1063, E.cardRise, -110] : j < 0 ? [336, 1138, E.cardRiseL, -110] : [292, 1268, E.cardRiseR, -50];
+    go(f, { translate: [`0 ${dy}px`, '0 0'] }, ms, ease, { delay: d, fill: 'both' });
+    if (j) go(f, { filter: ['brightness(.45)', 'brightness(1)'] }, 1160, E.lightUp, { fill: 'both' });
+    else {
+      const orb = $('.au-forb', f), rings = $$('.au-fring', f), parts = [$('.au-fpanel', f)];
+      go(orb, { scale: [0, 1] }, 627, E.orbPop, { delay: 48, fill: 'both' });
+      go(orb.firstChild, { scale: [0.2, 1], opacity: [0, 1] }, 130, 'ease-out', { delay: 350, fill: 'both' });
+      rings.forEach((r, k) => go(r, { scale: [0.8, 1], opacity: [0, 1] }, 300, E.out, { delay: 280 + 50 * k, fill: 'both' }));
+      parts.forEach((p, k) => go(p, { opacity: [0, 1], filter: ['blur(3px)', 'blur(0px)'], translate: ['0 4px', '0 0'] }, 280, 'ease-out', { delay: 350 + 130 * k, fill: 'both' }));
+      sfx('ting', 120);
+    }
+  }
+  go(flatRow, [{ scale: 0.953 }, { scale: 1.027, offset: 0.45 }, { scale: 0.99 }], 1030, 'ease-in-out', { fill: 'both' });
+  sfx('swish');
+  // the ring, cut into strips; it takes over from the trio as the row starts to bend
+  const { N, ARC, K, W, H, R } = RING;
+  const ringCards = list.map((c, i) => {
+    const j = i <= 3 ? i : i - N;   // 0 front, 1 right, -1 left, 2, 3, -2 behind
+    const strips = [...Array(K)].map((_, k) => {
+      const s = el('div', 'au-strip'), f = el('div', '', faceHTML(c)).firstChild;
+      Object.assign(s.style, { left: `${-W / K / 2}px`, width: `${W / K + 0.6}px` });
+      f.style.left = `${-k * (W / K)}px`;
+      s.append(f); rc.append(s);
+      return { s, u: (k + 0.5) / K - 0.5 };
+    });
+    return { j, strips };
+  });
+  rc.style.visibility = 'hidden';
+  const eBend = curve(E.bend), eSpin = curve(E.spin3d), eElev = curve(E.elev), eRoll = curve('cubic-bezier(.45,0,.4,1)'), eOut = curve(E.out);
+  let recede = null, spinOut = null;
+  const frame = (t, o) => {
+    if (t < 1015) return;
+    if (rc.style.visibility === 'hidden') { rc.style.visibility = ''; flatRow.style.visibility = 'hidden'; }
+    const b = eBend(seg(t, 1015, 1495));
+    let th = t < 3820 ? -221 * eSpin(seg(t, 1140, 3820)) : -221 - 25 * ((t - 3820) / 1000);
+    if (o != null) th -= 0.2 * o ** 2 / 300;
+    const elev = 18 * eElev(seg(t, 1890, 3310)), roll = -8.5 * eRoll(seg(t, 1830, 3190));
+    const sc = recede == null ? 1 : 1 - 0.2 * eOut(seg(t - recede, 150, 850));
+    rc.style.transform = `scale(${sc.toFixed(4)}) rotateZ(${roll.toFixed(2)}deg) translateZ(${-R}px) rotateX(${(-elev).toFixed(2)}deg) rotateY(${th.toFixed(2)}deg)`;
+    for (const c of ringCards) {
+      const front = Math.abs(c.j) <= 1, B = front ? b : 1;
+      const fx0 = c.j * 285, fz = R - (c.j ? 218 : 0);
+      for (const st of c.strips) {
+        const a = ((c.j * 60 + st.u * ARC) * Math.PI) / 180, fxx = fx0 + st.u * W, rx = R * Math.sin(a), rz = R * Math.cos(a);
+        const x = fxx + (rx - fxx) * B, z = fz + (rz - fz) * B, ry = ((a * 180) / Math.PI) * B;
+        const away = Math.max(0, -Math.cos(a + (th * Math.PI) / 180));
+        st.s.style.transform = `translate3d(${x.toFixed(2)}px,0,${z.toFixed(2)}px) rotateY(${ry.toFixed(2)}deg)`;
+        st.s.style.filter = away ? `brightness(${(1 + 0.35 * away).toFixed(3)})` : '';
+        st.s.style.opacity = front ? '1' : b.toFixed(3);
+      }
+    }
+  };
+  camera(frame);
+  const sh = shot('ring', g, () => { camExit(); return 300; }, () => g.remove());
+  sh.recede = () => { recede = performance.now() - camT0; };
+  await wait(2850);
+}
+
+/* ---------------- 7 · logo: the iris and the end card ---------------- */
+// The iris: a star-shaped opening that starts beyond the frame and closes on what is on stage,
+// spinning; the inside washes violet and turns white; the white star flies into the logo's place.
+// [s, x, y, A (its vertical tip radius), turn], from the start of logo().
+const IRIS = [[0.1, 605, 397, 1807, -360], [0.4, 605, 397, 1095, -275], [0.533, 605, 397, 810, -243.5], [0.667, 605, 397, 621, -221],
+  [0.8, 605, 397, 485, -206], [0.933, 605, 397, 412, -197], [1.067, 602, 397, 338, -189], [1.2, 591, 396, 281, -179], [1.333, 566, 394, 237, -165],
+  [1.4, 542, 391, 211, -152], [1.467, 504, 387, 177, -130], [1.5, 479, 384, 155, -114], [1.533, 454, 381, 134, -96], [1.567, 432, 378, 116, -81],
+  [1.6, 416, 376, 101, -69], [1.7, 384, 372, 74, -46], [1.8, 367, 370, 59, -31], [1.9, 357, 369, 50, -22], [2.0, 352, 368, 45, -15],
+  [2.1, 349, 368, 43, -10], [2.233, 349, 367, 43, -5], [2.5, 351, 367, 42, 0]];
+/** The end: whatever is on stage is seen through a star-shaped iris that closes, spinning, and
+ *  washes violet to white; the white star flies into the logo's place and becomes the real mark;
+ *  the name fades in as the star passes it, a band of light crossing it; the tagline (PRODUCT.tagline)
+ *  rises and whitens; the horizon rises; everything keeps drifting. Hold wait(2000) after it. */
+async function logo() {
+  hush();
+  hideCursor();
+  const old = shots.slice();
+  shots = [];
+  const ringShot = old.find((s) => s.kind === 'ring');
+  if (ringShot) ringShot.recede();
+  // the end card, built first so the star knows where the mark lands
+  const card = el('div', 'au-g'), lock = el('div', 'au-elock'), mark = el('span', 'au-emark', PRODUCT.mark), name = el('span', 'au-ename'), tag = el('div', 'au-etag'), halo = el('i', 'au-ehalo');
+  name.textContent = PRODUCT.name;
+  tag.innerHTML = `<span>${esc(PRODUCT.tagline || '')}</span>`;
+  lock.append(halo, mark, name, tag); card.append(lock);
+  fx.append(card);
+  fitText(name, 760);
+  const fs = parseFloat(getComputedStyle(name).fontSize), cap = 0.727 * fs, m = Math.round(1.05 * cap), gap = 0.5 * cap;
+  const total = m + gap + name.offsetWidth, left = 640 - total / 2, capTop = 330;
+  Object.assign(mark.style, { left: `${left}px`, top: `${capTop + cap / 2 - m / 2}px`, width: `${m}px`, height: `${m}px`, opacity: '0' });
+  // Inter at line-height 1: the cap top sits 0.136 em under the box top
+  Object.assign(name.style, { left: `${left + m + gap}px`, top: `${capTop - 0.136 * fs}px` });
+  tag.style.top = `${capTop + cap + 46 - 0.136 * 38}px`;
+  Object.assign(halo.style, { left: `${left + m / 2 - 60}px`, top: `${capTop + cap / 2 - 60}px`, width: '120px', height: '120px' });
+  const MX = left + m / 2, MY = capTop + cap / 2, MA = m / 2;
+  // the star's path, retargeted to this logo's place
+  const at = (t) => {
+    const k = IRIS.findIndex((q) => q[0] > t);
+    let x, y, A, r;
+    if (k <= 0) [, x, y, A, r] = IRIS[k === 0 ? 0 : IRIS.length - 1];
+    else {
+      const a = IRIS[k - 1], b = IRIS[k], f = (t - a[0]) / (b[0] - a[0]);
+      x = a[1] + (b[1] - a[1]) * f; y = a[2] + (b[2] - a[2]) * f; r = a[4] + (b[4] - a[4]) * f;
+      A = Math.exp(Math.log(a[3]) + (Math.log(b[3]) - Math.log(a[3])) * f);
+    }
+    const p = clamp((605 - x) / (605 - 351), 0, 1);   // how far along its flight to the logo
+    return [605 + (x - 605) * ((605 - MX) / (605 - 351)), 397 + (y - 397) * ((397 - MY) / (397 - 367)), A * (1 + (MA / 42 - 1) * p), r];
+  };
+  // the clipped layers (the old scene inside the star), a backdrop of the old sky under them, the wash and the bloom
+  const oldsky = el('div', 'au-oldsky');
+  back.prepend(oldsky);
+  const portal = el('div', 'au-g');
+  portal.innerHTML = `<svg class="au-svg"><defs><linearGradient id="au-gw" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="800">
+      <stop offset="0" style="stop-color:color-mix(in oklab, var(--au-beam-hot) 60%, var(--au-violet))"/><stop offset=".5" style="stop-color:color-mix(in oklab, var(--au-violet) 60%, var(--au-magenta-hi))"/><stop offset="1" style="stop-color:color-mix(in oklab, var(--au-magenta-hi) 70%, var(--au-pink-white))"/></linearGradient></defs>
+    <path class="au-w1" fill="none" stroke="url(#au-gw)" opacity=".34"/><path class="au-w2" fill="none" stroke="url(#au-gw)" opacity=".5"/></svg><div class="au-bloomw"></div>`;
+  fx.append(portal);
+  const [w1, w2, bloomW] = [$('.au-w1', portal), $('.au-w2', portal), $('.au-bloomw', portal)];
+  const clipped = [back, world, flat, shade, floatCam, portal, ...old.filter((s) => s.el.parentNode === fx).map((s) => s.el)];
+  // the glow outside the star, in the new sky
+  const glow = document.createElementNS(NS, 'svg');
+  glow.setAttribute('class', 'au-svg');
+  glow.innerHTML = `<defs><linearGradient id="au-ge" gradientUnits="userSpaceOnUse"><stop offset="0" style="stop-color:var(--au-beam-hot)"/><stop offset=".5" style="stop-color:var(--au-violet)"/><stop offset="1" style="stop-color:var(--au-magenta-hi)"/></linearGradient></defs>
+    ${[[90, 0.1], [52, 0.2], [26, 0.34], [3, 1]].map(([w, o]) => `<path fill="none" stroke="url(#au-ge)" stroke-width="${w}" stroke-linejoin="round" opacity="${o}"/>`).join('')}`;
+  sky.append(glow);
+  const gp = $$('path', glow), ge = $('#au-ge', glow);
+  // the star: solid white once the inside has turned white, then the real mark
+  const starSvg = document.createElementNS(NS, 'svg');
+  starSvg.setAttribute('class', 'au-svg');
+  starSvg.innerHTML = '<path fill="#fff"/>';
+  starSvg.style.visibility = 'hidden';
+  card.prepend(starSvg);
+  const starPath = starSvg.firstChild;
+  // the new sky: the end card's
+  skyOff();
+  tween(SKY.haze, 'opacity', '1', 2000, E.brighten, { delay: 500 });
+  setNow(SKY.cone, 'opacity', '0.45'); tween(SKY.cone, 'opacity', '1', 3300, E.brighten, { delay: 700 });
+  setNow(SKY.beam, 'opacity', '0.55'); tween(SKY.beam, 'opacity', '1', 3300, E.brighten, { delay: 700 });
+  tween(SKY.glowband, 'opacity', '1', 700, 'ease-out', { delay: 900 });
+  tween(SKY.horizon, 'opacity', '1', 1, 'linear', { delay: 1400 });
+  tween(SKY.horizon, 'translate', '0 722px', 1100, E.horizon, { delay: 1530 });
+  tween(SKY.glowband, 'translate', '0 600px', 1100, E.horizon, { delay: 1530 });
+  setTimeout(() => { tween(SKY.horizon, 'translate', '0 614px', 6000, 'linear'); tween(SKY.glowband, 'translate', '0 492px', 6000, 'linear'); }, 2630);   // then it keeps rising
+  tween(SKY.grid, 'opacity', '1', 500, 'ease-out', { delay: 1500 });
+  setNow(SKY.grid, 'scale', '0.93'); tween(SKY.grid, 'scale', '0.879', 2500, 'linear', { delay: 1500 });
+  tween(SKY.stars, 'opacity', '1', 900, 'ease-out', { delay: 1500 });
+  sfx('hiss');
+  sfx('impact', 1450); sfx('sparkle', 1450);
+  // the card: the name fades in as the star passes it; a band of light crosses it; the tagline rises and whitens
+  const nw = name.offsetWidth, tw = tag.firstChild.offsetWidth;
+  go(name, { opacity: [0, 1] }, 890, E.nameEnd, { delay: 1450, fill: 'both' });
+  go(name, { backgroundPosition: ['-270px 0, 0 0', `${nw}px 0, 0 0`] }, ((nw + 270) / 280) * 1000, 'linear', { delay: 1840, fill: 'both' });
+  go(tag, { translate: ['0 52px', '0 0'] }, 980, E.tagRise, { delay: 1510, fill: 'both' });
+  go(tag, { opacity: [0, 1] }, 640, 'linear', { delay: 1510, fill: 'both' });
+  go(tag.firstChild, { backgroundPosition: ['55% 0', '0% 0'] }, ((1.1 * tw) / 200) * 1000, 'linear', { delay: 1550, fill: 'both' });
+  go(lock, { scale: [1, 0.845] }, 5000, 'linear', { delay: 1830, fill: 'both' });
+  go(mark, { opacity: [0, 0.6, 1], filter: ['blur(1.5px)', 'blur(1.5px)', 'blur(0px)'] }, 200, 'linear', { delay: 2100, fill: 'both' });
+  go(starSvg, { opacity: [1, 0.6, 0], filter: ['blur(0px)', 'blur(1.5px)', 'blur(1.5px)'] }, 200, 'linear', { delay: 2100, fill: 'both' });
+  go(halo, [{ opacity: 0 }, { opacity: 0.55, offset: 0.27 }, { opacity: 0 }], 1330, 'ease-in-out', { delay: 2170, fill: 'both' });
+  // per frame: the star's path on every clipped layer (in its own coordinates), the glow, the wash, the bloom;
+  // the old shot's camera keeps running inside the star until it is gone
+  const eIn = curve(E.settle);
+  let solid = false;
+  loop((ms) => {
+    const t = ms / 1000, [x, y, A, r] = at(t);
+    if (!solid && t < 1.22) {
+      for (const n of clipped) {
+        const s = parseFloat(n.style.scale) || 1;
+        n.style.clipPath = `path("${sparkleD(640 + (x - 640) / s, 404 + (y - 404) / s, A / s, r)}")`;
+      }
+      const d = sparkleD(x, y, A, r);
+      w1.setAttribute('d', d); w2.setAttribute('d', d);
+      w1.setAttribute('stroke-width', (1.1 * A).toFixed(1)); w2.setAttribute('stroke-width', (0.45 * A).toFixed(1));
+      portal.firstChild.style.opacity = seg(t, 0.15, 0.5).toFixed(3);
+      const f = eIn(seg(t, 0.25, 1.15));
+      bloomW.style.background = `radial-gradient(circle at ${x}px ${y}px, #fff 0, #fff ${(450 * f).toFixed(0)}px, rgb(255 255 255 / 0) ${(200 + 700 * f).toFixed(0)}px)`;
+      bloomW.style.opacity = Math.min(1, f * 1.4).toFixed(3);
+    } else if (!solid) {
+      solid = true;
+      for (const s of old) s.gone();
+      for (const n of clipped) n.style.clipPath = '';
+      oldsky.remove(); portal.remove();
+      camReset();
+      starSvg.style.visibility = '';
+    }
+    const d = sparkleD(x, y, A, r);
+    gp.forEach((p) => p.setAttribute('d', d));
+    ge.setAttribute('x1', x + A); ge.setAttribute('y1', y - A); ge.setAttribute('x2', x - A); ge.setAttribute('y2', y + A);
+    glow.style.opacity = (1 - seg(t, 1.55, 1.9)).toFixed(3);
+    if (solid) starPath.setAttribute('d', d);
+    if (t >= 2.6) { glow.remove(); return false; }
+  });
+  shot('logo', card, () => 0, () => card.remove());
+  await wait(2600);
+}
+
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), arrow = $('#cursor svg');
+let cx = 760, cy = 560, cursorOn = false;
+function place(x, y) { cx = x; cy = y; setNow(cursor, 'translate', `${x}px ${y}px`); }
+function hideCursor() { if (cursorOn) go(cursor, { opacity: [1, 0] }, 160, 'linear'); cursorOn = false; }
+/** Glide the cursor to the element's centre (it comes in from the lower right when hidden). */
+async function moveTo(sel, ms = 650) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  if (!cursorOn) { place(x + 150, y + 190); go(cursor, { opacity: [0, 1] }, 120, 'linear'); cursorOn = true; }
+  const time = sinceStart(), end = sinceStart(ms);
+  tween(cursor, 'translate', `${x}px ${y}px`, ms, E.cursor);
+  cx = x; cy = y;
+  await wait(ms + 80);
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(t) });
+}
+/** Click: the arrow dips, a ring of light opens under it, the element presses in. */
+async function click(sel) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx) - 8, y: Math.round(cy) - 8, w: 16, h: 16 } });
+  go(arrow, { scale: [1, 0.82, 1] }, 260, 'ease-out', { fill: 'none' });
+  const ring = el('i', 'au-tap'); ring.style.translate = `${cx}px ${cy}px`; fx.append(ring);
+  go(ring, { scale: [0.2, 1.6], opacity: [0.9, 0] }, 450, E.out).finished.then(() => ring.remove());
+  if (t) go(t, { scale: [1, 0.95, 1] }, 300, 'cubic-bezier(.3,0,.2,1)', { fill: 'none' });
+  await wait(350);
+}
+async function tap(sel, ms = 650) { await moveTo(sel, ms); await click(sel); }
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  hideCursor();
+  await brand();
+  await scene(1, { title: ['REPLACE: Two words', 'REPLACE: what they mean'], float: ['#chip-example', '#card-example'] });
+  say('REPLACE: one short spoken sentence.');
+  await wait(1300);
+  await focus(1);
+  await wait(500);
+  await tap('#btn-example');
+  await swap(2);
+  await wait(900);
+  hush();
+  await orbit('REPLACE', 'REPLACE', [ICONS.file, ICONS.chart, ICONS.check, ICONS.gear, ICONS.home, ICONS.file]);
+  await wait(800);
+  say('REPLACE: what the product answers.');
+  await ask('REPLACE: a question a user asks?', ['REPLACE: what the product does, in its own words.', 'REPLACE: a second line.', 'REPLACE: a third.']);
+  await wait(1000);
+  await ring([{ icon: ICONS.file, title: 'REPLACE', text: 'REPLACE: a short line' }, { icon: ICONS.chart, title: 'REPLACE', text: 'REPLACE' }, { icon: ICONS.check, title: 'REPLACE', text: 'REPLACE' },
+    { icon: ICONS.gear, title: 'REPLACE', text: 'REPLACE' }, { icon: ICONS.home, title: 'REPLACE', text: 'REPLACE' }, { icon: ICONS.file, title: 'REPLACE', text: 'REPLACE' }]);
+  await logo();
+  await wait(2000);
+}
+
+async function run() {
+  // What the engine draws is built while playing: load its faces first, so it measures in them.
+  await Promise.all(["300 100px Inter", "400 100px Inter", "500 100px Inter", "600 100px Inter", "700 100px Inter", "800 100px Inter"].map((f) => document.fonts.load(f, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

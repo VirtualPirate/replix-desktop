@@ -53,7 +53,7 @@ export type ModelInfo = { id: Model; agent: Agent; label: string; description: s
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
 /** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
-export type Style = "walkthrough" | "polished" | "launch" | "spotlight" | "neon" | "airy";
+export type Style = "walkthrough" | "polished" | "launch" | "spotlight" | "neon" | "airy" | "aurora";
 
 /** A line of a progress card. The last one that isn't done is the current step. */
 export type Step = { label: string; done: boolean };
@@ -130,12 +130,12 @@ export type Timeline = {
   duration: number;
   captions: { text: string; start: number; end: number }[];
   pointer: ({ type: "move"; time: number; end: number; box: Box } | { type: "click"; time: number; box: Box })[];
-  /** The page moves its own camera (the launch, spotlight, neon and airy styles): auto zoom never applies. */
+  /** The page moves its own camera (the launch, spotlight, neon, airy and aurora styles): auto zoom never applies. */
   camera?: boolean;
   /** Sound effects the page cued (SFX in src/main/render/audio.ts), mixed in like the clicks. */
   sfx?: { type: Sfx; time: number }[];
 };
-export type Sfx = "swish" | "whoosh" | "pop" | "press" | "chime" | "sparkle" | "ting" | "glint" | "key" | "count" | "impact" | "riser" | "boom" | "puff" | "cheer";
+export type Sfx = "swish" | "whoosh" | "pop" | "press" | "chime" | "sparkle" | "ting" | "glint" | "key" | "count" | "impact" | "riser" | "boom" | "puff" | "cheer" | "snap" | "typing" | "blip" | "hiss";
 
 /** A music file the user added (music.add), copied to <userData>/music/<id>.<ext>. */
 export type UserTrack = {

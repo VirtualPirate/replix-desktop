@@ -177,6 +177,11 @@ const counts = [0, 0.085, 0.17, 0.255, 0.34, 0.425]
   .join("+");
 // A 1.9 s build into a cut (the neon style): a band-pass on white noise rising 0.4 → 9 kHz in 50 ms steps.
 const rise = Array.from({ length: 39 }, (_, i) => `${(i * 0.05).toFixed(2)} bandpass@bp f ${Math.round(400 * 22.5 ** Math.min(1, (i * 0.05) / 1.85))}`).join(";");
+// The aurora style's typing: nine bright ticks (0.7 ms noise, 9.4 / 12.3 kHz pings, a 3.6 kHz body), 31–93 ms apart, spread
+// over 18 dB. Cued every 0.5 s while text types.
+const typed = [[0, 0.28], [0.04, 0.63], [0.133, 0.5], [0.195, 0.18], [0.236, 0.15], [0.267, 1], [0.321, 0.25], [0.358, 0.13], [0.419, 0.22]]
+  .map(([t0, g], k) => at(t0, `${g}*(0.8*(2*random(${k})-1)*exp(-T/0.0007)+0.6*sin(2*PI*9400*T)*exp(-T/0.0012)+0.35*sin(2*PI*12300*T)*exp(-T/0.0009)+0.15*sin(2*PI*3600*T)*exp(-T/0.003))`))
+  .join("+");
 // The airy style's payoff: 16 unsynced "clappers" (12 ms noise bursts, periods 0.17–0.31 s) for 2.4 s.
 const claps = Array.from({ length: 16 }, (_, k) => `exp(-mod(t+${((0.061 * k * k) % 0.25).toFixed(3)},${(0.17 + 0.0093 * k).toFixed(4)})/0.012)*(2*random(${k})-1)`).join("+");
 /**
@@ -259,6 +264,21 @@ export const SFX: Record<Sfx, Synth> = {
     gain: -2,
     args: ["-f", "lavfi", "-i", `aevalsrc='0.2*(${claps})':s=48000:d=2.4`, "-f", "lavfi", "-i", "anoisesrc=d=2.4:c=pink:r=48000:a=0.5:s=3", "-filter_complex",
       "[0]highpass=f=600,lowpass=f=2800,lowpass=f=2800,volume=-2dB[c];[1]highpass=f=140,lowpass=f=2400,lowpass=f=2400,volume=-4dB[n];[c][n]amix=inputs=2:normalize=0,afade=t=in:d=0.35:curve=qsin,afade=t=out:st=1.3:d=1.1:curve=tri,alimiter=limit=0.7:level=false"],
+  },
+  // The aurora style's sounds, calibrated on its reference (glassy, 8–15 kHz, quiet). A UI state change (a page switches):
+  // a 1.5 ms noise click, a 7.9 kHz ring, 12.3 kHz and a 4.6 kHz body; 10 ms.
+  snap: {
+    gain: -14,
+    args: tone("0.8*(2*random(0)-1)*exp(-t/0.0015)+0.6*sin(2*PI*7900*t)*exp(-t/0.002)+0.3*sin(2*PI*12300*t)*exp(-t/0.0012)+0.25*sin(2*PI*4600*t)*exp(-t/0.006)", 0.05, "highpass=f=2000,afade=t=in:d=0.0003,afade=t=out:st=0.04:d=0.01"),
+  },
+  typing: { gain: -15, args: tone(typed, 0.5, "highpass=f=2500,afade=t=out:st=0.48:d=0.02") },
+  // A small element appears (a line, a chip): a glass blip, 9.39 + 15.36 kHz, held 40 ms, gone by 80 ms.
+  blip: { gain: -31, args: tone("(0.6*sin(2*PI*9390*t)+0.27*sin(2*PI*15360*t))*min(1,t/0.003)*if(lt(t,0.04),1,exp(-(t-0.04)/0.01))", 0.1, "afade=t=out:st=0.09:d=0.01") },
+  // The build into the finale: 3 s of 2.5–14 kHz hiss rising 13 dB, cut dead on the cue (no sweep, no tone).
+  hiss: {
+    gain: -17,
+    lead: 2.95,
+    args: tone("0.6*(2*random(0)-1)*pow(10,(-13+13*t/2.95)/20)*min(1,t/0.6)", 2.96, "highpass=f=2500,highpass=f=2500,lowpass=f=14000,afade=t=out:st=2.95:d=0.01"),
   },
 };
 
