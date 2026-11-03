@@ -46,6 +46,8 @@ const PICTURES: Record<Style, string> = {
     "bg-[radial-gradient(90%_80%_at_30%_40%,#fff,#dfe6fb_45%,#a9bcf2)] before:left-[17%] before:top-[30%] before:h-[40%] before:aspect-square before:rounded-pill before:bg-[#7fd6a0] before:shadow-[0_0_0_3px_#fff,0_0_0_9px_rgb(255_255_255/.45),0_6px_14px_rgb(60_90_200/.25)] after:right-[13%] after:top-[24%] after:h-[48%] after:w-[36%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_6px_14px_rgb(60_90_200/.25)]",
   aurora:
     "bg-[#04060f] bg-[radial-gradient(22%_75%_at_50%_0%,rgb(90_170_255/.6),rgb(40_100_255/.2)_55%,transparent_80%),radial-gradient(75%_42%_at_50%_112%,#0b1a40_74%,#8fd0ff_77%,rgb(70_110_255/.45)_82%,transparent_92%)] before:inset-[34%_20%_18%] before:rounded-[3px] before:bg-[linear-gradient(180deg,rgb(110_150_255/.42),rgb(30_50_130/.5))] before:shadow-[inset_0_0_0_1px_rgb(170_210_255/.75),0_0_12px_rgb(70_140_255/.55)] after:left-[calc(50%-3.5px)] after:top-[17%] after:size-[7px] after:rounded-pill after:bg-[#fff] after:shadow-[0_0_6px_2px_rgb(120_190_255/.9)]",
+  halo:
+    "bg-[#fff] before:right-[-46%] before:top-[-42%] before:h-[184%] before:aspect-square before:rounded-pill before:shadow-[0_0_0_2px_#c9a6f2,0_0_9px_3px_rgb(153_81_221/.3)] after:left-[20%] after:top-[34%] after:h-[48%] after:w-[50%] after:rounded-[3px] after:bg-[#fff] after:shadow-[0_0_0_3px_#d4b5f4,0_5px_12px_rgb(153_81_221/.35)] after:[transform:perspective(120px)_rotateX(10deg)_rotateY(9deg)]",
 };
 
 /** A tiny picture of a style (decoration). `className` sizes it: its aspect ratio, width and corners. */

@@ -1,0 +1,1629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- The render fills the video's bars with this colour, read on every frame: the engine sets it to the world on
+     stage (white, or near-black during the dark interludes). -->
+<meta name="replix-letterbox" content="#ffffff" />
+<title>REPLACE: product — halo launch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..600;1,14..32,400..600&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+/* ===========================================================================
+   Design tokens — REPLACE with the app's own. Copy the values out of its
+   stylesheet (index.css / globals.css / theme file) so the screens match
+   exactly. Keep these names (set them to the app's values, or alias them:
+   `--brand: var(--app-accent)`): the UI classes and the halo look read them.
+   =========================================================================== */
+:root {
+  --background: oklch(98.5% 0.004 250);
+  --foreground: oklch(22% 0.02 255);
+  --card: oklch(100% 0 0);
+  --card-foreground: oklch(22% 0.02 255);
+  --primary: oklch(22% 0.02 255);
+  --primary-foreground: oklch(100% 0 0);
+  --muted: oklch(96% 0.004 250);
+  --muted-foreground: oklch(46% 0.015 255);
+  --accent: oklch(95% 0.006 250);
+  --destructive: oklch(55% 0.20 25);
+  --border: oklch(91% 0.006 250);
+  --border-strong: oklch(83% 0.008 250);
+  --input: oklch(88% 0.007 250);
+  --ring: oklch(56% 0.17 300);
+  --brand: oklch(56% 0.17 300);
+  --brand-foreground: oklch(100% 0 0);
+  --sidebar: oklch(97% 0.004 250);
+
+  --radius: 0.625rem;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+
+  --elev-penumbra: oklch(22% 0.02 255 / 0.06);
+  --elev-umbra: oklch(22% 0.02 255 / 0.16);
+  --shadow-e1: 0 1px 2px var(--elev-penumbra), 0 10px 24px -14px var(--elev-umbra);
+  --shadow-e2: 0 2px 5px var(--elev-penumbra), 0 22px 42px -18px var(--elev-umbra);
+
+  --font-sans: 'Hanken Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* ---- The halo look. Derived from --brand: it follows the app once the
+     tokens above are the app's. --font-display sets the engine's type: keep
+     Inter (its display cut, medium) unless the brand has its own display face. ---- */
+  --font-display: 'Inter', var(--font-sans);
+  --hl-paper: #ffffff;                                                  /* the white world */
+  --hl-void: #09080b;                                                   /* the dark interludes */
+  /* The accent: the brand, held in a lightness band that reads on white and on black. */
+  --hl-acc: oklch(from var(--brand) clamp(0.5, l, 0.66) c h);
+  --hl-halo: color-mix(in oklab, var(--hl-acc) 45%, #fff);              /* ring peak on white */
+  --hl-bezel: color-mix(in oklab, var(--hl-acc) 40%, #fff);             /* the band round a screen */
+  --hl-bezel-dark: color-mix(in oklab, var(--hl-acc) 58%, #000);
+  --hl-frame: color-mix(in oklab, var(--hl-acc) 33%, #fff);             /* the solid frame of a card */
+  --hl-glow: color-mix(in oklab, var(--hl-acc) 22%, transparent);       /* lavender haze */
+  --hl-bloom: color-mix(in oklab, var(--hl-acc) 55%, transparent);      /* light round a screen on black */
+  --hl-shadow: color-mix(in oklab, var(--hl-acc) 35%, transparent);     /* shadows are tinted, never grey */
+  --hl-dim: #d6d3da;                                                    /* the rejected word */
+  --hl-guide: #bbbac3;
+  --hl-ghost: color-mix(in oklab, var(--hl-acc) 4%, #fff);
+}
+@property --hl-sweep { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; font-family: var(--font-sans); color: var(--foreground); background: #fff; -webkit-font-smoothing: antialiased; }
+body { display: grid; place-items: center; overflow: hidden; }
+svg { display: block; }
+
+/* ---------------- stage ----------------
+   The 1280×800 frame, white or near-black (the world on stage). Layers, back to
+   front: #hl-rings (halo rings, ghost type), #rx-world (the app screens in 3D),
+   #hl-floor (screens fade out at the bottom), #rx-flat (cards, close-ups, clutter
+   pulled out of a screen), #hl-void (the dark stage that collapses into a tile),
+   #rx-type (the engine's type), #rx-fx (the diamond, guides, the logo), #cursor.
+   The engine owns all of them; you write scenes. */
+#stage { --hl-bg: var(--hl-paper); --hl-fg: #000; position: relative; width: 1280px; height: 800px; overflow: hidden; background: var(--hl-bg); transform-origin: center center; }
+#stage.hl-dark { --hl-bg: var(--hl-void); --hl-fg: #fff; --hl-dim: color-mix(in oklab, #fff 32%, var(--hl-void)); }
+.rx-layer { position: absolute; inset: 0; pointer-events: none; }
+#hl-rings { z-index: 0; }
+#hl-rings.hl-floorfade { -webkit-mask-image: linear-gradient(#000 58%, transparent 92%); mask-image: linear-gradient(#000 58%, transparent 92%); }
+#rx-world { z-index: 1; perspective: 1900px; perspective-origin: 640px 360px; transform-origin: 640px 400px; }
+#hl-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; z-index: 2; pointer-events: none; opacity: 0; background: linear-gradient(transparent, var(--hl-bg) 88%); }
+#hl-floor.on { opacity: 1; }
+#rx-flat { z-index: 3; }
+#hl-void { position: absolute; left: -560px; top: -800px; width: 2400px; height: 2400px; z-index: 4; display: none; overflow: hidden; background: var(--hl-void); }
+#rx-type { z-index: 5; }
+#rx-fx { z-index: 6; }
+/* Whatever crosses the stage's edges fades into the world's colour (the bars take it too). */
+#rx-edges { position: absolute; inset: 0; z-index: 7; pointer-events: none;
+  background: linear-gradient(90deg, var(--hl-bg), transparent 3%, transparent 97%, var(--hl-bg)), linear-gradient(var(--hl-bg), transparent 3%, transparent 97%, var(--hl-bg)); }
+
+/* A scene is one app screen, transcribed at 1200×750 (a 1200px-wide browser),
+   shown in a thick translucent brand bezel with a glow. Its children are the app. */
+.scene {
+  --hl-bez: var(--hl-bezel);
+  position: absolute; left: 40px; top: 25px; width: 1200px; height: 750px; visibility: hidden;
+  overflow: hidden; border-radius: 18px; background: var(--background); backface-visibility: hidden;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--hl-acc) 55%, #fff), 0 0 0 16px var(--hl-bez), 0 0 0 18px color-mix(in oklab, var(--hl-acc) 18%, #fff), 0 26px 90px 26px var(--hl-glow);
+}
+.hl-dark .scene { --hl-bez: var(--hl-bezel-dark); box-shadow: 0 0 0 2px color-mix(in oklab, var(--hl-acc) 40%, #000), 0 0 0 16px var(--hl-bez), 0 0 0 18px color-mix(in oklab, var(--hl-acc) 62%, #fff), 0 0 130px 40px var(--hl-bloom); }
+.hl-dark .scene::after { content: ""; position: absolute; inset: 0; z-index: 60; pointer-events: none; background: linear-gradient(transparent 62%, color-mix(in oklab, var(--hl-void) 85%, transparent)); }
+.scene.on { visibility: visible; }
+
+/* ---------------- app shell (transcribe from the real shell) ----------------
+   A common default: 48px topbar over a 232px sidebar and the page. Measure the
+   real shell and change these if it differs. */
+.app { display: flex; flex-direction: column; height: 100%; }
+.topbar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--border); background: var(--background); }
+.tb-left { display: flex; align-items: center; gap: 12px; }
+.tb-brand { display: flex; align-items: center; gap: 8px; }
+.tb-brand span { font-size: 14px; font-weight: 600; letter-spacing: -0.011em; }
+.brandmark { display: inline-flex; align-items: center; }
+.brandmark :is(svg, img) { height: 16px; width: auto; }
+.tb-right { display: flex; align-items: center; gap: 6px; }
+.avatar-7 { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in oklab, var(--brand) 12%, transparent); color: var(--brand); font-size: 11px; font-weight: 600; }
+.body-row { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 232px; flex: none; border-right: 1px solid var(--border); background: var(--sidebar); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sb-section { margin-top: 12px; }
+.sb-section:first-child { margin-top: 0; }
+.sb-label { padding: 0 8px 4px; font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted-foreground); }
+.sb-items { display: flex; flex-direction: column; gap: 2px; }
+.sb-item { position: relative; display: flex; align-items: center; border-radius: var(--radius-lg); }
+.sb-item > a { display: flex; flex: 1; align-items: center; gap: 10px; padding: 6px 12px; font-size: 14px; color: var(--muted-foreground); text-decoration: none; }
+.sb-item.active { background: color-mix(in oklab, var(--brand) 12%, transparent); }
+.sb-item.active > a { color: var(--brand); }
+.sb-item svg { width: 14px; height: 14px; }
+.sb-item .ico { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; }
+.sb-item .count { border-radius: 999px; padding: 0 8px; font-size: 10px; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.main { position: relative; flex: 1; overflow: hidden; }
+.page { position: relative; margin: 0 auto; width: 100%; max-width: 1100px; padding: 24px; }
+
+/* ---------------- UI primitives (check each against the real component) ---------------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: var(--radius-lg); border: 1px solid transparent; background: var(--primary); color: var(--primary-foreground); font-family: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn svg { width: 16px; height: 16px; }
+.btn.sm { height: 32px; padding: 0 12px; gap: 6px; font-size: 12.8px; }
+.btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); }
+.btn.ghost { background: transparent; color: var(--foreground); }
+.card { position: relative; border: 1px solid var(--border); background: var(--card); border-radius: var(--radius-2xl); box-shadow: var(--shadow-e1); overflow: hidden; }
+.input { display: flex; align-items: center; height: 36px; width: 100%; border: 1px solid var(--input); border-radius: var(--radius-lg); background: var(--card); padding: 0 12px; font-size: 14px; }
+.input .ph { color: var(--muted-foreground); }
+.label { font-size: 12px; font-weight: 500; display: block; }
+.hint { font-size: 12px; color: var(--muted-foreground); }
+.mono { font-family: var(--font-mono); }
+.pagehead { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.pagehead h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+.pagehead .desc { margin-top: 6px; font-size: 14px; color: var(--muted-foreground); }
+.pagehead .actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
+.stat { padding: 16px; }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { margin-top: 6px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.item-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); font-size: 14px; background: var(--card); }
+.item-row:first-child { border-top: 0; }
+.menu { width: 220px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); box-shadow: var(--shadow-e2); font-size: 13.5px; }
+.menu .mi { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; }
+.menu .mi.hover { background: var(--muted); }
+.dialog { width: 520px; padding: 22px; border-radius: var(--radius-2xl); background: var(--card); border: 1px solid var(--border); }
+.dialog h3 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.steps { display: flex; gap: 6px; margin: 14px 0 18px; }
+.steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--border); }
+.steps i.on { background: var(--brand); }
+.popup { position: absolute; padding: 12px 14px; border-radius: var(--radius-xl); background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-e2); font-size: 13px; }
+
+/* ---------------- engine: type (#rx-type) ---------------- */
+.hl-line { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 0.26em; white-space: nowrap; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.012em; line-height: 1.2; color: var(--hl-fg); }
+.hl-w { position: relative; display: inline-block; }
+.hl-w > span { display: inline-block; padding: 0.02em 0.03em 0.1em; }
+.hl-acc { color: var(--hl-acc); }
+.hl-it { font-style: italic; }
+.hl-dimw { color: var(--hl-dim); }
+.hl-cam { position: absolute; inset: 0; }
+.hl-caret { position: absolute; width: 0.073em; height: 1.19em; border-radius: 0.03em; }
+.hl-punch { text-shadow: 0 0 0.16em color-mix(in oklab, var(--hl-acc) 45%, transparent); }
+.hl-punch > .hl-w > span { padding: 0; }
+.hl-alt { position: absolute; left: 0; top: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.012em; line-height: 1.2; white-space: nowrap; color: var(--hl-dim); }
+.hl-hdr { position: absolute; left: 82px; top: 52px; display: flex; gap: 0.28em; font-family: var(--font-display); font-weight: 400; font-size: 44px; line-height: 1.2; color: #fff; white-space: nowrap; }
+.hl-hroll { position: relative; display: inline-block; height: 1.2em; }
+.hl-hroll > div { position: absolute; left: 0; top: 0; }
+.hl-hroll span { position: absolute; left: 0; color: var(--hl-acc); opacity: 0; }
+.hl-list { position: absolute; left: 0; top: 0; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.012em; line-height: 1; white-space: nowrap; }
+.hl-list .hl-col { position: absolute; left: 0; top: 0; }
+.hl-list .hl-col span { position: absolute; left: 0; display: block; }
+.hl-side { position: absolute; right: 880px; top: 0; text-align: right; font-family: var(--font-display); font-weight: 500; letter-spacing: -0.012em; font-size: 64px; line-height: 0.98; color: var(--hl-fg); white-space: nowrap; }
+.hl-side > div { display: flex; justify-content: flex-end; gap: 0.26em; }
+.hl-ghost { position: absolute; left: 0; white-space: nowrap; font-family: var(--font-display); font-weight: 500; font-size: 300px; line-height: 1; letter-spacing: -0.02em; color: var(--hl-ghost); }
+
+/* ---------------- engine: the diamond, rings, outlines ---------------- */
+.hl-dot { position: absolute; left: 0; top: 0; width: 33px; height: 33px; margin: -16.5px 0 0 -16.5px; border-radius: 22%; background: var(--hl-acc); }
+.hl-ring { position: absolute; pointer-events: none; }
+.hl-half { -webkit-mask-image: linear-gradient(90deg, transparent 49%, #000 56%); mask-image: linear-gradient(90deg, transparent 49%, #000 56%); }
+.hl-lside { -webkit-mask-image: linear-gradient(90deg, rgb(0 0 0 / .1) 22%, #000 62%); mask-image: linear-gradient(90deg, rgb(0 0 0 / .1) 22%, #000 62%); }
+.hl-lobes { -webkit-mask-image: conic-gradient(#000, transparent 75deg, transparent 105deg, #000 180deg, transparent 255deg, transparent 285deg, #000); mask-image: conic-gradient(#000, transparent 75deg, transparent 105deg, #000 180deg, transparent 255deg, transparent 285deg, #000); }
+.hl-draw { -webkit-mask-image: conic-gradient(#000 var(--hl-sweep), transparent var(--hl-sweep)), conic-gradient(#000, rgb(0 0 0 / .4) 90deg, #000 180deg, rgb(0 0 0 / .4) 270deg, #000);
+  mask-image: conic-gradient(#000 var(--hl-sweep), transparent var(--hl-sweep)), conic-gradient(#000, rgb(0 0 0 / .4) 90deg, #000 180deg, rgb(0 0 0 / .4) 270deg, #000);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+.hl-squares { position: absolute; left: 0; top: 0; width: 2400px; height: 2400px; }
+
+/* ---------------- engine: surfaces (#rx-flat) ---------------- */
+.hl-wash { position: absolute; inset: 0; z-index: 40; pointer-events: none; opacity: 0; background: color-mix(in oklab, var(--hl-bg) 58%, transparent); }
+.hl-lift { z-index: 41; }
+.hl-hi { position: relative; z-index: 2; }
+.hl-pulled { position: absolute; left: 0; top: 0; transform-origin: 0 0; border-radius: 14px; overflow: hidden; background: var(--card);
+  box-shadow: 0 0 0 calc(2px / var(--k)) color-mix(in oklab, var(--hl-acc) 55%, #fff), 0 0 0 calc(13px / var(--k)) var(--hl-bezel), 0 calc(18px / var(--k)) calc(60px / var(--k)) calc(12px / var(--k)) var(--hl-glow); }
+.hl-pulled > * { margin: 0 !important; }
+.hl-guide { position: absolute; background: var(--hl-guide); }
+.hl-rig { position: absolute; inset: 0; perspective: 1780px; perspective-origin: 640px 380px; }
+.hl-stack { position: absolute; left: 0; top: 0; transform-style: preserve-3d; }
+.hl-face { position: absolute; left: 0; top: 0; border-radius: 20px; overflow: hidden; background: var(--card); box-shadow: 0 0 0 12px var(--hl-frame); }
+.hl-face-in { position: relative; transform-origin: 0 0; }
+.hl-face-in > * { margin: 0 !important; }
+.hl-sface { position: absolute; left: 0; top: 0; border-radius: 22px; overflow: hidden; background: var(--card); box-shadow: 0 0 0 14px var(--hl-frame); }
+.hl-orb { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; }
+.hl-orb > .hl-face-in { border-radius: 12px; box-shadow: 0 9px 13px -3px color-mix(in oklab, var(--hl-acc) 90%, transparent); }
+.hl-clut { position: absolute; inset: 0; }
+.hl-toast { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; width: 262px; padding: 11px 13px; border-radius: 8px; background: #fff; border: 1px solid #e6e6e6; box-shadow: 0 6px 18px -6px rgb(0 0 0 / .14); font-family: var(--font-sans); }
+.hl-toast .hl-ti { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; background: #f3f3f5; color: #55545c; }
+.hl-toast .hl-ti :is(svg, img) { width: 17px; height: 17px; }
+.hl-toast b { display: block; font-size: 12.5px; font-weight: 600; color: #222; }
+.hl-toast small { display: block; margin-top: 2px; font-size: 11.5px; color: #77767e; }
+.hl-panel { position: absolute; left: 0; top: 0; border-radius: 9px; background: #fafafa; border: 1px solid #e6e6e6; padding: 16px; filter: blur(2.5px); }
+.hl-panel i { display: block; height: 9px; margin: 0 0 11px; border-radius: 5px; background: #e2e2e2; }
+.hl-panel i:nth-child(3n) { width: 62%; }
+.hl-panel i:nth-child(3n+1) { width: 88%; }
+.hl-panel i:nth-child(3n+2) { width: 74%; background: #eaeaea; }
+
+/* ---------------- engine: logo ---------------- */
+.hl-lock { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 26px; }
+.hl-lock .hl-mark { display: block; }
+.hl-lock .hl-mark :is(svg, img) { height: 96px; width: auto; display: block; }
+.hl-lock .hl-name { display: flex; font-family: var(--font-display); font-size: 92px; font-weight: 600; letter-spacing: -0.02em; color: #000; white-space: pre; }
+.hl-lock .hl-name span { display: inline-block; }
+.hl-tile { position: absolute; left: 0; top: 0; display: grid; place-items: center; }
+.hl-tile :is(svg, img) { width: 100%; height: 100%; }
+
+/* ---------------- cursor: a pointing hand, part of the scene ---------------- */
+#cursor { position: absolute; left: 0; top: 0; z-index: 70; width: 46px; height: 52px; margin: -3px 0 0 -22px; opacity: 0; pointer-events: none; }
+#cursor svg { width: 100%; height: 100%; overflow: visible; transform-origin: 22px 3px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .22)); }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div class="rx-layer" id="hl-rings"></div>
+  <div class="rx-layer" id="rx-world">
+
+    <!-- =============== 1 · EXAMPLE APP SCREEN ===============
+         One <section class="scene" data-scene="N"> per real screen, transcribed
+         from the source at 1200×750. On the sidebar:
+           data-active="<id>"     the NAV id to highlight
+           data-counts="items:3"  count pills, comma-separated id:n pairs   -->
+    <section class="scene" data-scene="1">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page">
+            <div class="pagehead">
+              <div>
+                <h1>REPLACE: page title</h1>
+                <div class="desc">REPLACE: page description, verbatim from the route</div>
+              </div>
+              <div class="actions"><button class="btn sm" id="btn-new">New item</button></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px">
+              <div class="card stat" id="stat-a"><div class="k">REPLACE: metric</div><div class="v">24</div></div>
+              <div class="card stat"><div class="k">REPLACE: metric</div><div class="v">8</div></div>
+              <div class="card stat"><div class="k">REPLACE: metric</div><div class="v">3</div></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:16px">
+              <div class="card" id="list-a">
+                <div class="item-row" id="row-1"><span>REPLACE: a real item</span><span class="chip">Open</span></div>
+                <div class="item-row" id="row-2"><span>REPLACE: another item</span><span class="chip">Open</span></div>
+                <div class="item-row" id="row-3"><span>REPLACE: a third item</span><span class="chip">Done</span></div>
+              </div>
+              <div class="card" id="panel-a" style="height:180px;padding:18px">
+                <div class="label">REPLACE: a panel</div>
+                <button class="btn sm outline" id="btn-open" style="margin-top:14px">Details</button>
+                <div class="popup" id="pop-a" hidden style="left:120px;top:44px"><b>REPLACE: what opens</b><div class="hint">its detail line</div></div>
+              </div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =============== 2 · EXAMPLE: a dialog, its next step, a menu =============== -->
+    <section class="scene" data-scene="2">
+      <div class="app">
+        <div class="topbar" data-topbar></div>
+        <div class="body-row">
+          <div class="sidebar" data-sidebar data-active="items"></div>
+          <div class="main"><div class="page" style="display:flex;gap:24px;align-items:flex-start">
+            <div class="dialog" id="dialog-a">
+              <h3>REPLACE: dialog title</h3>
+              <div class="hint">Step 1 of 2</div>
+              <div class="steps"><i class="on"></i><i></i></div>
+              <label class="label">REPLACE: field</label>
+              <div class="input" id="field-a" style="margin-top:6px"><span class="ph">REPLACE: placeholder</span></div>
+            </div>
+            <div class="dialog" id="dialog-b">
+              <h3>REPLACE: dialog title</h3>
+              <div class="hint">Step 2 of 2</div>
+              <div class="steps"><i class="on"></i><i class="on"></i></div>
+              <div class="card" id="people" data-stagger>
+                <div class="item-row">REPLACE: a person</div>
+                <div class="item-row">REPLACE: a person</div>
+                <div class="item-row" id="person-3" hidden>REPLACE: a person added</div>
+              </div>
+            </div>
+            <div class="menu" id="menu-a">
+              <div class="mi" id="mi-1">REPLACE: action</div>
+              <div class="mi" id="mi-2">REPLACE: action</div>
+              <div class="mi" id="mi-3">REPLACE: action</div>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+  <div class="rx-layer" id="rx-flat"></div>
+  <div id="hl-floor"></div>
+  <div id="hl-void"></div>
+  <div class="rx-layer" id="rx-type"></div>
+  <div class="rx-layer" id="rx-fx"></div>
+  <div id="rx-edges"></div>
+  <div id="cursor"><svg viewBox="0 0 32 36"><g fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="M12 17V5.2a3 3 0 0 1 6 0V13a2.5 2.5 0 0 1 4.8.4 2.4 2.4 0 0 1 4.4 1.4V24c0 5-3.6 9-8.6 9h-2.4c-3 0-5-1.3-6.6-3.8L4.3 22.6a2.3 2.3 0 0 1 3.6-2.8L12 23.3"/><path d="M18 13v5.2M22.8 13.6v4.8M15 17.5v1" fill="none"/></g></svg></div>
+</div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 800, 1);
+  $('#stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+
+/* ---------------------------------------------------------------------------
+   Shared chrome — one template, so every screen gets the identical topbar and
+   sidebar the app's shell renders. Transcribe all of it from the real shell.
+   ------------------------------------------------------------------------- */
+// Placeholder glyph set. REPLACE each with the path data of the icon the app uses.
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+};
+const svg = (d, cls = '') =>
+  `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+
+/* Product identity — the only place the name and mark are written down. The
+   mark is the app's actual logo svg (no width/height attributes), or
+   <img src="assets/…" alt=""> of the file tools.image copied. `markDark`: the
+   logo as it shows on a dark background (the app's dark-mode logo), or null
+   when `mark` already reads on near-black. The app icon and the end card use them. */
+const PRODUCT = {
+  name: 'REPLACE: Product',
+  mark: `
+    <svg viewBox="0 0 32 32" fill="none" aria-label="REPLACE: product logo">
+      <rect x="1.5" y="1.5" width="29" height="29" rx="9" fill="var(--brand)"/>
+      <path d="M10 21.5 16 10l6 11.5" stroke="var(--brand-foreground)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+  markDark: null,
+};
+
+/* Topbar, transcribed. Delete the controls the app doesn't have. */
+const TOPBAR = `
+  <div class="tb-left">
+    <div class="tb-brand"><span class="brandmark">${PRODUCT.mark}</span><span>${PRODUCT.name}</span></div>
+  </div>
+  <div class="tb-right"><span class="avatar-7">A</span></div>`;
+
+/* The real sidebar, transcribed — sections in source order, labels verbatim. */
+const NAV = [
+  { items: [
+    { id: 'home', icon: ICONS.home, label: 'Home' },
+    { id: 'items', icon: ICONS.file, label: 'REPLACE: nav item' },
+  ] },
+  { label: 'Workspace', items: [
+    { id: 'settings', icon: ICONS.gear, label: 'Settings' },
+  ] },
+];
+
+function sidebarHTML({ active, counts }) {
+  const item = ({ id, icon, label }) => `
+    <div class="sb-item ${active === id ? 'active' : ''}">
+      <a><span class="ico">${svg(icon)}</span><span style="flex:1">${label}</span>
+        ${counts[id] === undefined ? '' : `<span class="count">${counts[id]}</span>`}</a>
+    </div>`;
+  return NAV.map((section) => `
+    <div class="sb-section">
+      ${section.label ? `<div class="sb-label">${section.label}</div>` : ''}
+      <div class="sb-items">${section.items.map(item).join('')}</div>
+    </div>`).join('');
+}
+const csv = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+$$('[data-topbar]').forEach((el) => { el.innerHTML = TOPBAR; });
+$$('[data-sidebar]').forEach((el) => {
+  el.innerHTML = sidebarHTML({ active: el.dataset.active, counts: Object.fromEntries(csv(el.dataset.counts).map((p) => p.split(':'))) });
+});
+$$('[data-mark]').forEach((el) => { el.innerHTML = PRODUCT.mark; });
+$$('[data-name]').forEach((el) => { el.textContent = PRODUCT.name; });
+
+/* ---------------------------------------------------------------------------
+   Playback engine — do not edit below except play().
+   ------------------------------------------------------------------------- */
+const stage = $('#stage'), world = $('#rx-world'), flat = $('#rx-flat'), typeL = $('#rx-type'), fx = $('#rx-fx');
+const ringsL = $('#hl-rings'), voidEl = $('#hl-void'), floor = $('#hl-floor');
+const scenes = $$('.scene');
+const letterbox = $('meta[name="replix-letterbox"]');
+
+/* The timeline the app reads: captions, pointer events and sound cues in seconds
+   from the start of play(), boxes in stage px. `camera`: this page moves its own
+   camera, so the app never adds auto zoom. */
+window.__timeline = { started: false, duration: 0, captions: [], pointer: [], camera: true, sfx: [] };
+let playStart = 0;
+const sinceStart = (ms = 0) => Math.round(performance.now() - playStart + ms) / 1000;
+const warn = (m) => { (window.__errors || (window.__errors = [])).push(`motion: ${m}`); };
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+function boxOf(n) {
+  const s = stage.getBoundingClientRect(), r = n.getBoundingClientRect(), k = s.width / 1280;
+  return { x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) };
+}
+/** n's box in the coordinates of its ancestor `root` (offsets, before any transform). */
+function localBox(n, root) {
+  let x = 0, y = 0, e = n;
+  while (e && e !== root) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+  return e === root ? { x, y, w: n.offsetWidth, h: n.offsetHeight } : null;
+}
+
+/* Motion language: every engine move uses these curves (fitted to the reference). */
+const E = {
+  out: 'cubic-bezier(.16,1,.3,1)',           // words rising, rows, letters
+  expo: 'cubic-bezier(.19,1,.22,1)',         // easeOutExpo
+  focus: 'cubic-bezier(.03,.25,.16,1)',      // title words sliding out of blur
+  whipIn: 'cubic-bezier(.1,.9,.1,1)',        // a shot arriving after a cut, already moving
+  whipOut: 'cubic-bezier(.7,0,.84,0)',       // a shot accelerating into its cut
+  cam: 'cubic-bezier(.85,.22,.1,.95)',       // camera re-frames and lifts: slow start, snap, long settle
+  pull: 'cubic-bezier(.76,0,0,.9)',          // a card flying to the middle
+  roll: 'cubic-bezier(.8,0,0,1)',            // the list roller
+  hdr: 'cubic-bezier(1,0,0,1)',              // the header roller
+  swapOut: 'cubic-bezier(.32,0,.67,0)',
+  swapIn: 'cubic-bezier(.1,.87,.22,.98)',
+  pop: 'cubic-bezier(.3,1.4,.6,1)',          // a popup opening (~6 % overshoot)
+  shrink: 'cubic-bezier(.94,.3,.14,1.06)',   // the tagline settling from 2.28×
+  centre: 'cubic-bezier(.49,.09,.01,.91)',   // a line or the lockup re-centring
+  logo: 'cubic-bezier(.1,1.06,.24,1)',       // the mark landing
+  collapse: 'cubic-bezier(.91,.1,.59,1.03)', // the dark stage collapsing to the diamond
+  clip: 'cubic-bezier(1,.1,0,.9)',           // ... and into the app icon
+  wipe: 'cubic-bezier(.79,.02,.8,.74)',      // the diamond wiping a line
+  tumble: 'cubic-bezier(.55,0,.9,.4)',
+  land: 'cubic-bezier(.05,.3,.05,1)',
+  stack: 'cubic-bezier(.1,.43,0,.74)',
+  turn: 'cubic-bezier(.6,.03,.05,.94)',
+  capShrink: 'cubic-bezier(.77,.11,0,.89)',
+  dive: 'cubic-bezier(.75,.05,.02,1)',
+  rise: 'cubic-bezier(.1,.67,.28,.96)',
+  move: 'cubic-bezier(.45,0,.25,1)',         // the pointer: straight lines
+  inOut: 'cubic-bezier(.65,0,.35,1)',
+};
+/** Animate and hold the end (every engine move chains from the value it left). */
+const go = (n, kf, ms, easing = E.out, o = {}) => n.animate(kf, { duration: ms, easing, fill: 'forwards', ...o });
+/** Cancel n's running animations of these properties, keeping where they had got to. */
+function settleProps(n, props) {
+  const cs = getComputedStyle(n), now = Object.fromEntries(props.map((p) => [p, cs[p]]));
+  n.getAnimations().forEach((a) => { const k = a.effect?.getKeyframes?.()[0] || {}; if (props.some((p) => p in k)) a.cancel(); });
+  props.forEach((p) => { n.style[p] = now[p] === 'none' ? '' : now[p]; });
+  return now;
+}
+function later(ms, fn) { setTimeout(fn, ms); }
+/** The accent as a resolved colour (for colour animations). */
+function accColor() { const p = el('span'); p.style.color = 'var(--hl-acc)'; stage.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }
+
+/* Sound: the app mixes these in. The engine cues them on its own beats; sfx(type) cues one by hand. */
+let lastCue = -Infinity;
+function sfx(type, at = 0) { __timeline.sfx.push({ type, time: sinceStart(at) }); }
+function cue(type, at = 0) { // the engine's own cues, kept sparse: at most one every 0.9 s
+  const t = sinceStart(at);
+  if (t - lastCue < 0.9) return;
+  lastCue = t;
+  sfx(type, at);
+}
+
+/** A copy of src that still renders outside its parent: a table row (or cell group) comes with its
+ *  table and its column widths; `hidden` is dropped. */
+function copyOf(src) {
+  const c = src.cloneNode(true);
+  c.removeAttribute('hidden');
+  if (!/^(TR|TBODY|THEAD)$/.test(src.tagName)) return c;
+  const t = src.closest('table'), wrap = el('div', t.parentElement?.className || ''), tb = el('table', t.className);
+  const row = src.tagName === 'TR' ? src : src.querySelector('tr');
+  const cr = c.tagName === 'TR' ? c : c.querySelector('tr');
+  [...row.children].forEach((cell, i) => { if (cr.children[i]) cr.children[i].style.width = `${cell.offsetWidth}px`; });
+  Object.assign(tb.style, { width: `${src.offsetWidth}px`, tableLayout: 'fixed', borderCollapse: getComputedStyle(t).borderCollapse, margin: '0' });
+  const body = c.tagName === 'TR' ? el('tbody') : null;
+  if (body) { body.append(c); tb.append(body); } else tb.append(c);
+  wrap.style.margin = '0'; wrap.append(tb);
+  return wrap;
+}
+/** Copies whose look came from a parent selector render empty: say so. */
+function checkCopy(n, sel, who) {
+  if (n.offsetWidth < 24 || n.offsetHeight < 12) warn(`${who}('${sel}'): the copy renders empty or tiny (${n.offsetWidth}×${n.offsetHeight}); its styles probably depend on a parent: pick an element that renders on its own, or give it its own class`);
+}
+
+/* ---------------- worlds and cuts ----------------
+   Two worlds: white (the answers, the product) and near-black (the questions, the
+   lists, the tagline). Every new shot cuts hard, on motion: the old shot speeds up
+   into the cut, the new one arrives already moving the same way. */
+let worldName = 'light';
+function setWorld(w) {
+  if (w !== worldName && __timeline.started) cue('whoosh');
+  worldName = w;
+  stage.classList.toggle('hl-dark', w === 'dark');
+  letterbox.content = w === 'dark' ? '#09080b' : '#ffffff';
+}
+const SHOT = () => [ringsL, world, flat, voidEl, typeL, fx];
+const EXIT = { up: 'translateY(-250px)', left: 'translateX(-460px)', right: 'translateX(460px)', back: 'scale(.78)', push: 'scale(1.2)' };
+const ENTER = { up: 'translateY(210px)', left: 'translateX(380px)', right: 'translateX(-380px)', back: 'scale(1.58)', push: 'scale(.8)' };
+
+let shot = null;     // the kind of shot on stage ('open', 'lead', 'screen', …), null when empty
+let current = null;  // the scene on screen
+let cap = null;      // the caption line over a screen
+let line = null;     // a line in the middle of the stage
+let dot = null;      // the diamond
+let lifted = null;   // { copy, wash, root }
+let pulled = null;   // { box, src }
+let stack = null;    // { rig, st, front, back, src }
+let sideShot = null; // { face, src, lines, ghost }
+let orb = null;      // { cards, L }
+let clut = null;     // { box, L }
+let listEl = null, hdr = null;
+
+/** End the shot on stage (it speeds up `dir` and cuts) and set the world for the next one. */
+async function begin(dir, w) {
+  if (shot) {
+    SHOT().forEach((l) => go(l, { transform: ['none', EXIT[dir]] }, 420, E.whipOut));
+    await wait(420);
+  }
+  clearAll();
+  setWorld(w);
+}
+/** The new shot arrives already moving, the way the old one left. */
+function arrive(dir, ms = 900) { SHOT().forEach((l) => go(l, { transform: [ENTER[dir], 'none'] }, ms, E.whipIn)); }
+
+function clearAll() {
+  hideCursor();
+  SHOT().forEach((l) => l.getAnimations().forEach((a) => a.cancel()));
+  [ringsL, flat, typeL, fx].forEach((l) => l.replaceChildren());
+  ringsL.className = 'rx-layer';
+  world.style.translate = world.style.scale = '';
+  scenes.forEach((s) => { s.classList.remove('on'); s.getAnimations().forEach((a) => a.cancel()); s.style.transform = ''; $$(':scope > .hl-wash, :scope > .hl-lift', s).forEach((n) => n.remove()); });
+  $$('.hl-hi').forEach((n) => { n.classList.remove('hl-hi'); n.getAnimations().forEach((a) => a.cancel()); });
+  voidEl.style.display = 'none'; voidEl.replaceChildren(); voidEl.removeAttribute('style');
+  floor.classList.remove('on');
+  shot = current = cap = line = dot = lifted = pulled = stack = sideShot = orb = clut = listEl = hdr = null;
+}
+
+/* A selector is looked up in what is on stage first: what is pulled out or lifted,
+   the close-up, the card, the carousel's front card, then the scene, then every scene. */
+function pick(sel, who) {
+  if (typeof sel !== 'string') { if (!sel) throw new Error(`${who}(): no element`); return sel; }
+  const roots = [pulled?.box, lifted?.copy, sideShot?.face, stack?.front, orb?.cards?.[0]?.el, current, typeL, world];
+  for (const r of roots) {
+    if (!r) continue;
+    if (r.matches(sel)) return r;
+    const f = $(sel, r);
+    if (f) return f;
+  }
+  throw new Error(`${who}('${sel}'): nothing on stage matches it`);
+}
+const sceneOf = (n) => scenes.find((s) => +s.dataset.scene === n);
+
+/* ---------------- type ----------------
+   *word* accent, **word** accent italic, ~word~ the pale rejected word, plain ink.
+   *several words* keeps one accent. */
+function parse(text) {
+  const out = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*]+)\*|~([^~]+)~|(\S+)/g;
+  for (const m of String(text).matchAll(re)) {
+    const [, it, acc, dim, plain] = m;
+    const cls = it ? 'hl-acc hl-it' : acc ? 'hl-acc' : dim ? 'hl-dimw' : '';
+    for (const t of (it || acc || dim || plain).split(/\s+/).filter(Boolean)) out.push({ text: t, cls });
+  }
+  return out;
+}
+function wordEl({ text, cls }) {
+  const w = el('span', 'hl-w'), s = el('span', cls);
+  s.textContent = text; w.append(s);
+  return w;
+}
+/** A line of words at font `size`, its centre at stage y; x is the stage x of its left edge. */
+function lineEl(text, { size, y = 400, into = typeL, max = 1060, cls = '' } = {}) {
+  const box = el('div', `hl-line ${cls}`);
+  const words = parse(text).map(wordEl);
+  box.append(...words); into.append(box);
+  box.style.fontSize = `${size}px`;
+  if (box.offsetWidth > max) box.style.fontSize = `${size * max / box.offsetWidth}px`;
+  const L = { box, words, x: 0, y };
+  return L;
+}
+/** The x that centres words a..b (1-based) of the line on stage x = cx. */
+function centreX(L, b = L.words.length, a = 1, cx = 640) {
+  const A = L.words[a - 1], B = L.words[b - 1];
+  return cx - (A.offsetLeft + B.offsetLeft + B.offsetWidth) / 2;
+}
+const pos = (L, x) => `${x}px ${L.y - L.box.offsetHeight / 2}px`;
+function placeLine(L, x) { L.x = x; L.box.style.translate = pos(L, x); }
+function slideLine(L, x, ms, easing) { go(L.box, { translate: [pos(L, L.x), pos(L, x)] }, ms, easing); L.x = x; }
+/** Words rise into place one by one (or all at once with stagger 0). */
+function riseWords(ws, { from = '0 0.42em', ms = 700, gap = 67, delay = 0, blur = 0, easing = E.out, fade = 0 } = {}) {
+  ws.forEach((w, i) => {
+    const kf = { translate: [from, '0 0'] };
+    if (blur) kf.filter = [`blur(${blur}px)`, 'blur(0px)'];
+    if (fade) kf.opacity = [0, 1];
+    go(w.firstChild, kf, ms, easing, { delay: delay + i * gap, fill: 'both' });
+    if (!fade) go(w.firstChild, { opacity: [0, 1] }, 1, 'linear', { delay: delay + i * gap, fill: 'both' });
+  });
+  return delay + (ws.length - 1) * gap + ms;
+}
+/** A slow drift: nothing is ever still. */
+const drift = (L, to = 0.975, ms = 6000) => go(L.box, { scale: [1, to] }, ms, 'linear');
+
+/* ---------------- rings ----------------
+   Soft brand rings, centred off the words, behind everything. Each is a radial
+   gradient (no blur filter): a core and a wider haze. */
+function ring(r, { x, y, color = 'var(--hl-halo)', w = 9, haze = 0.18, cls = '' }) {
+  const R = Math.ceil(r + 80), d = el('div', `hl-ring ${cls}`);
+  Object.assign(d.style, { width: `${2 * R}px`, height: `${2 * R}px`, left: `${x - R}px`, top: `${y - R}px` });
+  const mid = `color-mix(in oklab, ${color} 45%, transparent)`, hz = `color-mix(in oklab, ${color} ${Math.round(haze * 100)}%, transparent)`;
+  d.style.background = `radial-gradient(circle closest-side, transparent ${r - w * 2.6}px, ${mid} ${r - w}px, ${color} ${r}px, ${mid} ${r + w}px, transparent ${r + w * 2.6}px), radial-gradient(circle closest-side, transparent ${r - 72}px, ${hz} ${r}px, transparent ${r + 72}px)`;
+  ringsL.append(d);
+  return d;
+}
+const RINGS = {
+  // two rings whose arcs frame the stage's left and right edges, closing in slowly
+  edge() {
+    [[-330, 1], [1610, -1]].forEach(([x, s]) => {
+      const d = ring(557, { x, y: 400, w: 10 });
+      go(d, { translate: [`${-s * 220}px 0`, '0 0'], opacity: [0, 1] }, 1100, E.out);
+      go(d, { scale: [1, 0.94] }, 7000, 'linear', { delay: 1100 });
+    });
+  },
+  // three half rings spreading out of a point to the right
+  ripple(x) {
+    [358, 393, 435].forEach((r, i) => {
+      const d = ring(r, { x, y: 400, w: 7, haze: 0.1, cls: 'hl-half' });
+      d.style.opacity = [0.55, 0.4, 0.22][i];
+      go(d, { scale: [0.7, 1] }, 900, E.out, { delay: i * 33, fill: 'both' });
+      go(d, { translate: ['0 0', '40px 0'] }, 6000, 'linear', { delay: 900 });
+    });
+  },
+  // three rings sweeping in from the left, bright on their right side
+  sweep() {
+    [578, 668, 770].forEach((r, i) => {
+      const d = ring(r, { x: 723, y: 400, w: 10, cls: 'hl-lside' });
+      go(d, { translate: ['-520px 0', '0 0'], scale: [1.25, 1] }, [510, 920, 1310][i], E.out);
+      go(d, { rotate: ['0deg', `${i % 2 ? 6 : -6}deg`], scale: [1, 0.97] }, 6000, 'linear', { delay: 1310, composite: 'accumulate' });
+    });
+  },
+  // one big ring under the line, drawn on clockwise, its bright lobes turning
+  arc() {
+    const d = ring(558, { x: 640, y: 758, w: 13, color: 'color-mix(in oklab, var(--hl-acc) 66%, #fff)', haze: 0.25, cls: 'hl-draw' });
+    go(d, { '--hl-sweep': ['0deg', '360deg'] }, 460, 'linear', { delay: 170, fill: 'both' });
+    go(d, { rotate: ['0deg', '228deg'] }, 6000, 'linear');
+  },
+  // on black: three rings rising behind the line, rim-lit in white and brand bands that turn
+  dark({ delay = 0, alpha = 1 } = {}) {
+    ringsL.classList.add('hl-floorfade');
+    [[587, 284], [530, 471], [481, 634]].forEach(([r, y], i) => {
+      [['rgb(255 255 255 / .3)', 0], ['color-mix(in oklab, var(--hl-acc) 75%, transparent)', 90]].forEach(([c, a0]) => {
+        const d = ring(r, { x: 640, y, w: 8, color: c, haze: 0.2, cls: 'hl-lobes' });
+        d.style.opacity = alpha;
+        go(d, { translate: ['0 248px', '0 0'] }, 970, E.expo, { delay: delay + i * 67, fill: 'both' });
+        go(d, { rotate: [`${a0}deg`, `${a0 + 720}deg`] }, 6000, 'linear');
+      });
+    });
+  },
+};
+
+/* ---------------- open: the dark question that collapses into the diamond ---------------- */
+const SQUARES = () => `<svg class="hl-squares" viewBox="0 0 2400 2400"><defs>
+  <linearGradient id="hl-sq-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--hl-acc);stop-opacity:.85"/><stop offset="1" style="stop-color:var(--hl-acc);stop-opacity:0"/></linearGradient>
+  <linearGradient id="hl-sq-b" x1="1" y1="1" x2="0" y2="0"><stop offset="0" style="stop-color:var(--hl-acc);stop-opacity:.7"/><stop offset="1" style="stop-color:var(--hl-acc);stop-opacity:0"/></linearGradient></defs>
+  ${[480, 960, 1373, 1805].map((s, i) => `<g class="hl-sq" style="transform-origin:1200px 1200px"><rect x="${1200 - s / 2}" y="${1200 - s / 2}" width="${s}" height="${s}" rx="${s * 0.063}" fill="none" stroke="url(#hl-sq-${i % 2 ? 'b' : 'a'})" stroke-width="${[6.6, 7.5, 8.4, 9.4][i]}"/></g>`).join('')}</svg>`;
+
+/** The opening question on black ("What if"): the first word zooms out of blur, the rest
+ *  join; outlined squares turn behind. Then the whole dark stage spins and collapses into
+ *  the diamond on white, which lead() carries on. */
+async function open(text) {
+  if (shot) await begin('back', 'dark'); else { worldName = 'dark'; setWorld('dark'); }
+  shot = 'open';
+  voidEl.style.display = 'block';
+  voidEl.innerHTML = SQUARES();
+  const sq = $$('.hl-sq', voidEl);
+  sq.forEach((g, i) => {
+    go(g, { rotate: ['-40deg', '40deg'] }, 620, E.inOut, { composite: 'add' });
+    go(g, { rotate: ['0deg', `${i % 2 ? -50 : 50}deg`] }, 3000, 'linear', { delay: 620, composite: 'add' });
+  });
+  const L = lineEl(text, { size: 120, into: voidEl, y: 1200 });
+  L.box.style.color = '#fff';
+  placeLine(L, centreX(L, L.words.length, 1, 1200));
+  const [first, ...rest] = L.words;
+  go(first.firstChild, { scale: [3.05, 1], filter: ['blur(9px)', 'blur(0px)'] }, 700, 'cubic-bezier(.11,.55,.24,.97)');
+  rest.forEach((w, i) => go(w.firstChild, { translate: ['63px 0', '0 0'], filter: ['blur(6px)', 'blur(0px)'], opacity: [0, 1] }, 420, E.out, { delay: 700 + i * 150, fill: 'both' }));
+  go(L.box, { scale: [1.18, 1] }, 1530, 'linear');
+  await wait(Math.max(1530, 700 + rest.length * 150 + 420));
+  // the collapse: the stage itself becomes the diamond
+  setWorld('light');
+  go(voidEl, { scale: [1, 33 / 2400], rotate: ['0deg', '405deg'], borderRadius: ['0px', '528px'] }, 667, E.collapse);
+  await wait(667);
+  go(voidEl, { backgroundColor: ['#09080b', accColor()] }, 300, 'linear');
+  $$('svg, .hl-line', voidEl).forEach((n) => go(n, { opacity: [1, 0] }, 120, 'linear'));
+  await wait(300);
+  voidEl.getAnimations().forEach((a) => a.cancel());
+  voidEl.style.display = 'none'; voidEl.replaceChildren();
+  dot = el('div', 'hl-dot'); fx.append(dot);
+  dot.style.translate = '640px 400px'; dot.style.rotate = '45deg';
+  dot._x = 640; dot._y = 400; dot._r = 45;
+}
+
+/* ---------------- the diamond: bullet, wipe, caret, full stop ---------------- */
+function newDot(x = 640, y = 400) {
+  dot = el('div', 'hl-dot'); fx.append(dot);
+  dot._x = x; dot._y = y; dot._r = 45;
+  go(dot, { translate: [`${x}px ${y}px`, `${x}px ${y}px`], rotate: ['-45deg', '45deg'], scale: [0, 1] }, 420, E.out);
+}
+function dotTo(x, y, ms, easing, spin = 0) {
+  go(dot, { translate: [`${dot._x}px ${dot._y}px`, `${x}px ${y}px`], rotate: [`${dot._r}deg`, `${dot._r + spin}deg`], scale: [1, 1] }, ms, easing);
+  dot._x = x; dot._y = y; dot._r += spin;
+}
+
+/** The diamond leads a line in as its bullet: it slides left, spinning, and the words
+ *  stream in behind it. On white, with rings at the edges. */
+async function lead(text) {
+  if (shot !== 'open' && shot !== 'lead') await begin('up', 'light');
+  if (shot === 'lead') await wipeLine();
+  if (!ringsL.children.length) RINGS.edge();
+  shot = 'lead';
+  const L = (line = lineEl(text, { size: 66 }));
+  const slot = 33 + 0.3 * parseFloat(L.box.style.fontSize);           // room for the diamond
+  placeLine(L, centreX(L) + slot / 2);
+  if (!dot) newDot();
+  const tx = L.x - slot + 16.5, ty = 400;
+  dotTo(tx, ty, 700, E.out, -180);
+  L.words.forEach((w, i) => {
+    go(w.firstChild, { translate: ['184px 0', '0 0'] }, 1100, E.expo, { delay: 120 + i * 67, fill: 'both' });
+    go(w.firstChild, { opacity: [0, 1], filter: ['blur(8px)', 'blur(0px)'] }, 450, E.out, { delay: 120 + i * 67, fill: 'both' });
+  });
+  await wait(120 + (L.words.length - 1) * 67 + 1100);
+}
+/** The diamond runs right through the line on screen, erasing it, and leaves bottom right. */
+async function wipeLine() {
+  const L = line; line = null;
+  const end = L.x + L.box.offsetWidth + 150;
+  go(L.box, { clipPath: [`inset(-20% 0 -20% 0)`, `inset(-20% 0 -20% ${end - L.x}px)`] }, 650, E.wipe);
+  dotTo(end, 400, 650, E.wipe, 270);
+  await wait(650);
+  L.box.remove();
+  dotTo(end + 260, 640, 300, 'cubic-bezier(.4,0,1,1)', 180);
+  await wait(300 + 300);
+}
+/** The diamond writes a line as its caret (each word appears as it passes) and lands after
+ *  the last word as the full stop. A lead() line on screen is wiped away first. Rings
+ *  ripple out of the first word. */
+async function caret(text) {
+  if (shot === 'lead' && line) await wipeLine();
+  else if (shot !== 'lead' && shot !== 'open') await begin('up', 'light');
+  shot = 'caret';
+  const L = (line = lineEl(text, { size: 78 }));
+  const fs = parseFloat(L.box.style.fontSize), slot = 0.32 * fs + 33;
+  placeLine(L, centreX(L) - slot / 2);
+  L.words.forEach((w) => { w.style.visibility = 'hidden'; });
+  if (!dot) newDot(1180, -40);
+  else { dot._x = 1180; dot._y = -40; }
+  RINGS.ripple(L.x - 20);
+  const yDot = 400 + fs * 0.18;
+  for (const [i, w] of L.words.entries()) {
+    const right = L.x + w.offsetLeft + w.offsetWidth + 0.16 * fs + 16;
+    const ms = i ? Math.max(300, w.textContent.length * 33) : 420;
+    dotTo(right, yDot, ms, i ? E.out : 'cubic-bezier(.3,0,.2,1)', i ? 90 : 180);
+    w.style.visibility = 'visible';
+    if (i === 0) go(w.firstChild, { translate: ['0 36px', '0 0'], opacity: [0, 1] }, 420, E.out);
+    else {
+      const t = w.firstChild.textContent; w.firstChild.textContent = '';
+      [...t].forEach((ch, j) => { const s = el('span'); s.textContent = ch; s.style.display = 'inline-block'; w.firstChild.append(s); go(s, { opacity: [0, 1], filter: ['blur(5px)', 'blur(0px)'] }, 240, E.out, { delay: j * 33, fill: 'both' }); });
+    }
+    await wait(ms);
+  }
+  await wait(400);
+  drift(L, 0.97);
+}
+
+/* ---------------- punch: one word on black, letter by letter ---------------- */
+/** One word (or two) on black at full size: letters rise out of blur one per frame and
+ *  turn from white to the accent in a second wave; faint rings turn behind. */
+async function punch(text) {
+  await begin('back', 'dark');
+  shot = 'punch';
+  RINGS.dark({ alpha: 0.45 });
+  const L = (line = lineEl(String(text).replace(/[*~]/g, ''), { size: 138, cls: 'hl-punch' }));
+  placeLine(L, centreX(L));
+  const letters = [];
+  L.words.forEach((w) => {
+    const t = w.firstChild.textContent; w.firstChild.textContent = '';
+    [...t].forEach((ch) => { const s = el('span'); s.textContent = ch; s.style.display = 'inline-block'; w.firstChild.append(s); letters.push(s); });
+  });
+  const acc = accColor();
+  letters.forEach((s, i) => {
+    go(s, { opacity: [0, 1], translate: ['0 45px', '0 0'], filter: ['blur(3.7px)', 'blur(0px)'] }, 333, 'cubic-bezier(.33,1,.68,1)', { delay: i * 33, fill: 'both' });
+    go(s, { color: ['#fff', acc] }, 200, 'linear', { delay: 150 + i * 63, fill: 'both' });
+  });
+  arrive('back', 533);
+  await wait(Math.max(533, (letters.length - 1) * 33 + 333, 150 + (letters.length - 1) * 63 + 200));
+  drift(L, 0.96);
+}
+
+/* ---------------- pain: typed, then the clutter of the old way ---------------- */
+const TOAST_SPOTS = [[245, 205], [1020, 180], [300, 612], [985, 598], [640, 132], [655, 676], [150, 410], [1130, 420]];
+const PANEL_SPOTS = [[205, 315, 330, 230], [1075, 300, 360, 250], [640, 610, 430, 200]];
+function toastEl({ icon, title, text }) {
+  const t = el('div', 'hl-toast');
+  if (icon && !ICONS[icon] && !String(icon).includes('<')) warn(`pain(): there is no ICONS.${icon}`);
+  const ic = el('span', 'hl-ti', ICONS[icon] ? svg(ICONS[icon]) : String(icon || '').includes('<') ? icon : '');
+  const tx = el('div'); const b = el('b'); b.textContent = title || ''; const s = el('small'); s.textContent = text || '';
+  tx.append(b, s); t.append(ic, tx);
+  return t;
+}
+function riseIn(n, i) {
+  go(n, { translate: [`${n._x}px ${n._y + 90}px`, `${n._x}px ${n._y}px`] }, 800, 'cubic-bezier(.13,.75,.25,1)', { delay: i * 33, fill: 'both' });
+  go(n, { transform: ['none', `translateY(${i % 2 ? -12 : -18}px)`] }, 6000, 'linear', { delay: 800 + i * 33 });
+}
+function toasts(items) {
+  return items.slice(0, TOAST_SPOTS.length).map((it, i) => {
+    const t = toastEl(it); clut.box.append(t);
+    t._x = TOAST_SPOTS[i][0] - t.offsetWidth / 2; t._y = TOAST_SPOTS[i][1] - t.offsetHeight / 2;
+    return t;
+  });
+}
+/** The old way. First call: the accent words are typed huge with a caret, the camera snaps
+ *  back to show the line small among grey panels and the `items` (toasts: { icon, title, text })
+ *  rising round it, and the rest of the line is typed. A second call swaps the line's words
+ *  (a conveyor) and the toasts. */
+async function pain(text, items = []) {
+  if (shot === 'pain' && clut) return painSwap(text, items);
+  await begin('up', 'light');
+  shot = 'pain';
+  clut = { box: el('div', 'hl-clut') }; flat.append(clut.box);
+  const cam = el('div', 'hl-cam'); typeL.append(cam);
+  const L = (clut.L = lineEl(text, { size: 45, into: cam }));
+  placeLine(L, centreX(L));
+  const runs = L.words.map((w) => ({ w, s: w.firstChild, text: w.firstChild.textContent }));
+  const big = []; for (const r of runs) { if (!r.s.classList.contains('hl-acc')) break; big.push(r); }
+  if (!big.length) big.push(runs[0]);
+  // where each character ends, so typing never moves the line
+  const ends = runs.map((r) => { const rg = document.createRange(), n = r.s.firstChild, out = []; for (let k = 1; k <= r.text.length; k++) { rg.setStart(n, 0); rg.setEnd(n, k); out.push(rg.getBoundingClientRect().width / (stage.getBoundingClientRect().width / 1280)); } return out; });
+  const pad = parseFloat(getComputedStyle(runs[0].s).paddingLeft);
+  runs.forEach((r) => { r.s.style.clipPath = 'inset(-30% 100% -30% 0)'; });
+  const k = 3.86, x0 = L.x, bb = big[big.length - 1].w;
+  const xa = L.x + (big[0].w.offsetLeft + bb.offsetLeft + bb.offsetWidth) / 2;
+  cam.style.transformOrigin = `${x0}px 400px`;
+  const camFrom = `translate(${640 - (x0 + (xa - x0) * k)}px, 0px) scale(${k})`;
+  cam.style.transform = camFrom;
+  const car = el('span', 'hl-caret'); L.box.append(car);
+  const type = async (rs, ms) => {
+    for (const [ri, r] of rs.entries()) {
+      const i = runs.indexOf(r);
+      car.style.background = getComputedStyle(r.s).color;
+      for (let c = 1; c <= r.text.length; c++) {
+        const wdt = ends[i][c - 1] + pad;
+        r.s.style.clipPath = `inset(-30% ${r.s.offsetWidth - wdt - 2}px -30% 0)`;
+        car.style.left = `${r.w.offsetLeft + wdt + 2}px`; car.style.top = `${r.w.offsetTop + 0.08 * parseFloat(L.box.style.fontSize)}px`;
+        await wait(ms);
+      }
+      if (ri < rs.length - 1) await wait(ms);
+      r.s.style.clipPath = 'none';
+    }
+  };
+  await type(big, 120);
+  go(cam, { transform: [camFrom, 'translate(0px, 0px) scale(1)'] }, 967, E.cam);
+  PANEL_SPOTS.forEach(([x, y, w, h], i) => {
+    const p = el('div', 'hl-panel', '<i></i>'.repeat(Math.floor(h / 22))); clut.box.prepend(p);
+    Object.assign(p.style, { width: `${w}px`, height: `${h}px` });
+    p._x = x - w / 2; p._y = y - h / 2; riseIn(p, i + 2);
+  });
+  toasts(items).forEach((t, i) => riseIn(t, i + 5));
+  await wait(967);
+  await type(runs.slice(big.length), 60);
+  go(car, { opacity: [1, 0, 0, 1, 1, 0] }, 1000, 'steps(1, end)', { iterations: 1 });
+  drift(L, 0.97);
+}
+async function painSwap(text, items) {
+  const old = clut.L;
+  old.words.forEach((w, i) => go(w, { translate: ['0 0', '-90px 0'], opacity: [1, 0] }, 300, 'cubic-bezier(.7,0,.84,0)', { delay: i * 33 }));
+  $$('.hl-toast', clut.box).forEach((t) => { go(t, { opacity: [1, 0], filter: ['blur(0px)', 'blur(5px)'] }, 167, 'linear'); setTimeout(() => t.remove(), 170); });
+  await wait(300 + (old.words.length - 1) * 33);
+  old.box.remove();
+  const L = (clut.L = lineEl(text, { size: 45, into: old.box.parentNode || typeL }));
+  placeLine(L, centreX(L));
+  L.words.forEach((w, i) => go(w.firstChild, { translate: ['55px 0', '0 0'], opacity: [0, 1] }, 500, E.out, { delay: i * 33, fill: 'both' }));
+  toasts(items).forEach((t, i) => riseIn(t, i));
+  await wait(500 + (L.words.length - 1) * 33 + 300);
+  drift(L, 0.97);
+}
+
+/* ---------------- screens: the product in its glowing bezel ---------------- */
+const POSE = {
+  hero0: 'translate3d(0px, 96px, 0px) scale(0.8) rotateX(12deg) rotateY(10deg)',
+  hero1: 'translate3d(0px, 96px, 0px) scale(0.8) rotateX(9deg) rotateY(-8deg)',
+  close: 'translate3d(0px, 96px, 0px) scale(0.8) rotateX(6deg) rotateY(-2deg)',
+  table: 'translate3d(0px, 96px, 0px) scale(0.8) rotateX(20deg) rotateY(-2deg)',
+  read: 'translate3d(0px, 96px, 0px) scale(0.8) rotateX(8deg) rotateY(-2deg)',
+  dark0: 'translate3d(0px, 132px, 0px) scale(0.78) rotateX(0deg)',
+  dark1: 'translate3d(0px, 112px, 0px) scale(0.94) rotateX(16deg)',
+  dark2: 'translate3d(0px, 52px, 0px) scale(0.97) rotateX(3deg)',
+};
+const PERSP = 1900, PO = { x: 640, y: 360 };
+/** Where scene-local point (lx, ly) lands on stage with the scene in `pose` (camera aside). */
+function project(pose, lx, ly) {
+  const p = new DOMMatrix(pose).transformPoint(new DOMPoint(lx - 600, ly - 375, 0));
+  const X = 640 + p.x, Y = 400 + p.y, f = PERSP / (PERSP - p.z);
+  return { x: PO.x + (X - PO.x) * f, y: PO.y + (Y - PO.y) * f };
+}
+function projectBox(pose, b) {
+  const ps = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => project(pose, x, y));
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+}
+function poseTo(s, pose, ms, easing) {
+  const now = settleProps(s, ['transform']);
+  go(s, { transform: [now.transform === 'none' ? pose : now.transform, pose] }, ms, easing);
+  s._pose = pose;
+}
+let cam = { s: 1, x: 0, y: 0 };
+function camTo(s, x, y, ms, easing = E.cam) {
+  const now = settleProps(world, ['scale', 'translate']);
+  go(world, { scale: [now.scale === 'none' ? '1' : now.scale, `${s}`], translate: [now.translate === 'none' ? '0px 0px' : now.translate, `${x}px ${y}px`] }, ms, easing);
+  cam = { s, x, y };
+  go(world, { scale: [`${s}`, `${s * 1.025}`] }, 6000, 'linear', { delay: ms, composite: 'replace' });
+}
+/** The camera that brings stage box b (scene coordinates before the camera) to the middle at scale s. */
+function camFor(b, s, cy = 420) {
+  const cx = b.x + b.w / 2, y = b.y + b.h / 2;
+  return { s, x: 640 - 640 - (cx - 640) * s, y: cy - 400 - (y - 400) * s };
+}
+/** The caption over a screen sits behind the camera's moves: it leaves when the camera dives in. */
+function dropCap() {
+  if (!cap) return;
+  const o = cap; cap = null;
+  go(o.box, { opacity: [1, 0], filter: ['blur(0px)', 'blur(4px)'] }, 220, 'linear');
+  setTimeout(() => o.box.remove(), 230);
+}
+function captionLine(text, { size = 46, y = 92 } = {}) {
+  const L = lineEl(text, { size, y });
+  placeLine(L, centreX(L));
+  return L;
+}
+
+/** Screen n in its glowing bezel rises in from below, tilted, and keeps turning; `caption`
+ *  (optional) builds word by word above it. */
+async function screen(n, caption) {
+  const s = sceneOf(n);
+  if (!s) return warn(`screen(${n}): there is no <section class="scene" data-scene="${n}">`);
+  await begin('up', 'light');
+  shot = 'screen'; current = s;
+  s.classList.add('on');
+  floor.classList.add('on');
+  s.style.transform = POSE.hero0; s._pose = POSE.hero1;
+  go(s, { transform: [POSE.hero0, POSE.hero1] }, 6500, E.inOut);
+  if (caption) { cap = captionLine(caption); riseWords(cap.words, { delay: 200 }); }
+  arrive('up', 975);
+  await wait(975);
+}
+const scene = (n) => screen(n);
+
+/** Swap the caption over the screen, keeping the words it starts with ("All your *projects*"
+ *  → "All in *one place*"): the old ending flicks up and away, the new words slide in. */
+async function caption(text) {
+  if (!cap) { cap = captionLine(text); await wait(riseWords(cap.words)); return; }
+  const old = cap.words.map((w) => w.textContent), next = parse(text);
+  let keep = 0; while (keep < old.length && keep < next.length && old[keep] === next[keep].text) keep++;
+  const gone = cap.words.slice(keep);
+  gone.forEach((w, i) => go(w, { translate: ['0 0', '0 -30px'], opacity: [1, 0] }, 200, E.swapOut, { delay: i * 33 }));
+  await wait(200 + gone.length * 33);
+  gone.forEach((w) => w.remove());
+  const add = next.slice(keep).map(wordEl);
+  cap.box.append(...add);
+  cap.words = [...cap.words.slice(0, keep), ...add];
+  add.forEach((w, i) => go(w.firstChild, { translate: ['24px 0', '0 0'], opacity: [0, 1] }, 600, E.out, { delay: i * 67, fill: 'both' }));
+  slideLine(cap, centreX(cap), 690, 'cubic-bezier(.62,0,.01,1)');
+  await wait(Math.max(690, (add.length - 1) * 67 + 600));
+}
+
+/** Lift one element out of what is on stage (a screen, the card, the close-up): it rises
+ *  and grows 10 % with a brand rim and glow; the rest washes out behind it. */
+async function lift(sel) {
+  const src = pick(sel, 'lift');
+  const root = src.closest('.scene, .hl-face-in');
+  if (!root) return warn(`lift('${sel}'): it isn't on a screen, a card or a close-up`);
+  dropLift();
+  const b = localBox(src, root);
+  if (!b) return warn(`lift('${sel}'): can't measure it`);
+  const wash = el('div', 'hl-wash'); root.append(wash);
+  const copy = copyOf(src);
+  copy.classList.add('hl-lift');
+  const cs = getComputedStyle(src);
+  Object.assign(copy.style, { position: 'absolute', left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px`, margin: '0', boxSizing: 'border-box' });
+  if (cs.backgroundColor === 'rgba(0, 0, 0, 0)') copy.style.background = 'var(--card)';
+  if (parseFloat(cs.borderTopLeftRadius) < 6) copy.style.borderRadius = '10px';
+  root.append(copy);
+  const rim0 = '0 0 0 0 transparent, 0 0 0 0 transparent, 0 0 0 0 transparent';
+  const rim1 = '0 0 0 2px color-mix(in oklab, var(--hl-acc) 70%, #fff), -7px 9px 0 3px color-mix(in oklab, var(--hl-acc) 28%, #fff), -26px 30px 70px -6px var(--hl-shadow)';
+  go(wash, { opacity: [0, 1] }, 300, 'linear');
+  go(copy, { scale: [1, 1.1], translate: ['0 0', '0 -18px'] }, 800, E.cam);
+  go(copy, { boxShadow: [rim0, rim1] }, 400, E.out);
+  lifted = { copy, wash, root };
+  await wait(800);
+}
+function dropLift() {
+  if (!lifted) return;
+  const { copy, wash } = lifted; lifted = null;
+  go(copy, { opacity: [1, 0], scale: [1.1, 1.04] }, 250, 'linear'); go(wash, { opacity: [1, 0] }, 250, 'linear');
+  setTimeout(() => { copy.remove(); wash.remove(); }, 260);
+}
+
+/** The camera comes up close on an element of the screen (flattening the tilt so it reads);
+ *  focus() with no selector goes back to the whole screen. scale: how close (default fits). */
+async function focus(sel, { scale } = {}) {
+  if (!current) return warn(`focus(): no screen is up; screen(n) first`);
+  dropLift();
+  if (sel == null) {
+    poseTo(current, POSE.hero1, 1000, E.cam); camTo(1, 0, 0, 1000);
+    await wait(1000); return;
+  }
+  const src = pick(sel, 'focus'), b = localBox(src, current);
+  if (!b) return warn(`focus('${sel}'): it isn't on the screen`);
+  dropCap();
+  const pb = projectBox(POSE.close, b);
+  const s = scale || clamp(Math.min(900 / pb.w, 470 / pb.h), 1, 3.6), c = camFor(pb, s);
+  poseTo(current, POSE.close, 1000, E.cam); camTo(c.s, c.x, c.y, 1000);
+  await wait(1000);
+}
+
+/** The camera tilts the screen back hard and dives down it to `sel` (a table, a list),
+ *  outlining it, then levels off and comes closer. */
+async function pan(sel) {
+  if (!current) return warn(`pan(): no screen is up; screen(n) first`);
+  dropLift();
+  const src = pick(sel, 'pan'), b = localBox(src, current);
+  if (!b) return warn(`pan('${sel}'): it isn't on the screen`);
+  dropCap();
+  const p1 = projectBox(POSE.table, b), s1 = clamp(Math.min(1000 / p1.w, 560 / p1.h), 1, 2.6), c1 = camFor(p1, s1, 430);
+  poseTo(current, POSE.table, 1200, E.dive); camTo(c1.s, c1.x, c1.y, 1200, E.dive);
+  src.classList.add('hl-hi');
+  const hi0 = '0 0 0 0 transparent, 0 0 0 0 transparent', hi1 = '0 0 0 8px color-mix(in oklab, var(--hl-acc) 75%, #fff), 0 0 110px 40px var(--hl-glow)';
+  go(src, { boxShadow: [hi0, hi1] }, 200, 'linear', { delay: 400 });
+  await wait(1200);
+  const p2 = projectBox(POSE.read, b), c2 = camFor(p2, s1 * 1.09);
+  poseTo(current, POSE.read, 1200, E.dive); camTo(c2.s, c2.x, c2.y, 1200, E.dive);
+  go(src, { boxShadow: [hi1, hi0] }, 400, 'linear');
+  await wait(1200);
+}
+
+/** Pull one element of the screen out to the middle as its own glowing card (2×), the
+ *  screen fading behind it, guide lines closing in on its edges. Pointer calls then
+ *  find their targets in it. */
+async function pull(sel) {
+  const src = pick(sel, 'pull');
+  dropLift();
+  const b0 = boxOf(src), W = src.offsetWidth, H = src.offsetHeight;
+  const box = el('div', 'hl-pulled'), c = copyOf(src);
+  Object.assign(c.style, { width: `${W}px`, height: `${H}px` });
+  box.append(c); flat.append(box);
+  Object.assign(box.style, { width: `${W}px`, height: `${H}px` });
+  checkCopy(c, sel, 'pull');
+  const s1 = Math.min(2.15, 860 / W, 500 / H), s0 = b0.w / W;
+  box.style.setProperty('--k', s1);
+  const x1 = 640 - (W * s1) / 2, y1 = 410 - (H * s1) / 2;
+  go(box, [{ translate: `${b0.x}px ${b0.y}px`, scale: `${s0}` }, { translate: `${x1}px ${y1}px`, scale: `${s1}` }], 1000, E.pull);
+  if (current) {
+    const wash = el('div', 'hl-wash'); wash.style.background = 'var(--hl-bg)'; current.append(wash);
+    go(wash, { opacity: [0, 0.72] }, 520, 'linear');
+  }
+  const g = el('div', 'rx-layer'); fx.append(g);
+  const L = x1 - 45, R = x1 + W * s1 + 45, T = y1 - 45, B = y1 + H * s1 + 45;
+  [[0, T, 1280, 1], [0, B, 1280, 1], [L, 0, 1, 800], [R, 0, 1, 800]].forEach(([x, y, w, h]) => {
+    const l = el('div', 'hl-guide'); Object.assign(l.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); g.append(l);
+  });
+  g.style.transformOrigin = `${(L + R) / 2}px ${(T + B) / 2}px`;
+  go(g, { scale: [1.245, 1], opacity: [0, 1] }, 530, E.out, { delay: 470, fill: 'both' });
+  pulled = { box, src };
+  await wait(1000);
+}
+
+/** Bring in an element that has `hidden`: a popup or panel pops open from its base; a
+ *  list marked data-stagger (or a row inside one) drops its rows in one by one. */
+async function show(sel) {
+  const t = pick(sel, 'show');
+  if (t.id) $$(`#${CSS.escape(t.id)}`).forEach((n) => n.removeAttribute('hidden'));
+  t.removeAttribute('hidden');
+  const rows = t.hasAttribute('data-stagger') ? [...t.children] : t.parentElement?.hasAttribute('data-stagger') ? [t] : null;
+  if (rows) {
+    rows.forEach((r, i) => go(r, { opacity: [0, 1], translate: ['0 -22px', '0 0'] }, 300, E.out, { delay: i * 33, fill: 'both' }));
+    await wait(300 + (rows.length - 1) * 33); return;
+  }
+  t.style.transformOrigin = '50% 100%';
+  go(t, { opacity: [0, 1], scale: [0.9, 1] }, 520, E.pop);
+  go(t, { filter: ['blur(3px)', 'blur(0px)'] }, 200, 'linear');
+  await wait(520);
+}
+
+/* ---------------- black: the header roller over the glowing screen ---------------- */
+/** On black: `word` ("Forget") types in at the top left and a roller of `items` (the pains)
+ *  turns beside it, while screen n glows below, tilts back, then levels and pushes in. */
+async function forget(word, items, { scene: n } = {}) {
+  await begin('up', 'dark');
+  shot = 'forget';
+  const s = n != null ? sceneOf(n) : null;
+  if (n != null && !s) warn(`forget(): there is no <section class="scene" data-scene="${n}">`);
+  if (s) { current = s; s.classList.add('on'); floor.classList.add('on'); s.style.transform = POSE.dark0; s._pose = POSE.dark0; }
+  const h = (hdr = el('div', 'hl-hdr')), w = el('span'), roll = el('span', 'hl-hroll'), col = el('div');
+  roll.append(col); h.append(w, roll); typeL.append(h);
+  const rows = items.map((t) => { const r = el('span'); r.innerHTML = parse(t).map((p) => p.text).join(' '); col.append(r); return r; });
+  const pitch = 1.2 * 44;
+  rows.forEach((r, i) => { r.style.top = `${i * pitch}px`; });
+  roll.style.width = `${Math.max(...rows.map((r) => r.offsetWidth))}px`;
+  arrive('up', 800);
+  for (let c = 1; c <= word.length; c++) later((c - 1) * 75, () => { w.textContent = word.slice(0, c); });
+  const t0 = word.length * 75 + 100;
+  rows.forEach((r, i) => go(r, { translate: ['74px 0', '0 0'], opacity: [0, i === 0 ? 1 : i === 1 ? 0.5 : 0] }, 600, E.out, { delay: t0 + i * 33, fill: 'both' }));
+  for (let k = 1; k < rows.length; k++) {
+    later(t0 + 1100 * k, () => {
+      go(col, { translate: [`0 ${-(k - 1) * pitch}px`, `0 ${-k * pitch}px`] }, 800, E.hdr);
+      later(400, () => {
+        go(rows[k - 1], { opacity: [1, 0] }, 1, 'linear');
+        go(rows[k], { opacity: [0.5, 1] }, 400, 'linear');
+        if (rows[k + 1]) go(rows[k + 1], { opacity: [0, 0.5] }, 400, 'linear');
+      });
+    });
+  }
+  if (s) later(400, () => poseTo(s, POSE.dark1, 1050, 'cubic-bezier(.95,.1,.35,1)'));
+  const pushAt = Math.max(1650, t0 + 1100 * (rows.length - 1) + 300);
+  if (s) later(pushAt, () => { poseTo(s, POSE.dark2, 1250, 'cubic-bezier(.7,.1,0,1)'); go(h, { opacity: [1, 0], translate: ['0 0', '0 -24px'] }, 400, E.swapOut); });
+  await wait(pushAt + 1250);
+}
+
+/* ---------------- black: the list roller ---------------- */
+/** On black: `anchor` ("All") stays while `items` roll past a brand pill, one every 0.5 s. */
+async function list(anchor, items) {
+  await begin('push', 'dark');
+  shot = 'list';
+  const fs = 84, pitch = 108, y = 400;
+  const box = (listEl = el('div', 'hl-list')); box.style.fontSize = `${fs}px`; typeL.append(box);
+  const a = el('span'); a.textContent = anchor; a.style.position = 'absolute'; a.style.color = '#fff'; box.append(a);
+  const mk = (color) => { const c = el('div', 'hl-col'); items.forEach((t, i) => { const r = el('span'); r.textContent = parse(t).map((p) => p.text).join(' '); r.style.top = `${i * pitch}px`; r.style.color = color; c.append(r); }); return c; };
+  const white = mk('#fff'), acc = mk('var(--hl-acc)');
+  const win = el('div'); win.style.position = 'absolute';
+  win.append(white); box.append(win);
+  const mw = Math.max(...[...white.children].map((r) => r.offsetWidth)), aw = a.offsetWidth, gap = 0.3 * fs;
+  const x0 = 640 - (aw + gap + mw) / 2, x1 = x0 + aw + gap, top = y - fs * 0.6;
+  a.style.left = `${x0}px`; a.style.top = `${top}px`;
+  Object.assign(win.style, { left: `${x1}px`, top: `${top - 2.5 * pitch}px`, width: `${mw + 40}px`, height: `${6 * pitch}px`, WebkitMaskImage: 'linear-gradient(transparent, #000 35%, #000 65%, transparent)', maskImage: 'linear-gradient(transparent, #000 35%, #000 65%, transparent)' });
+  white.style.top = `${2.5 * pitch}px`;
+  const pill = el('div'), padX = 0.22 * fs, ph = 1.18 * fs;
+  Object.assign(pill.style, { position: 'absolute', left: `${x1 - padX}px`, top: `${y - ph / 2 - 0.02 * fs}px`, width: `${mw + 2 * padX + 320}px`, height: `${ph}px`, borderRadius: '18px', overflow: 'hidden',
+    background: 'linear-gradient(90deg, color-mix(in oklab, var(--hl-acc) 58%, #09080b), transparent 72%)' });
+  acc.style.left = `${padX}px`; acc.style.top = `${top - (y - ph / 2 - 0.02 * fs)}px`;
+  pill.append(acc); box.append(pill);
+  const bar = (y0, y1) => { const b = el('div'); Object.assign(b.style, { position: 'absolute', left: `${x0 - 30}px`, top: `${y0}px`, width: '7px', height: `${y1 - y0}px`, borderRadius: '4px', background: 'var(--hl-acc)' }); box.append(b); return b; };
+  const bars = [bar(y - 205, y - 62), bar(y + 62, y + 205)];
+  go(a, { translate: ['-140px 0', '0 0'], opacity: [0, 1] }, 830, 'cubic-bezier(.1,1,.25,1)');
+  bars.forEach((b, i) => go(b, { scale: ['1 0', '1 1'] }, 600, E.out, { delay: 100 + i * 33, fill: 'both' }));
+  [pill, win].forEach((n, i) => go(n, { translate: ['150px 0', '0 0'], opacity: [0, 1] }, 830, 'cubic-bezier(.1,1,.25,1)', { delay: (i + 1) * 33, fill: 'both' }));
+  arrive('push', 700);
+  await wait(1030);
+  for (let k = 1; k < items.length; k++) {
+    [white, acc].forEach((c) => go(c, { translate: [`0 ${-(k - 1) * pitch}px`, `0 ${-k * pitch}px`] }, 500, E.roll));
+    await wait(500);
+  }
+  await wait(300);
+}
+
+/** After list(): the dark stage collapses into the app icon (the logo on a dark tile) on white. */
+async function icon() {
+  if (shot !== 'list') await begin('push', 'dark');
+  shot = 'icon';
+  voidEl.style.display = 'block';
+  setWorld('light');
+  const side = 150;
+  go(voidEl, { scale: [1, side / 2400], borderRadius: ['0px', '528px'] }, 667, E.clip);
+  go(typeL, { transform: ['none', `scale(${side / 1280})`], opacity: [1, 0] }, 667, E.clip);
+  const t = el('div', 'hl-tile', PRODUCT.markDark || PRODUCT.mark); fx.append(t);
+  Object.assign(t.style, { width: `${side * 0.56}px`, height: `${side * 0.56}px`, translate: `${640 - side * 0.28}px ${400 - side * 0.28}px` });
+  go(t, { scale: [0.4, 1], opacity: [0, 1], rotate: ['-30deg', '0deg'] }, 600, E.expo, { delay: 450, fill: 'both' });
+  await wait(1050);
+  go(voidEl, { scale: [side / 2400, side * 0.9 / 2400] }, 3000, 'linear');
+  await wait(300);
+}
+
+/* ---------------- title: a statement on white, out of blur ---------------- */
+/** A statement on white: the plain words slide out of blur from the left, last word first;
+ *  the accent words at the end join from the right while the camera pans to keep the line
+ *  centred and pushes in. Rings sweep in behind. */
+async function title(text) {
+  await begin('right', 'light');
+  shot = 'title';
+  RINGS.sweep();
+  const L = (line = lineEl(text, { size: 92, max: 920 }));
+  const nPlain = (() => { let k = L.words.length; while (k > 1 && L.words[k - 1].firstChild.classList.contains('hl-acc')) k--; return k; })();
+  const plain = L.words.slice(0, nPlain), tail = L.words.slice(nPlain);
+  const xp = centreX(L, nPlain);
+  placeLine(L, xp);
+  plain.forEach((w, i) => go(w.firstChild, { translate: ['-460px 0', '0 0'], filter: ['blur(13px)', 'blur(0px)'], opacity: [0, 1] }, 1040, E.focus, { delay: (nPlain - 1 - i) * 100, fill: 'both' }));
+  tail.forEach((w) => { w.firstChild.style.opacity = 0; });
+  arrive('right', 900);
+  await wait((nPlain - 1) * 100 + 900);
+  if (tail.length) {
+    const xa = centreX(L);
+    L.box.style.transformOrigin = '50% 50%';
+    go(L.box, { translate: [pos(L, xp), pos(L, xa)], scale: [1, 1.142] }, 1110, 'cubic-bezier(.87,.14,.12,.87)');
+    L.x = xa;
+    tail.forEach((w, i) => go(w.firstChild, { translate: ['55px 0', '0 0'], filter: ['blur(8px)', 'blur(0px)'], opacity: [0, 1] }, 600, E.out, { delay: 555 + i * 67, fill: 'both' }));
+    await wait(Math.max(1110, 555 + (tail.length - 1) * 67 + 600));
+  }
+}
+
+/* ---------------- cards: a stacked card in 3D, flipped to the next ---------------- */
+const REST = 'rotateX(11deg) rotateY(12deg) rotateZ(-1deg)';
+function faceOf(src, cls = 'hl-face') {
+  const f = el('div', cls), inner = el('div', 'hl-face-in'), c = copyOf(src);
+  if (src.offsetWidth) c.style.width = `${src.offsetWidth}px`;
+  inner.append(c); f.append(inner);
+  return f;
+}
+function sizeFace(f, maxW, maxH, kMax = 1.25) {
+  const inner = f.firstChild, W = inner.offsetWidth, H = inner.offsetHeight;
+  if (W < 24 || H < 12) return { w: W, h: H, k: 1, empty: true };
+  const k = Math.min(kMax, maxW / W, maxH / H);
+  inner.style.scale = k;
+  Object.assign(f.style, { width: `${W * k}px`, height: `${H * k}px` });
+  return { w: W * k, h: H * k, k };
+}
+function buildStack(src) {
+  const st = stack.st; st.replaceChildren();
+  const back = faceOf(src), front = faceOf(src);
+  st.append(back, front);
+  const a = sizeFace(front, 620, 500); sizeFace(back, 620, 500);
+  checkCopy(front.firstChild, stack.sel, 'card');
+  back.style.transform = 'translate3d(0px, -94px, -133px) scale(0.93)';
+  back.firstChild.style.opacity = 0.55;
+  Object.assign(st.style, { width: `${a.w}px`, height: `${a.h}px`, left: `${640 - a.w / 2}px`, top: `${420 - a.h / 2}px`, transformOrigin: '50% 50%' });
+  stack.front = front.firstChild; stack.src = src;
+}
+/** Show an element (a dialog, a form, a card) as a floating card in a brand frame with
+ *  another behind it, tilted in 3D; it slides in from the right. */
+async function card(sel) {
+  const src = pick(sel, 'card');
+  await begin('left', 'light');
+  shot = 'card';
+  RINGS.edge();
+  const rig = el('div', 'hl-rig'), st = el('div', 'hl-stack');
+  rig.append(st); flat.append(rig);
+  stack = { rig, st, sel };
+  buildStack(src);
+  st.style.transform = REST;
+  go(st, { translate: ['760px 0', '0 0'] }, 750, E.stack);
+  go(st, { rotate: ['y 0deg', 'y -5deg'] }, 6000, 'linear', { delay: 750 });
+  arrive('left', 750);
+  await wait(750);
+}
+/** The card tumbles away and the next one (`sel`: the next step) lands in its place. */
+async function flip(sel) {
+  if (!stack) return card(sel);
+  const src = pick(sel, 'flip');
+  dropLift(); hideCursor();
+  go(stack.st, { transform: [REST, 'translateY(-120px) rotateX(-30deg) rotateY(-63deg) rotateZ(-22deg)'] }, 700, E.tumble);
+  await wait(700);
+  stack.st.getAnimations().forEach((a) => a.cancel());
+  stack.sel = sel;
+  buildStack(src);
+  go(stack.st, { transform: ['rotateX(8deg) rotateY(48deg) rotateZ(-1deg)', REST] }, 870, E.land);
+  go(stack.rig, { scale: [1.06, 1] }, 870, E.land);
+  go(stack.st, { rotate: ['y 0deg', 'y -5deg'] }, 6000, 'linear', { delay: 870 });
+  await wait(870);
+}
+
+/* ---------------- close-up with a side caption ---------------- */
+function sideCaption(text) {
+  const box = el('div', 'hl-side'); typeL.append(box);
+  const lines = String(text).split('\n').map((t) => { const d = el('div'); parse(t).map(wordEl).forEach((w) => d.append(w)); box.append(d); return d; });
+  box.style.top = `${400 - box.offsetHeight / 2}px`;
+  let end = 0;
+  lines.forEach((d, i) => { end = Math.max(end, riseWords([...d.children], { from: '0 0.9em', ms: 670, delay: i * 367, fade: 1, easing: E.out })); });
+  return { box, end };
+}
+function ghostWall(text) {
+  const g = el('div', 'rx-layer'); ringsL.append(g);
+  const words = parse(String(text).split('\n').pop()).map((p) => p.text).join(' ');
+  [100, 400, 700].forEach((y, i) => {
+    const r = el('div', 'hl-ghost'); r.textContent = `${words} ${words} ${words}`; g.append(r);
+    r.style.top = `${y - 150}px`;
+    const x0 = i % 2 ? -900 : -200;
+    go(r, { translate: [`${x0 + (i % 2 ? -500 : 500)}px 0`, `${x0}px 0`] }, 600, E.out);
+    go(r, { transform: ['none', `translateX(${i % 2 ? -90 : 90}px)`] }, 6000, 'linear', { delay: 600 });
+  });
+  return g;
+}
+/** Up close: the element fills the right of the stage (bleeding off it) and a two-line
+ *  caption stands to its left ("Add the\nteam"), its words also huge and faint behind.
+ *  Called again with the same element, it only swaps the caption. */
+async function side(sel, text) {
+  const src = pick(sel, 'side');
+  if (sideShot && (sideShot.src === src || sideShot.face.contains(src))) {
+    const { cap: old, ghost } = sideShot;
+    go(old.box, { translate: ['0 0', '0 -40px'], opacity: [1, 0], filter: ['blur(0px)', 'blur(4px)'] }, 200, E.swapOut);
+    go(ghost, { opacity: [1, 0] }, 200, 'linear');
+    await wait(200);
+    old.box.remove(); ghost.remove();
+    sideShot.cap = sideCaption(text); sideShot.ghost = ghostWall(text);
+    await wait(sideShot.cap.end);
+    return;
+  }
+  await begin('left', 'light');
+  shot = 'side';
+  const ghost = ghostWall(text);
+  const f = faceOf(src, 'hl-sface'); flat.append(f);
+  const W = f.firstChild.offsetWidth, H = f.firstChild.offsetHeight;
+  checkCopy(f.firstChild, sel, 'side');
+  const k = clamp(820 / W, 1.15, 2.4);
+  f.firstChild.style.scale = k;
+  Object.assign(f.style, { width: `${W * k}px`, height: `${H * k}px` });
+  const y = H * k > 660 ? 70 : 400 - (H * k) / 2; // a tall element bleeds off the bottom
+  go(f, { translate: ['980px ' + y + 'px', `470px ${y}px`] }, 600, E.whipIn);
+  go(f, { transform: ['none', 'translateX(-60px)'] }, 6000, 'linear', { delay: 600 });
+  const c = sideCaption(text);
+  sideShot = { face: f.firstChild, src, cap: c, ghost };
+  await wait(Math.max(600, c.end));
+}
+
+/* ---------------- the contrast pair: the answer and the word it beats ---------------- */
+/** A line whose last word has a pale rival under it ("Review in *minutes*", "Not days"); the
+ *  two trade places: the word rises and greys, the rival rises into the line in the accent.
+ *  Over a screen it is the caption; on an empty stage it is a statement. */
+async function contrast(text, alt) {
+  const over = !!current;
+  if (!over) { await begin('up', 'light'); shot = 'contrast'; }
+  if (over && cap) { const o = cap; go(o.box, { opacity: [1, 0], translate: [pos(o, o.x), `${o.x}px ${o.y - o.box.offsetHeight / 2 - 20}px`] }, 200, E.swapOut); setTimeout(() => o.box.remove(), 200); await wait(200); }
+  const size = over ? 46 : 92, y = over ? 92 : 400;
+  const L = lineEl(text, { size, y });
+  placeLine(L, centreX(L));
+  const last = L.words[L.words.length - 1];
+  const a = el('div', 'hl-alt'); a.textContent = parse(alt).map((p) => p.text).join(' ');
+  a.style.fontSize = L.box.style.fontSize; L.box.append(a);
+  a.style.left = `${last.offsetLeft + 0.03 * size}px`; a.style.top = `${last.offsetTop + 1.05 * parseFloat(L.box.style.fontSize)}px`;
+  const end = riseWords(L.words);
+  go(a, { opacity: [0, 1], translate: ['0 0.4em', '0 0'] }, 600, E.out, { delay: end - 300, fill: 'both' });
+  if (!over) { line = L; arrive('up', 900); } else cap = L;
+  await wait(end + 900);
+  const fsz = parseFloat(L.box.style.fontSize), dim = getComputedStyle(a).color, acc = accColor();
+  go(last.firstChild, { translate: ['0 0', `0 ${-1.0 * fsz}px`], color: [getComputedStyle(last.firstChild).color, dim] }, 433, 'cubic-bezier(.76,.2,.09,.84)');
+  go(a, { translate: ['0 0', `0 ${-1.2 * fsz}px`], color: [dim, acc] }, 433, 'cubic-bezier(.76,.2,.09,.84)');
+  await wait(433);
+}
+
+/* ---------------- the carousel: one control, three ways, round a short line ---------------- */
+const SLOTS = [0, 242, 105]; // degrees round the ellipse; 0 is the front
+const NEXT_SLOT = { 0: [-118, 242], 242: [-137, 105], 105: [-105, 0] }; // clockwise: front → left → right → front
+function orbitAt(th) {
+  const r = (th * Math.PI) / 180, a = 340, b = 118, t = (-7 * Math.PI) / 180;
+  const ex = a * Math.sin(r), ey = b * Math.cos(r);
+  const c = Math.cos(r);
+  return { x: 640 + ex * Math.cos(t) - ey * Math.sin(t), y: 450 + ex * Math.sin(t) + ey * Math.cos(t), s: 0.58 + 0.42 * (1 + c) / 2, blur: ((1 - c) / 2) * 1.35, z: Math.round(100 + 100 * c) };
+}
+function orbKf(c, th) { const p = orbitAt(th); return { translate: `${p.x - c.w / 2}px ${p.y - c.h / 2}px`, scale: `${p.s * c.k}`, filter: `blur(${p.blur.toFixed(2)}px)` }; }
+/** A short line ("Your *process*") rises out of blur on white over a big drawn ring, then
+ *  shrinks; three copies of a control (`sel`: a menu, a split button) pop up round it on a
+ *  tilted ellipse, the front one sharp. edit(copy, i) changes each copy (copy 0 is the front). */
+async function orbit(text, sel, { edit } = {}) {
+  const src = pick(sel, 'orbit');
+  await begin('up', 'light');
+  shot = 'orbit';
+  RINGS.arc();
+  const L = (line = lineEl(text, { size: 92, y: 370 }));
+  placeLine(L, centreX(L));
+  L.box.style.transformOrigin = '50% 50%';
+  let end = riseWords(L.words, { from: '0 200px', ms: 400, gap: 67, blur: 8, fade: 1, easing: E.rise });
+  arrive('up', 700);
+  await wait(end + 300);
+  go(L.box, { scale: [1, 0.4] }, 790, E.capShrink);
+  const cards = [0, 1, 2].map((i) => {
+    const f = el('div', 'hl-orb'), inner = el('div', 'hl-face-in'), c = copyOf(src);
+    inner.append(c); f.append(inner); flat.append(f);
+    if (edit) edit(c, i);
+    if (i === 0) checkCopy(inner, sel, 'orbit');
+    const w = inner.offsetWidth, h = inner.offsetHeight, k = Math.min(2.2, 250 / w, 190 / h);
+    Object.assign(f.style, { width: `${w}px`, height: `${h}px` });
+    return { el: f, w, h, k, th: SLOTS[i] };
+  });
+  [2, 1, 0].forEach((i, j) => {
+    const c = cards[i], kf = orbKf(c, c.th);
+    c.el.style.zIndex = orbitAt(c.th).z;
+    go(c.el, [{ ...kf, translate: kf.translate.replace(/ ([\d.-]+)px$/, (m, y) => ` ${+y + 150}px`), opacity: 0 }, { ...kf, opacity: 1 }], 500, E.out, { delay: 400 + j * 67, fill: 'both' });
+  });
+  orb = { cards, L };
+  await wait(Math.max(790, 400 + 2 * 67 + 500));
+}
+/** The carousel turns one place: the next copy comes to the front. `word` (optional) swaps
+ *  the line's last word ("*control*"). */
+async function turn(word) {
+  if (!orb) return warn('turn(): no carousel; orbit() first');
+  hideCursor();
+  orb.cards.forEach((c) => {
+    const [d, slot] = NEXT_SLOT[c.th];
+    const kf = []; for (let i = 0; i <= 24; i++) kf.push(orbKf(c, c.th + (d * i) / 24));
+    settleProps(c.el, ['translate', 'scale', 'filter']);
+    go(c.el, kf, 1300, E.turn);
+    c.th = slot;
+    later(650, () => { c.el.style.zIndex = orbitAt(slot).z; });
+  });
+  orb.cards.sort((a, b) => orbitAt(b.th).z - orbitAt(a.th).z); // the front copy first
+  if (word) {
+    const L = orb.L, last = L.words[L.words.length - 1];
+    go(last.firstChild, { translate: ['0 0', '0 -0.3em'], opacity: [1, 0] }, 267, E.swapOut);
+    later(267, () => {
+      const nw = wordEl(parse(word)[0] || { text: word, cls: 'hl-acc' }); last.replaceWith(nw); L.words[L.words.length - 1] = nw;
+      slideLine(L, centreX(L), 490, E.swapIn);
+      go(nw.firstChild, { translate: ['0 0.6em', '0 0'], opacity: [0, 1] }, 490, E.swapIn);
+    });
+  }
+  await wait(1300);
+}
+
+/* ---------------- the tagline on black, then the logo ---------------- */
+/** The closing line on black: the words before " / " rise out of blur while the line settles
+ *  from 2.28× to its size; the words after it snap in and the diamond lands as the full
+ *  stop; rim-lit rings rise behind. ("The way teams / should work") */
+async function tagline(text) {
+  await begin('up', 'dark');
+  shot = 'tagline';
+  RINGS.dark({ delay: 500 });
+  const [p1, p2 = ''] = String(text).split(/\s+\/\s+/);
+  const L = (line = lineEl(`${p1} ${p2}`.trim(), { size: 58, max: 900 }));
+  L.box.style.color = '#fff';
+  const n1 = parse(p1).length, fs = parseFloat(L.box.style.fontSize);
+  const d = el('span', 'hl-w'), dd = el('span'); d.append(dd); L.box.append(d);
+  Object.assign(dd.style, { display: 'block', width: `${0.52 * fs}px`, height: `${0.52 * fs}px`, borderRadius: '22%', background: 'var(--hl-acc)', rotate: '45deg', marginLeft: `${-0.08 * fs}px`, translate: `0 ${-0.12 * fs}px`, padding: 0 });
+  L.words.push(d);
+  const x1 = centreX(L, n1);
+  placeLine(L, x1);
+  L.box.style.transformOrigin = `${(L.words[0].offsetLeft + L.words[n1 - 1].offsetLeft + L.words[n1 - 1].offsetWidth) / 2}px 50%`;
+  go(L.box, { scale: [2.28, 1] }, 1133, E.shrink);
+  riseWords(L.words.slice(0, n1), { from: '0 0.8em', ms: 500, gap: 67, blur: 0.1 * fs, fade: 1, easing: E.expo });
+  L.words.slice(n1).forEach((w) => { w.style.visibility = 'hidden'; });
+  arrive('up', 600);
+  await wait(1133);
+  const rest = L.words.slice(n1);
+  rest.forEach((w) => { w.style.visibility = 'visible'; go(w, { translate: ['89px 0', '0 0'] }, 567, E.centre); });
+  slideLine(L, centreX(L, L.words.length - 1), 567, E.centre);
+  await wait(567 + 300);
+}
+
+/** The end card on white: (after the tagline, the black shrinks and fades out) the logo mark
+ *  lands from 4.45× turning into place, slides left, and the name's letters fly in one per
+ *  frame. Hold still 1.8 s or more after it. */
+async function logo() {
+  hush();
+  if (shot) {
+    if (worldName === 'dark') {
+      SHOT().forEach((l) => go(l, { transform: ['none', 'scale(.854)'] }, 850, 'cubic-bezier(.7,0,.84,0)'));
+      [ringsL, typeL, world, flat].forEach((l) => go(l, { opacity: [1, 0] }, 267, 'linear', { delay: 583 }));
+      await wait(850);
+    } else await begin('back', 'light');
+  }
+  clearAll(); setWorld('light'); shot = 'logo';
+  SHOT().forEach((l) => { l.style.opacity = ''; });
+  const lock = el('div', 'hl-lock'), mark = el('span', 'hl-mark', PRODUCT.mark), name = el('span', 'hl-name');
+  [...PRODUCT.name].forEach((ch) => { const s = el('span'); s.textContent = ch; name.append(s); });
+  lock.append(mark, name); fx.append(lock);
+  const lw = lock.offsetWidth, lh = lock.offsetHeight;
+  lock.style.translate = `${640 - lw / 2}px ${400 - lh / 2}px`;
+  const mOff = lw / 2 - mark.offsetWidth / 2;
+  [...name.children].forEach((s) => { s.style.opacity = 0; });
+  go(mark, { translate: [`${mOff}px 0`, `${mOff}px 0`], scale: [4.45, 1], rotate: ['-45deg', '0deg'] }, 933, E.logo);
+  go(mark, { opacity: [0, 1] }, 100, 'linear');
+  sfx('boom', 380);
+  await wait(933);
+  go(mark, { translate: [`${mOff}px 0`, '0px 0'] }, 567, E.centre);
+  [...name.children].forEach((s, i) => go(s, { translate: ['185px 0', '0 0'], opacity: [1, 1] }, 500, E.expo, { delay: i * 33, fill: 'both' }));
+  await wait(Math.max(567, (name.children.length - 1) * 33 + 500));
+}
+
+/* ---------------- pointer ---------------- */
+const cursor = $('#cursor'), hand = $('#cursor svg');
+let cx = 760, cy = 560, cursorOn = false;
+function place(x, y) { cx = x; cy = y; go(cursor, { translate: [`${x}px ${y}px`, `${x}px ${y}px`] }, 1, 'linear'); }
+function hideCursor() { if (cursorOn) go(cursor, { opacity: [1, 0] }, 160, 'linear'); cursorOn = false; }
+/** Glide the hand in a straight line to the element's centre (it rides in from the lower
+ *  right when hidden). */
+async function moveTo(sel, ms = 700) {
+  const t = pick(sel, 'moveTo'), b = boxOf(t);
+  const x = b.x + b.w / 2, y = b.y + b.h / 2;
+  if (!cursorOn) { place(x + 120, y + 150); go(cursor, { opacity: [0, 1] }, 200, 'linear'); cursorOn = true; }
+  const time = sinceStart(), end = sinceStart(ms);
+  go(cursor, { translate: [`${cx}px ${cy}px`, `${x}px ${y}px`] }, ms, E.move);
+  cx = x; cy = y;
+  await wait(ms + 80);
+  __timeline.pointer.push({ type: 'move', time, end, box: boxOf(t) });
+}
+/** Click: the hand squeezes about its fingertip, the element dips. */
+async function click(sel) {
+  const t = sel == null ? null : pick(sel, 'click');
+  __timeline.pointer.push({ type: 'click', time: sinceStart(), box: t ? boxOf(t) : { x: Math.round(cx) - 8, y: Math.round(cy) - 8, w: 16, h: 16 } });
+  go(hand, { scale: [1, 0.8, 1] }, 333, 'cubic-bezier(.45,0,.55,1)', { fill: 'none' });
+  if (t) go(t, { scale: [1, 0.96, 1] }, 300, 'cubic-bezier(.3,0,.2,1)', { delay: 80, fill: 'none' });
+  await wait(350);
+}
+async function tap(sel, ms = 700) { await moveTo(sel, ms); await click(sel); }
+
+/** Typing into a field: the placeholder clears and the text types in, no caret. */
+async function type(sel, text, ms = 67) {
+  const t = pick(sel, 'type');
+  t.classList.remove('ph'); t.textContent = '';
+  for (const ch of text) { t.textContent += ch; await wait(ms); }
+}
+
+// A caption shows from say() until the next say(), hush() or the end of play().
+function say(text) { hush(); __timeline.captions.push({ text: String(text), start: sinceStart(), end: null }); }
+function hush() { const c = __timeline.captions[__timeline.captions.length - 1]; if (c && c.end === null) c.end = sinceStart(); }
+
+/* ---------------------------------------------------------------------------
+   The demo script: the beats in order.
+   ------------------------------------------------------------------------- */
+async function play() {
+  await open('What if');
+  await lead('You could *REPLACE*');
+  await wait(500);
+  await caret('The *right outcome*');
+  await wait(450);
+  await punch('Every time?');
+  await wait(350);
+  await pain('*No more* scattered files', [
+    { icon: 'file', title: 'REPLACE: Reminder', text: 'Three files waiting' },
+    { icon: 'chat', title: 'REPLACE: New message', text: 'Where is the latest?' },
+    { icon: 'mail', title: 'REPLACE: Notification', text: 'A link was shared' },
+  ]);
+  await wait(500);
+  await pain('And *buried emails.*', [
+    { icon: 'mail', title: 'REPLACE: Inbox', text: '12 unread' },
+    { icon: 'mail', title: 'REPLACE: Re: update', text: 'See attached' },
+  ]);
+  await wait(450);
+  await screen(1, 'All your *REPLACE*');
+  await wait(300);
+  await lift('#stat-a');
+  await wait(400);
+  await caption('All in **one place**');
+  await wait(300);
+  await pull('#panel-a');
+  await tap('#btn-open');
+  await show('#pop-a');
+  await wait(500);
+  await forget('Forget', ['lost files', 'missed calls'], { scene: 1 });
+  await list('All', ['Projects', 'Files', 'Tasks', 'Reports']);
+  await icon();
+  await title('Get the answers *you need*');
+  await wait(400);
+  await card('#dialog-a');
+  await wait(300);
+  await type('#field-a span', 'REPLACE: typed text');
+  await wait(300);
+  await flip('#dialog-b');
+  await wait(400);
+  await side('#dialog-b', 'Add the\nteam');
+  await show('#person-3');
+  await wait(400);
+  await side('#dialog-b', '**Team**\n*you want*');
+  await wait(500);
+  await screen(1);
+  await wait(300);
+  await contrast('Done in *minutes*', 'Not days');
+  await pan('#list-a');
+  await lift('#row-2');
+  await wait(500);
+  await focus('#panel-a');
+  await wait(300);
+  await focus();
+  await orbit('Your **process**', '#menu-a', { edit: (c, i) => { c.querySelectorAll('.mi')[i].classList.add('hover'); } });
+  await tap('#mi-1');
+  await turn('**control**');
+  await wait(400);
+  await tagline('The way work / should be');
+  await wait(500);
+  await logo();
+  await wait(1800);
+}
+
+async function run() {
+  // Lines are built while playing: load the type's faces first, so they measure in them.
+  const face = getComputedStyle(stage).getPropertyValue('--font-display');
+  await Promise.all(['400 100px', '500 100px', '600 100px', 'italic 500 100px'].map((f) => document.fonts.load(`${f} ${face}`, 'Aa').catch(() => null)));
+  playStart = performance.now();
+  __timeline.started = true;
+  await play();
+  hush();
+  __timeline.duration = sinceStart();
+  window.__demoDone = true;
+}
+// Wait for fonts so the recording never captures a fallback-font frame.
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(run);
+</script>
+</body>
+</html>

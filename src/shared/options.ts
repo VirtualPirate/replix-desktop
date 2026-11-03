@@ -54,6 +54,7 @@ export const STYLES: { id: Style; label: string; short: string; description: str
   { id: "neon", label: "Neon promo", short: "Neon", description: "A dark promo: glowing type, your screens lit in neon, a logo sting.", purpose: "Launch", bestFor: "Launch day, social posts", length: "30–50 s" },
   { id: "airy", label: "Airy explainer", short: "Airy", description: "An explainer: a person's problem, how it works, then your screens floating on a soft haze.", purpose: "Explainer", bestFor: "Landing pages, pitch decks", length: "45–70 s" },
   { id: "aurora", label: "Aurora teaser", short: "Aurora", description: "A short dark teaser: your screens as glass in a beam of light, a 3D card ring, a logo on a glowing horizon.", purpose: "Launch", bestFor: "Teasers, social posts", length: "20–35 s" },
+  { id: "halo", label: "Halo launch", short: "Halo", description: "A bright launch film: words that land one by one on glowing brand rings, your screens lit up and up close, a logo build.", purpose: "Launch", bestFor: "Launch day, landing pages", length: "45–65 s" },
 ];
 export const DEFAULT_STYLE: Style = "walkthrough";
 
