@@ -24,6 +24,7 @@ npm run build                # build into out/
 npx electron --no-sandbox .  # run the built app
 npm run typecheck            # tsc for node (main/preload/shared) and web (renderer) projects
 npm run dist:linux           # package: AppImage, deb, dist/linux-unpacked/
+node scripts/make-icon.mjs      # rewrite build/icon.png (the app icon) from the logo SVG in the script
 git tag v<version> && git push origin v<version>   # release: CI drafts a GitHub release (README › Release)
 npx vite --config src/renderer/vite.standalone.config.ts   # renderer alone in a browser (api.ts dev stub)
 ```
@@ -51,8 +52,8 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
   new API method needs: the type in `ipc.ts`, a handler in `src/main/ipc/index.ts` (channel
   `"<namespace>:<method>"`), and the preload bridge in `src/preload/index.ts`.
 - **Renderer is the single writer of project/demo rows.** The Zustand store (`renderer/src/lib/store.ts`) holds
-  state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own,
-  but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
+  state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own
+  (migrations excepted: migration 4 backfills `options.frame`), but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
   `lib/orchestrator.ts` routes a Send (`runKind` in `src/shared/options.ts`): text, a yellow Length or Frame pill or
   no version yet → `make` job (fresh Claude Code or Codex process, the model's agent); other yellow pills only →
   `render` job (no agent).

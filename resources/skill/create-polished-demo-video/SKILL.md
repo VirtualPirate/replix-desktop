@@ -50,11 +50,12 @@ Never build them into the page: no audio, no caption drawing or styling, no zoom
 portrait format. The page is always the 1280×800 stage. The frame the app floats in (`options.frame`) is the one
 option that is part of the page: see [Frame](#frame).
 
-When the prompt asks only for something the page must not do (another style, another frame, or one of these render
+When the prompt asks only for something the page must not do (another style, a frame other than `options.frame`, or one of these render
 options: voice, music, captions, format, frame rate, auto zoom), leave `out` unchanged, write one or two plain sentences
 for the user to `reply`, and stop. For another style the reply is exactly: "This demo is a Polished walkthrough, and its
 style can't change. For another style, start a new demo and pick that style."
-For a render option, name the option in the Tools panel that does it; for another frame, Tools › Video › Frame.
+For a render option, name the option in the Tools panel that does it; for a frame other than `options.frame`, Tools › Video › Frame. A frame `changed` lists is not that: the user
+picked it in Tools, so apply it as [Frame](#frame) says, even when the prompt names it too, and never answer it with a reply.
 Asking for more or less motion, emphasis or a different title is not a style change: do it.
 
 What you can do:
@@ -118,10 +119,11 @@ with the window (`#window.bare`). Only `browser` has an address bar; the others 
   skeleton's, `var(--card-pt) 72px var(--card-pb)`; `#window` gets `data-frame="browser"`; and every
   `$('#url').textContent = …` in the engine becomes `setUrl(…)`, with the skeleton's `setUrl` line before the
   first (only `browser` has `#url`). Then apply the frame as usual.
-- **Only `options.frame` sets the frame.** A prompt that asks for a different frame ("put it in a laptop") is like
+- **Only `options.frame` sets the frame.** A prompt that asks for a frame other than `options.frame` ("put it in a laptop") is like
   a render option: the next run applies `options.frame` again, which would undo it. If that is all the prompt
   asks, leave `out` unchanged and `reply` that the frame is picked in Tools › Video › Frame. If it asks for other
   changes too, do those and keep the frame `options.frame` says.
+  A frame `changed` lists was picked in Tools: apply it as above even when the prompt names it too.
 
 ## Report progress
 

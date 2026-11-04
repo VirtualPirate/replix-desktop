@@ -530,11 +530,11 @@ function FrameSection({ o, style, changed, set }: { o: Options; style: Style; ch
               className={cn(
                 "relative flex flex-col gap-xs rounded-sm border p-2xs pb-sm text-left transition-[border-color,background-color] duration-(--rx-dur)",
                 on ? "border-selected-border bg-selected-fill" : "border-border bg-surface-muted",
-                off ? "opacity-40" : !on && "hover:border-border-strong",
+                !off && !on && "hover:border-border-strong",
               )}
             >
-              <FrameSample style="polished" frame={f.id} className="rounded-xs" />
-              <b className="px-2xs text-footnote font-semibold text-text">{f.label}</b>
+              <FrameSample style="polished" frame={f.id} className={cn("rounded-xs", off && "opacity-40")} />
+              <b className={cn("px-2xs text-footnote font-semibold text-text", off && "opacity-40")}>{f.label}</b>
               {off ? <small className="-mt-2xs px-2xs text-caption text-subtle">Not in 9:16</small> : null}
               {on ? (
                 <span aria-hidden="true" className="absolute right-sm top-sm grid size-4.5 place-items-center rounded-pill bg-active text-on-active">

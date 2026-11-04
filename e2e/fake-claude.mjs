@@ -7,6 +7,7 @@
 // (missing: the style's default) isn't the page's data-frame (missing: made before frames, so browser), the page's two
 // marked regions (FRAME:CSS, FRAME:HTML) are replaced by assets/frames/<frame>.html's and data-frame is set. A page
 // without the markers (made before frames) fails the run: the fake doesn't do SKILL.md's conversion of such a page.
+// Its polished scenes are all card scenes, so a fake polished video never shows the window chrome: check data-frame in the page, not pixels.
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
 // `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).

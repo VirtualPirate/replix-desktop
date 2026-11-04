@@ -409,19 +409,24 @@ const run = {
     check("a dropped non-image is refused with a toast", (await thumbs().count()) === 1 && (await page.getByText("Only PNG, JPEG, GIF and WebP images can be added.").count()) === 1);
     const pasted = await files("paste");
     // The save is held for 1.5 s in main (the handler wrapped from the test): with text in the prompt, Send stays off until the picture is in the draft.
+    // _invokeHandlers is a private Electron API (electron 44 in package.json): if it moves, the throw below says so.
     await app.evaluate(({ ipcMain }) => {
-      const real = ipcMain._invokeHandlers.get("files:addImage");
+      const real = ipcMain._invokeHandlers?.get("files:addImage");
+      if (!real) throw new Error("files:addImage handler not found");
       ipcMain._invokeHandlers.set("files:addImage", async (...a) => (await new Promise((r) => setTimeout(r, 1500)), real(...a)));
       globalThis.__realAddImage = real;
     });
-    await composer().fill("Use this one");
-    await composer().evaluate((el, dt) => el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })), pasted);
-    await sleep(300);
-    check("Send stays off while an image is still saving", (await thumbs().count()) === 1 && (await sendButton().isDisabled()));
-    await until(async () => (await thumbs().count()) === 2, { timeout: 5000, what: "pasted image" }).catch(() => {});
-    check("a pasted image is added too", (await thumbs().count()) === 2);
-    check("Send turns on once the image is saved", await sendButton().isEnabled());
-    await app.evaluate(({ ipcMain }) => ipcMain._invokeHandlers.set("files:addImage", globalThis.__realAddImage));
+    try {
+      await composer().fill("Use this one");
+      await composer().evaluate((el, dt) => el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })), pasted);
+      await sleep(300);
+      check("Send stays off while an image is still saving", (await thumbs().count()) === 1 && (await sendButton().isDisabled()));
+      await until(async () => (await thumbs().count()) === 2, { timeout: 5000, what: "pasted image" }).catch(() => {});
+      check("a pasted image is added too", (await thumbs().count()) === 2);
+      check("Send turns on once the image is saved", await sendButton().isEnabled());
+    } finally {
+      await app.evaluate(({ ipcMain }) => ipcMain._invokeHandlers.set("files:addImage", globalThis.__realAddImage));
+    }
     await composer().fill("");
     await page.getByRole("button", { name: "Remove reference image 2" }).click();
     check("Remove takes an image out of the draft", (await thumbs().count()) === 1);
@@ -1202,6 +1207,7 @@ const run = {
       JSON.stringify({ prompt: r?.job?.prompt, changed: r?.job?.changed, frame: r?.frame }));
     const v2 = readFileSync(latest(d).html, "utf8");
     check("v2's index.html has data-frame=\"window\" on #window and the window frame's blocks", /<div id="window"[^>]* data-frame="window"/.test(v2) && v2.includes("/* FRAME:CSS BEGIN (window) */") && v2.includes("<!-- FRAME:HTML BEGIN (window) -->") && (v2.match(/ data-frame="/g) ?? []).length === 1);
+    check("v2's page no longer holds the browser blocks (the swap replaces, it doesn't append)", !v2.includes("FRAME:CSS BEGIN (browser)") && !v2.includes("FRAME:HTML BEGIN (browser)"));
     const vs = existsSync(latest(d).video) ? ffprobe(latest(d).video).streams.find((s) => s.codec_type === "video") : {};
     check("v2's mp4 is 1920×1080", vs.width === 1920 && vs.height === 1080, `${latest(d).video} ${vs.width}×${vs.height}`);
 
