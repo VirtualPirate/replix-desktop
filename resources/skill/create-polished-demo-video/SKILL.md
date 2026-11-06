@@ -83,8 +83,8 @@ option that changes the page. Missing or unknown (an older job): this style's de
 
 | Frame | What floats on the backdrop | `#viewport` | At stage |
 |---|---|---|---|
-| `none` | the app alone, rounded, 1152×728 at (64, 36) | 1152×728 | (64, 36) |
-| `browser` (skeleton default) | the same window with a 44px bar: traffic lights and an address bar (`URLS`) | 1152×684 | (64, 80) |
+| `none` | nothing: the app fills the whole stage, edge to edge, and there is no backdrop | 1280×800 | (0, 0) |
+| `browser` (skeleton default) | a rounded 1152×728 window at (64, 36) with a 44px bar: traffic lights and an address bar (`URLS`) | 1152×684 | (64, 80) |
 | `window` | the same window with a 32px title bar: traffic lights, the product name centred, no address bar | 1152×696 | (64, 68) |
 | `laptop` | a laptop (bezel, notch, base) centred | 1024×640 | (128, 69) |
 
@@ -97,8 +97,9 @@ block (`/* FRAME:CSS BEGIN … */` to `/* FRAME:CSS END */`, in `<style>`) and a
 each region in `out`, from its BEGIN line to its END line inclusive, with the same block from the frame file, and
 set `data-frame` on `#window` to the frame's name. Do not edit inside the regions, and write no size, position,
 bar or bezel for `#window` or `#viewport` anywhere else: the engine reads `#viewport`'s rect and works in every
-frame. The title and outro still play on the bare backdrop in every frame: the engine hides the bar or bezel
-with the window (`#window.bare`). Only `browser` has an address bar; the others ignore `URLS`.
+frame. The title and outro still play on the bare backdrop in every frame but `none`, which has no backdrop: there
+they play on the app's `--background` in its `--foreground`, `--muted-foreground` and `--brand` (the `none` block
+sets the `--bd-*` tokens to those). The engine hides the bar or bezel with the window (`#window.bare`). Only `browser` has an address bar; the others ignore `URLS`.
 
 - **v1.** Read `options.frame` (missing: `browser`). If it differs from the skeleton's (`data-frame` on
   `#window` in `out`), apply it **before** you transcribe any screen, and transcribe at that frame's `#viewport`
@@ -204,7 +205,7 @@ First apply the [frame](#frame) if `options.frame` is not the skeleton's, so eve
 
 ## Title and outro
 
-Both are `.card-scene` sections: they play on the backdrop, without the window (in any frame). The engine builds them
+Both are `.card-scene` sections: they play on the backdrop (in `none`, the app's `--background`), without the window, in any frame. The engine builds them
 in on entry (logo pops, name wipes in, headline rises word by word, the rest fades up) and hides the pointer.
 
 - **Title** (`data-scene="0"`): the `.lockup` (`data-mark` + `data-name`, filled from `PRODUCT`), an `h1`
@@ -390,7 +391,7 @@ Finish with one short line: what the video shows and how long it is.
 ## Conventions
 
 - **Stage is a fixed 1280×800** with the backdrop. The app area (`#viewport`) depends on the [frame](#frame):
-  1152×728 at stage (64, 36) (`none`), 1152×684 at (64, 80) (`browser`, the default), 1152×696 at (64, 68)
+  1280×800 at stage (0, 0) (`none`, the whole stage), 1152×684 at (64, 80) (`browser`, the default), 1152×696 at (64, 68)
   (`window`) or 1024×640 at (128, 69) (`laptop`). Transcribe the app as it renders at that width (its
   breakpoints apply). The skeleton ships a 48px topbar and a 240px sidebar — measure the real shell and change
   them if it differs. Content longer than the fold scrolls, same as the app. Never move or resize the window.
@@ -429,7 +430,7 @@ Finish with one short line: what the video shows and how long it is.
 - **Render cost.** Every frame is rendered: no `backdrop-filter`, `filter: blur()` or big `box-shadow` blurs on
   large areas you add, no per-frame layout loops. The engine's layers are already budgeted.
 - **Captions cover part of the frame.** In 16:9 the stage fills the height, so a bottom caption sits over its
-  lower edge: the stage's bottom 120px (stage y 680 and below: `#viewport` y 644 in `none`, 600 in `browser`, 612 in `window`, 611 in `laptop`). Keep what a step is about and
+  lower edge: the stage's bottom 120px (stage y 680 and below: `#viewport` y 680 in `none`, 600 in `browser`, 612 in `window`, 611 in `laptop`). Keep what a step is about and
   its callout out of it while its caption is up, and check it in the stills. Any other text there
   (a placeholder, hint, footer or input) collides with the caption too: while a caption is up, move or trim it, or
   keep it empty. A toast or banner the real app

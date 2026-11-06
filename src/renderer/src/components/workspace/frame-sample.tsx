@@ -49,8 +49,8 @@ const App = () => (
 );
 
 function Window({ style, frame }: { style: Style; frame: Exclude<Frame, "laptop"> }) {
-  const polished = style === "polished";
-  const box: CSSProperties = polished
+  // Polished floats its framed window on the backdrop; None fills the video in every style.
+  const box: CSSProperties = style === "polished" && frame !== "none"
     ? { left: 32, right: 32, top: 18, bottom: 18, borderRadius: 10, boxShadow: "0 0 0 1px rgb(255 255 255 / 0.1), 0 22px 45px -15px rgb(0 0 0 / 0.7)" }
     : { inset: 0 };
   return (
