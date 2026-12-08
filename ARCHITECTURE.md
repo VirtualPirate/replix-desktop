@@ -399,7 +399,7 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
   Kokoro clip per caption at its start (sped up ≤ 1.35× or trimmed to fit before the next caption; its length is
   read from the wav header), the music bed with ducking under the voice, click sounds and the page's `sfx` cues; mixed and muxed. Voice is
   normalised to -16 LUFS (measured per render); music to -18 LUFS alone / -22 under the voice from the per-track
-  loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes), or a user track's,
+  loudness stored in `TRACKS` (`render/audio.ts`; measure again with ebur128 when a track changes, and set the same value in `TRACKS` in `src/shared/options.ts`, which sets the Audio tab's preview level), or a user track's,
   measured when it was added (`--music-lufs`).
 - Render windows load only local files, data/blob URLs and Google Fonts; the network is otherwise blocked.
 

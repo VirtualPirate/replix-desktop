@@ -140,7 +140,8 @@ async function launch(extra = {}, dir = userData) {
   await sleep(1000);
 }
 /** This checkout's live processes whose command line has `pattern` (ps, not pgrep: macOS's pgrep prints no command lines). */
-const procs = (pattern) => spawnSync("ps", ["-A", "-ww", "-o", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(pattern) && l.includes(desktop));
+// Lines under `${desktop}/.claude/worktrees/` are other sessions' e2e runs in worktrees of this checkout, not this run's.
+const procs = (pattern) => spawnSync("ps", ["-A", "-ww", "-o", "pid=,args="], { encoding: "utf8" }).stdout.split("\n").filter((l) => l.includes(pattern) && l.includes(desktop) && !l.includes(`${desktop}/.claude/worktrees/`));
 async function close() {
   await app.close();
   await sleep(1500);
@@ -311,8 +312,8 @@ const run = {
     check("while making v1: the model menu is off", await modelButton().isDisabled());
     check("while making v1: the effort menu is off", await effortButton().isDisabled());
     check("while making v1: preview says Making v1…", /Making v1/.test(await preview().innerText()));
-    check("while making v1: the preview says about 20 minutes and to keep Replix open", (await preview().innerText()).includes("About 20 minutes. Keep Replix open."));
-    check("while making v1: the run card says it takes about 20 minutes", (await chat().innerText()).includes("Takes about 20 minutes. Keep Replix open until it's done."));
+    check("while making v1: the preview says about 20 minutes and to keep this window open", (await preview().innerText()).includes("About 20 minutes. Keep this window open."));
+    check("while making v1: the run card says it takes about 20 minutes", (await chat().innerText()).includes("Takes about 20 minutes. Keep this window open until it's done."));
     check("Send cleared the yellow pills", !(await yellow("Music")));
     // Tools stay editable during a run.
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Maya (energetic)" });
@@ -510,7 +511,8 @@ const run = {
     await sleep(300);
     await shot("14a-music-empty");
     const text = await page.locator("main").innerText();
-    check("Music page: nothing of yours yet, Add your own music; the library's 15 tracks", /Add your own music/.test(text) && ["Advertising marketing", "Presentation", "Inspiration", "Corporate time", "Technology", "Bright start", "Pulse", "Digital technology", "Corporate ambient", "Medical tech", "Soft focus", "Calm drive", "Traveling", "Down under", "Interview"].every((t) => text.includes(t)), text.replace(/\s+/g, " ").slice(0, 200));
+    const libraryTracks = ["Advertising marketing", "Presentation", "Inspiration", "Corporate time", "Technology", "Bright start", "Pulse", "Digital technology", "Corporate ambient", "Medical tech", "Soft focus", "Calm drive", "Traveling", "Down under", "Interview"];
+    check("Music page: nothing of yours yet, Add your own music; the library's 15 tracks", /Add your own music/.test(text) && libraryTracks.every((t) => text.includes(t)), "missing: " + libraryTracks.filter((t) => !text.includes(t)).join(", "));
     await addFile(long);
     await until(async () => (await row("brand-theme").count()) === 1, { timeout: 30_000, what: "the added track's row" }).catch(() => {});
     check("an added track is a row of Yours, 0:12 long", (await row("brand-theme").count()) === 1 && /0:12/.test(await row("brand-theme").innerText()), await row("brand-theme").innerText().catch(() => "no row"));

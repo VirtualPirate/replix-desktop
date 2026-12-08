@@ -19,7 +19,7 @@ setting (voice, music, caption style, format, frame rate, auto zoom) and Replix 
 agent. When a version is right, download it.
 
 - Captions in 10 styles, or your own font, weight, fill, color, size and position
-- 4 voices (Kokoro TTS, runs on your computer) and 4 music tracks
+- 4 voices (Kokoro TTS, runs on your computer) and 15 music tracks
 - 16:9, 9:16 or 1:1, at 30 or 60 fps
 - Runs on your own Claude Code or Codex, with your choice of model and effort; no Replix account
 

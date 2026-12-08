@@ -348,7 +348,7 @@ export function Preview({ demo }: { demo: Demo }) {
                   <CircleNotch aria-hidden="true" weight="bold" className="size-3.5 animate-spin" />
                   Making v1…
                 </p>
-                <p className="text-center text-footnote text-subtle">About 20 minutes. Keep Replix open.</p>
+                <p className="text-center text-footnote text-subtle">About 20 minutes. Keep this window open.</p>
                 <StopButton demo={demo} run={making} />
               </div>
             ) : (
