@@ -60,6 +60,8 @@
   /* The style browser. */
   --rx-dialog-lg-w: 1040px;
   --rx-dialog-lg-h: 620px;
+  /* The style browser comparing a style of yours with its video (design/style-from-video A4). */
+  --rx-dialog-compare-h: 700px;
 
   /* Preview background */
   --rx-grid-dot: rgb(255 255 255 / 0.035);

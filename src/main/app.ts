@@ -9,6 +9,7 @@ import { handleRxFile, registerRxFileScheme } from "./files";
 import { registerIpc } from "./ipc";
 import { gcMusic } from "./music";
 import { dbFile } from "./paths";
+import { gcStyles, stopStaleRuns } from "./styles";
 
 const BG = "#0f0f10"; // --rx-bg (src/styles/tokens.css)
 // The style browser's reference videos: YouTube refuses an embed with no Referer (error 153), and a page loaded from
@@ -91,6 +92,12 @@ export function startApp() {
       gcMusic(); // removed tracks no demo picks any more
     } catch (e) {
       console.error("[music]", e);
+    }
+    try {
+      stopStaleRuns(); // no style job survives a quit
+      gcStyles(); // removed styles no demo uses any more
+    } catch (e) {
+      console.error("[styles]", e);
     }
     handleRxFile();
     registerIpc();

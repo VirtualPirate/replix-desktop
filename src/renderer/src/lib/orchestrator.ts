@@ -158,3 +158,41 @@ export async function stopExport(demoId: string, runId: string): Promise<void> {
   st().setStopping(runId, true);
   await api.jobs.cancel(runId).catch((e) => stopFailed(runId, e));
 }
+
+/* ---------------- user styles ---------------- */
+
+const runId = () => Math.random().toString(36).slice(2, 10);
+
+/** Make style: copies the video into Replix (styles.create, which throws the reason a field shows: too long, too
+ *  short, unreadable), then starts pass 1. `error`: why the pass didn't start (the style is listed, failed). */
+export async function makeStyle(input: Parameters<typeof api.styles.create>[0]): Promise<{ id: string; error: string | null }> {
+  let style;
+  try {
+    style = await api.styles.create(input);
+  } catch (e) {
+    throw new Error(reason(e));
+  }
+  st().putStyle(style);
+  return { id: style.id, error: await runStyle(style.id, 1, "") };
+}
+
+/** A pass of a user style: the next one (What's off?), or the same again with the same prompt (Try again). Resolves
+ *  with why it couldn't start, or null; its events then update the row (lib/jobs.ts). */
+export async function runStyle(id: string, pass: number, prompt: string): Promise<string | null> {
+  try {
+    await api.jobs.start("style", { styleId: id, runId: runId(), pass, prompt });
+  } catch (e) {
+    return reason(e);
+  }
+  // Main marked the row making when the job started.
+  await st().loadStyles();
+  return null;
+}
+
+/** Stop on a style being made: it ends stopped (lib/jobs.ts). Once per run; a failed stop says why. */
+export async function stopStyle(id: string): Promise<void> {
+  const run = st().userStyles.find((s) => s.id === id)?.run;
+  if (run?.state !== "making" || st().stopping.includes(run.runId)) return;
+  st().setStopping(run.runId, true);
+  await api.jobs.cancel(run.runId).catch((e) => stopFailed(run.runId, e));
+}

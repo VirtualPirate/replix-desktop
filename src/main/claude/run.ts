@@ -1,6 +1,6 @@
 // Runs the Claude Code CLI headlessly (`claude -p … --output-format stream-json`) with the
 // skill's permissions and resolves when it finished successfully. Every make job with a Claude model goes
-// through here (a Codex model: codex.ts, on the same spawnAgent).
+// through here (a Codex model: codex.ts, on the same spawnAgent), and every style job.
 import { spawn } from "node:child_process";
 import { trackGroup } from "../children";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -23,8 +23,8 @@ export type RunOptions = {
   /** Raw stream + stderr go here (overwritten). */
   logFile: string;
   signal?: AbortSignal;
-  /** The user's repo: readable, never writable. */
-  folder: string;
+  /** The user's repo: readable, never writable. None (a style job): no --add-dir, no deny rules. */
+  folder?: string;
   /** Bash command prefixes allowed besides `ls` and `wc`. */
   bash: string[];
 };
@@ -57,11 +57,15 @@ function buildArgs(o: RunOptions): string[] {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
     "--setting-sources", "project,local", "--strict-mcp-config", "--permission-prompts", "none",
     "--model", process.env.REPLIX_MODEL || o.model, "--effort", o.effort];
-  // Read anywhere; write only inside cwd. `//` = absolute path in permission rules.
+  // Read anywhere; write only inside cwd (acceptEdits' rules). `//` = absolute path in permission rules.
   // Bash is limited to exact command prefixes (no bare `node`, no `cp`): a prompt injection in the
   // user's repo must not get arbitrary code execution or a way to overwrite the user's files.
-  const folder = "//" + o.folder.replace(/^\/+/, "").replace(/\/+$/, "");
   const allow = ["Read", "Glob", "Grep", "Write", "Edit", "Task", "Agent", "TodoWrite", ...["ls", "wc", ...o.bash].map((c) => `Bash(${c} *)`)];
+  if (!o.folder) {
+    args.push("--permission-mode", "acceptEdits", "--allowedTools", allow.join(","));
+    return args;
+  }
+  const folder = "//" + o.folder.replace(/^\/+/, "").replace(/\/+$/, "");
   const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(${folder}/**)`);
   args.push("--permission-mode", "acceptEdits", "--add-dir", o.folder, "--allowedTools", allow.join(","),
     "--settings", JSON.stringify({ permissions: { deny } }));

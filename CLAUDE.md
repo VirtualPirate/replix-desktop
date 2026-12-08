@@ -42,7 +42,8 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 `--fake` (`e2e/fake-claude.mjs` and `fake-codex.mjs`, seconds, free) for UI regressions. `--real` calls the real
 `claude` and `codex` (minutes and real money per version: ask first) against `--target` (default
 `/home/artaza-sameen/replix-demo-target`); one of the two is required. Phases can be re-run on the same
-`--user-data`. Add `--app dist/linux-unpacked/replix` to test a packaged build. Testing env hooks (`REPLIX_E2E`,
+`--user-data`. The `userstyle` phase makes a style from a generated test video (`REPLIX_PICK_VIDEO`; fake-claude
+answers `/write-video-style` as the writer). Add `--app dist/linux-unpacked/replix` to test a packaged build. Testing env hooks (`REPLIX_E2E`,
 `REPLIX_USER_DATA`, `REPLIX_CLAUDE_BIN`, `REPLIX_CODEX_BIN`, …) are listed in ARCHITECTURE.md.
 
 ## Architecture in brief
@@ -54,6 +55,8 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 - **Renderer is the single writer of project/demo rows.** The Zustand store (`renderer/src/lib/store.ts`) holds
   state; `lib/db-sync.ts` diffs it and sends changed rows to `db.save`. Main never writes those rows on its own
   (migrations excepted: migration 4 backfills `options.frame`), but a removal in `db.save` deletes that demo's or project's folder (kept while a duplicate still uses its files).
+  The user's tracks (`music.*`) and styles (`styles.*`, style jobs) are the other way round: main writes those rows
+  and the store only lists them (`tracks`, `userStyles`).
   `lib/orchestrator.ts` routes a Send (`runKind` in `src/shared/options.ts`): text, a yellow Length or Frame pill or
   no version yet → `make` job (fresh Claude Code or Codex process, the model's agent); other yellow pills only →
   `render` job (no agent).
@@ -73,6 +76,10 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
   `create-polished-demo-video/` (polished), `create-launch-demo-video/` (launch), `create-spotlight-demo-video/`
   (spotlight), `create-neon-demo-video/` (neon), `create-airy-demo-video/` (airy), `create-aurora-demo-video/` (aurora), `create-halo-demo-video/` (halo), `create-kinetic-demo-video/` (kinetic) and `create-sky-demo-video/` (sky), each with SKILL.md, `assets/skeleton.html` with the playback engine that records `window.__timeline`,
   and `scripts/progress.mjs` (a skeleton's own images, in its `assets/assets/`, seed every v1's `assets/`).
+  An eleventh, `resources/skill/write-video-style/`, is the **writer**: a `style` job runs it
+  (Claude Code only, in `<userData>/styles/<id>/`) on a video the user picked in the style browser and it generates a
+  **user style**, a skill of the same shape (`styles/<id>/pass<N>/skill/create-custom-demo-video`, `skillDir` for an
+  `s-…` id) that make jobs then run like a built-in one (ARCHITECTURE.md › The style job).
   The job's skill alone is copied on every job start into `<userData>/projects/<id>/.claude/skills/` (Claude Code,
   which runs with the project folder as cwd) or `demos/<demoId>/v<N>/work/.agents/skills/` (Codex,
   `main/claude/codex.ts`, which runs in that `work/` folder, all its sandbox can write). The user's repo is read-only

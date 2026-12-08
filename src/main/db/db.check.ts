@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Demo, Project, UserTrack } from "@shared/types";
+import type { Demo, Project, UserStyle, UserTrack } from "@shared/types";
 import { DEFAULT_OPTIONS, FRAMES, checkOptions, frameFits, frameOf, runKind } from "../../shared/options";
-import { closeDb, dropUnusedMusic, getMusic, listMusic, load, migrate, openDb, putMusic, save } from "./index";
+import { closeDb, dropUnusedMusic, dropUnusedStyles, getMusic, getStyle, listMusic, listStyles, load, migrate, openDb, putMusic, putStyle, save } from "./index";
 import { migrations } from "./migrations";
 
 const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -47,6 +47,7 @@ try {
   assert.equal(frameOf(DEFAULT_OPTIONS, "walkthrough"), "none");
   assert.equal(frameOf(DEFAULT_OPTIONS, "polished"), "browser");
   assert.equal(frameOf({ frame: "window" }, "polished"), "window");
+  assert.equal(frameOf(DEFAULT_OPTIONS, "s-a"), "none"); // a user style's skill draws no frame
   assert.ok(!frameFits("laptop", "9:16") && frameFits("laptop", "16:9") && frameFits("browser", "9:16"));
   // A Send makes a page (agent) with text, a yellow Length or Frame, or no version yet; else it renders the latest.
   assert.deepStrictEqual([runKind(false, "", []), runKind(true, "", ["voice"]), runKind(true, "", ["length"]), runKind(true, "", ["frame"]), runKind(true, "tweak", ["voice"])], ["make", "render", "make", "make", "make"]);
@@ -83,6 +84,26 @@ try {
   save({ demos: { upsert: [copy] } });
   assert.deepStrictEqual(dropUnusedMusic(), [b]);
   assert.deepStrictEqual(listMusic().map((t) => t.id), ["u-a"]);
+
+  // Style rows (main writes them): the same, and GC by a demo's style.
+  const style = (id: `s-${string}`, removed = false): UserStyle => ({
+    id, label: `Style ${id}`, short: "Mine", description: "", purpose: "", bestFor: "", length: "", ownCamera: false,
+    reference: { file: join(dir, "styles", id, "reference.mp4"), name: "ref.mp4", duration: 4, width: 320, height: 240, fps: 25 },
+    poster: join(dir, "styles", id, "poster.jpg"), tryOn: { html: "/v1/index.html", options, title: "Launch tour v1" }, pass: 0, proof: null,
+    run: { runId: "r1", pass: 1, prompt: "", state: "making", steps: [{ label: "Reading the video", done: false, detail: "1 of 2" }], startedAt: 5 }, createdAt: 1000, removed,
+  });
+  const [sa, sb, sc] = [style("s-a"), style("s-b", true), style("s-c", true)];
+  for (const s of [sa, sb, sc]) putStyle(s);
+  putStyle({ ...sa, label: "Renamed", run: null, pass: 1 });
+  assert.deepStrictEqual(listStyles(), [{ ...sa, label: "Renamed", run: null, pass: 1 }, sb, sc]);
+  assert.deepStrictEqual(getStyle("s-b"), sb);
+  assert.equal(getStyle("s-x"), null);
+  save({ demos: { upsert: [{ ...copy, style: "s-b" }] } });
+  assert.deepStrictEqual(dropUnusedStyles(), [sc]);
+  assert.deepStrictEqual(load().demos.find((d) => d.id === "d2")?.style, "s-b");
+  save({ demos: { upsert: [copy] } });
+  assert.deepStrictEqual(dropUnusedStyles(), [sb]);
+  assert.deepStrictEqual(listStyles().map((s) => s.id), ["s-a"]);
 
   // A failing batch changes nothing.
   assert.throws(() => save({ projects: { upsert: [{ ...project, name: "Renamed" }] }, demos: { upsert: [{ ...demo, id: "d3", projectId: "missing" }] } }));
@@ -128,15 +149,16 @@ try {
   openDb(old);
   assert.deepStrictEqual(load(), { projects: [], demos: [], settings: { cli: null, codex: null, model: null, effort: null, defaultMusic: null, favoriteStyles: [] } });
   assert.deepStrictEqual(listMusic(), []);
+  assert.deepStrictEqual(listStyles(), []);
   closeDb();
   const upgraded = new DatabaseSync(old);
   assert.equal(userVersion(upgraded), migrations.length);
-  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings"]);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings", "styles"]);
 
   // A failing migration rolls back and leaves user_version alone.
   assert.throws(() => migrate(upgraded, [...migrations, "CREATE TABLE ok (x); THIS IS NOT SQL"]));
   assert.equal(userVersion(upgraded), migrations.length);
-  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings"]);
+  assert.deepStrictEqual(tables(upgraded), ["demos", "music", "projects", "settings", "styles"]);
   upgraded.close();
 
   // Migration 4, on demos saved before frames: a walkthrough or polished one with a version gets "browser" (its pages

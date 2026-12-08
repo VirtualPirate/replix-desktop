@@ -4,7 +4,7 @@ import { rmSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { DbChanges, DbSnapshot } from "@shared/ipc";
-import type { Demo, UserTrack } from "@shared/types";
+import type { Demo, UserStyle, UserTrack } from "@shared/types";
 import { migrations } from "./migrations";
 
 // Loaded at runtime: the bundler's builtin list (from the build machine's Node) may not know node:sqlite.
@@ -100,6 +100,26 @@ export const putMusic = (t: UserTrack) => void conn().prepare("INSERT INTO music
 export function dropUnusedMusic(): UserTrack[] {
   const rows = conn()
     .prepare("DELETE FROM music WHERE json_extract(data, '$.removed') AND NOT EXISTS (SELECT 1 FROM demos WHERE json_extract(demos.data, '$.options.music') = music.id) RETURNING data")
+    .all() as Row[];
+  return rows.map((r) => JSON.parse(r.data));
+}
+
+/* ---------------- styles (main writes these rows: styles:*, style jobs) ---------------- */
+
+/** Every style, removed ones too, in the order made. */
+export const listStyles = (): UserStyle[] => (conn().prepare("SELECT data FROM styles ORDER BY rowid").all() as Row[]).map((r) => JSON.parse(r.data));
+
+export function getStyle(id: string): UserStyle | null {
+  const r = conn().prepare("SELECT data FROM styles WHERE id = ?").get(id) as Row | undefined;
+  return r ? JSON.parse(r.data) : null;
+}
+
+export const putStyle = (s: UserStyle) => void conn().prepare("INSERT INTO styles (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data").run(s.id, JSON.stringify(s));
+
+/** Deletes the rows of removed styles no demo uses (its style) and returns them: their folders go next. */
+export function dropUnusedStyles(): UserStyle[] {
+  const rows = conn()
+    .prepare("DELETE FROM styles WHERE json_extract(data, '$.removed') AND NOT EXISTS (SELECT 1 FROM demos WHERE json_extract(demos.data, '$.style') = styles.id) RETURNING data")
     .all() as Row[];
   return rows.map((r) => JSON.parse(r.data));
 }

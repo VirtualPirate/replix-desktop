@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_FRAME, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, frameFits, frameOf, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
-import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserTrack } from "@shared/types";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_FRAME, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, frameFits, frameOf, isUserStyle, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
+import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserStyle, UserTrack } from "@shared/types";
 import { api } from "./api";
 
 // One store for the whole app. Projects, demos and settings are saved to the
@@ -14,6 +14,9 @@ export type UserMessage = Extract<ChatMessage, { role: "user" }>;
 type ExportCard = Extract<ChatMessage, { role: "export" }>;
 /** A file being added to the user's music (music.add), or one that failed (`error`) until dismissed. Not saved. */
 export type MusicImport = { key: string; name: string; error: string | null };
+/** The style browser while it's open: the demo whose style it picks (null: none can change, e.g. opened from a toast),
+ *  and the rail row and style it opens on (the demo's style and All when left out). Not saved. */
+export type StyleBrowserState = { demoId: string | null; row?: string; selected?: Style };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -42,6 +45,10 @@ type State = {
   defaultMusic: Music | null;
   /** The styles starred in the style browser: at the top of the Style menu. */
   favoriteStyles: Style[];
+  /** The user's styles (styles.list; main saves them and their style jobs' state), removed ones too: a demo may still use one. */
+  userStyles: UserStyle[];
+  /** The style browser, mounted at app level (app-shell.tsx) so a toast can open it. */
+  styleBrowser: StyleBrowserState | null;
   /** What a detect found. Neither (Settings › Check again): the setup gate shows again. */
   connectCli: (found: Record<Agent, Cli | null>) => void;
 
@@ -98,6 +105,18 @@ type State = {
   removeMusic: (id: Id) => Promise<void>;
   setDefaultMusic: (music: Music) => void;
   toggleFavoriteStyle: (style: Style) => void;
+
+  // The user's styles (main writes the rows; these call it and keep the store in step)
+  openStyleBrowser: (at: StyleBrowserState) => void;
+  closeStyleBrowser: () => void;
+  /** Lists them again (after a create, a job start or a delete). */
+  loadStyles: () => Promise<void>;
+  /** A style job's event, mirrored onto its row while it is that run's: steps, or how it ended. */
+  setStyleRun: (id: string, runId: Id, change: Partial<NonNullable<UserStyle["run"]>>) => void;
+  /** The row as main saved it (a finished pass, a rename). */
+  putStyle: (style: UserStyle) => void;
+  renameStyle: (id: string, label: string, short: string) => Promise<void>;
+  removeStyle: (id: string) => Promise<void>;
 };
 
 /** The latest run, version or error card. A run card there is the run in progress. */
@@ -121,12 +140,18 @@ export const defaultMusic = (s: Pick<State, "defaultMusic" | "tracks">): Music =
   return m && (!isUserTrack(m) || s.tracks.some((t) => t.id === m && !t.removed)) ? m : DEFAULT_OPTIONS.music;
 };
 
+/** A user style that can be picked: not deleted, with a finished pass and no pass in progress (or failed) on it. */
+export const styleReady = (s: UserStyle) => !s.removed && s.pass >= 1 && !s.run;
+
+/** About how many minutes a style's pass has left: 40 (a refine: 15) minus the minutes since it started, at least 1. */
+export const minutesLeft = (run: NonNullable<UserStyle["run"]>) => Math.max(1, (run.pass > 1 ? 15 : 40) - Math.floor((Date.now() - run.startedAt) / 60_000));
+
 /** The styles of demos with a version, by their latest version's time, newest first, each once. Ids no longer in
- * STYLES are skipped (styleOf would show them as a second Walkthrough). */
-export const recentStyles = (demos: Demo[]): Style[] => [
+ * STYLES and user styles that aren't ready are skipped (styleOf would show them as a second Walkthrough). */
+export const recentStyles = (demos: Demo[], mine: UserStyle[]): Style[] => [
   ...new Set(
     demos
-      .filter((d) => d.versions.length && STYLES.some((s) => s.id === d.style))
+      .filter((d) => d.versions.length && (isUserStyle(d.style) ? mine.some((s) => s.id === d.style && styleReady(s)) : STYLES.some((s) => s.id === d.style)))
       .sort((a, b) => b.versions.at(-1)!.createdAt - a.versions.at(-1)!.createdAt)
       .map((d) => d.style),
   ),
@@ -136,7 +161,7 @@ export const recentStyles = (demos: Demo[]): Style[] => [
 export const musicName = (m: Music, tracks: UserTrack[]) => (isUserTrack(m) ? (tracks.find((t) => t.id === m)?.name ?? "Removed track") : trackLabel(m));
 
 /** "Error invoking remote method 'music:add': Error: Couldn't read…" → "Couldn't read…" */
-const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+export const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 
 export const pendingRun = (d: Pick<Demo, "chat">) => {
   const c = lastCard(d);
@@ -228,6 +253,8 @@ export const useStore = create<State>()((set, get) => {
     framePicked: [],
     defaultMusic: null,
     favoriteStyles: [],
+    userStyles: [],
+    styleBrowser: null,
     connectCli: (found) => set({ cli: found.claude, codex: found.codex }),
 
     createProject: (folder) => {
@@ -286,7 +313,7 @@ export const useStore = create<State>()((set, get) => {
     },
 
     setStyle: (id, style) =>
-      patch(id, (d) => (d.versions.length || pendingRun(d) || d.style === style ? {} : { style, options: { ...d.options, frame: DEFAULT_FRAME[style] } })),
+      patch(id, (d) => (d.versions.length || pendingRun(d) || d.style === style ? {} : { style, options: { ...d.options, frame: frameOf({}, style) } })),
 
     // Picking the value that's already set isn't an edit.
     setOptions: (id, change, key) => {
@@ -297,7 +324,7 @@ export const useStore = create<State>()((set, get) => {
         const options = { ...d.options, ...change };
         // The Laptop needs a wide video: 9:16 switches to the style's frame, and the pill says so.
         const fellBack = !frameFits(frameOf(options, d.style), options.format);
-        if (fellBack) options.frame = DEFAULT_FRAME[d.style];
+        if (fellBack) options.frame = frameOf({}, d.style);
         const changed = [...new Set<OptionKey>([...d.changed, key, ...(fellBack ? (["frame"] as const) : [])])];
         return { options, changed };
       });
@@ -399,6 +426,25 @@ export const useStore = create<State>()((set, get) => {
 
     toggleFavoriteStyle: (style) =>
       set((s) => ({ favoriteStyles: s.favoriteStyles.includes(style) ? s.favoriteStyles.filter((x) => x !== style) : [...s.favoriteStyles, style] })),
+
+    openStyleBrowser: (at) => set({ styleBrowser: at }),
+    closeStyleBrowser: () => set({ styleBrowser: null }),
+
+    loadStyles: async () => set({ userStyles: await api.styles.list() }),
+
+    setStyleRun: (id, runId, change) =>
+      set((s) => ({ userStyles: s.userStyles.map((x) => (x.id === id && x.run?.runId === runId ? { ...x, run: { ...x.run, ...change } } : x)) })),
+
+    putStyle: (style) => set((s) => ({ userStyles: s.userStyles.some((x) => x.id === style.id) ? s.userStyles.map((x) => (x.id === style.id ? style : x)) : [...s.userStyles, style] })),
+
+    renameStyle: async (id, label, short) => get().putStyle(await api.styles.rename(id, { label, short })),
+
+    removeStyle: async (id) => {
+      await api.styles.remove(id);
+      // Main may have deleted the row too (no demo uses it); a star on it goes.
+      await get().loadStyles();
+      set((s) => ({ favoriteStyles: s.favoriteStyles.filter((x) => x !== id) }));
+    },
   };
 });
 

@@ -1,5 +1,5 @@
 // Exposes window.replix (ReplixApi, src/shared/ipc.ts). Requires only "electron", so it runs sandboxed.
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { Events, type ReplixApi } from "@shared/ipc";
 
 const invoke =
@@ -24,12 +24,21 @@ const api: ReplixApi = {
     addImage: invoke("files:addImage") as ReplixApi["files"]["addImage"],
     // rx-file://local/<absolute path, each segment URL-encoded>
     url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
+    pathOf: (file) => webUtils.getPathForFile(file),
   },
   music: {
     list: invoke("music:list") as ReplixApi["music"]["list"],
     add: invoke("music:add") as ReplixApi["music"]["add"],
     rename: invoke("music:rename") as ReplixApi["music"]["rename"],
     remove: invoke("music:remove") as ReplixApi["music"]["remove"],
+  },
+  styles: {
+    list: invoke("styles:list") as ReplixApi["styles"]["list"],
+    pickVideo: invoke("styles:pickVideo") as ReplixApi["styles"]["pickVideo"],
+    probe: invoke("styles:probe") as ReplixApi["styles"]["probe"],
+    create: invoke("styles:create") as ReplixApi["styles"]["create"],
+    rename: invoke("styles:rename") as ReplixApi["styles"]["rename"],
+    remove: invoke("styles:remove") as ReplixApi["styles"]["remove"],
   },
   verify: {
     status: invoke("verify:status") as ReplixApi["verify"]["status"],

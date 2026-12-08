@@ -6,7 +6,7 @@
 //   npx electron-vite build
 //   node e2e/full-flow.mjs --user-data <dir> --fake [--target <project folder>] [--out <dir>]
 //        [--app dist/linux-unpacked/replix]   (a packaged build instead of out/ via the dev electron)
-//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,narrow,download,account,menus,restart,codex]
+//        [--phases setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,userstyle,narrow,download,account,menus,restart,codex]
 //
 // Phases build on each other (v2 needs v1…) and can be re-entered on the same --user-data. Screenshots and
 // results.json go to --out (default <user-data>/../e2e-out); saves land in <out>/saves (REPLIX_SAVE_DIR).
@@ -78,7 +78,7 @@ await new Promise((r) => verifyApi.listen(0, "127.0.0.1", r));
 verifyApi.unref();
 /** VERIFY_EMAIL_TO_DOWNLOAD as built (src/shared/options.ts): off, Download saves with no dialog. */
 const verifyOn = /VERIFY_EMAIL_TO_DOWNLOAD = true;/.test(readFileSync(join(desktop, "src", "shared", "options.ts"), "utf8"));
-const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,narrow,download,account,menus,restart,codex";
+const ALL = "setup,project,rules,v1,v2,images,pills,music,length,model,fail,stop,style,frame,userstyle,narrow,download,account,menus,restart,codex";
 // --real: the codex phase needs a real Codex and pays for two more versions, so it runs only when asked for.
 const phases = arg("phases", fake ? ALL : ALL.replace(",codex", "")).split(",");
 const PROMPT1 = "Show how to add a task: click New task, type a title, then save it.";
@@ -129,8 +129,8 @@ async function launch(extra = {}, dir = userData) {
     const lines = (partial + d).split("\n");
     partial = lines.pop();
     // Chromium's own noise (GPU/wayland, ALSA on a machine without a sound card) is not ours, nor the model and effort the model phase sends to be rejected,
-    // nor the file the music phase adds that isn't audio; exceptions from main are.
-    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)|'music:add': Error: Couldn't read this file/.test(s)) mainErrors.push(s.trim().slice(0, 400));
+    // nor the file the music phase adds that isn't audio, nor the videos the userstyle phase picks to be refused; exceptions from main are.
+    for (const s of lines) if (/Error|exception|Unhandled/i.test(s) && !/^(\[\d+:\d+\/|ALSA lib )/.test(s) && !/'jobs:start': Error: Invalid (model|effort|style)|'music:add': Error: Couldn't read this file|'styles:(pickVideo|probe|create)': Error: (Couldn't read that file|This video is)/.test(s)) mainErrors.push(s.trim().slice(0, 400));
   });
   page = await app.firstWindow();
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text().slice(0, 300)));
@@ -1260,6 +1260,221 @@ const run = {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await until(async () => !(await db()).demos.some((x) => x.id === id), { what: "the frame demo deleted" });
+    await openDemo();
+  },
+
+  async userstyle() {
+    const d0 = await openDemo();
+    if (!d0.versions.length) throw new Error("no version to try a style on: run the v1 phase first");
+    const ffmpeg = require("ffmpeg-static");
+    // A 4 s test pattern, a 2:10 one (too long), and a text file named .mp4.
+    const clip = (name, secs) => (execFileSync(ffmpeg, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc=duration=${secs}:size=640x360:rate=25`, "-pix_fmt", "yuv420p", join(out, name)]), join(out, name));
+    const good = clip("reference-clip.mp4", 4);
+    const long = clip("too-long-clip.mp4", 130);
+    const junk = join(out, "not-a-video.mp4");
+    writeFileSync(junk, "this is not a video");
+    // Main reads REPLIX_PICK_VIDEO on each Choose video.
+    const pickVideo = (p) => app.evaluate((_, path) => void (process.env.REPLIX_PICK_VIDEO = path), p);
+    const projectPage = async () => {
+      await page.evaluate((h) => (location.hash = h), `#/p/${d0.projectId}`);
+      await sleep(600);
+    };
+    const newDemo = async () => {
+      await projectPage();
+      const ids = new Set((await db()).demos.map((x) => x.id));
+      await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
+      await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !ids.has(page.url().split("/").pop()), { what: "a new demo" });
+      await sleep(500);
+      return page.url().split("/").pop();
+    };
+    const browser = () => page.locator("dialog[open]").filter({ has: page.getByRole("heading", { name: /^(Choose a style|Make a style from a video)$/ }) });
+    const rail = (name) => browser().getByRole("button", { name: new RegExp(`^${name}\\s+\\d+$`) });
+    const railCount = async (name) => Number((await rail(name).innerText()).match(/(\d+)\s*$/)?.[1]);
+    const grid = () => browser().getByRole("radiogroup", { name: "Styles" });
+    const makeButton = () => browser().getByRole("button", { name: "Make style", exact: true });
+    const field = () => browser().getByRole("form", { name: "Make a style from a video" });
+    const styles = () => page.evaluate(() => window.replix.styles.list());
+    const mine = async () => (await styles()).filter((s) => !s.removed);
+    const toast = () => page.locator("[data-toast]");
+    const browse = async () => {
+      await chat().getByRole("button", { name: /^Browse all \d+ styles$/ }).click();
+      await browser().waitFor();
+    };
+    const NAME = "Test editorial launch";
+
+    // 1: A1, Yours empty: the add tile only, the lead line; the add tile is last in All.
+    const demoId = await newDemo();
+    await browse();
+    await rail("Yours").click();
+    await shot("27-userstyle-yours-empty");
+    check("A1: Yours 0 holds only the add tile and the lead line",
+      (await railCount("Yours")) === 0 && (await grid().getByRole("radio").count()) === 0 && (await grid().getByRole("button", { name: /^Make a style from a video/ }).count()) === 1
+        && (await browser().innerText()).includes("Have a video you want yours to look like? Replix reads it frame by frame and turns its motion into a style for your screens."));
+    await rail("All").click();
+    // The built-in styles (STYLES): every count below is these plus the ready user styles.
+    const builtin = await railCount("All");
+    check(`A1: the add tile is last in All, after the ${builtin} built-in styles`, builtin >= 10 && (await grid().getByRole("radio").count()) === builtin
+      && (await grid().locator(":scope > button").last().innerText()).includes("Make a style from a video"));
+
+    // 2: A2, A2′: the form; a video that's too long, a file that isn't one, then a good one.
+    await grid().getByRole("button", { name: /^Make a style from a video/ }).click();
+    await browser().getByRole("heading", { name: "Make a style from a video" }).waitFor();
+    const formText = await browser().innerText();
+    check("A2′ empty: the drop zone, its hint, What happens and the cost; Make style off",
+      /Drop a video, or choose one[\s\S]*Choose video[\s\S]*mp4, mov or webm, up to 2 minutes\./.test(formText) && /What happens[\s\S]*About 30–45 min\. Runs with Claude Code \(Opus 5\.5\)/.test(formText) && (await makeButton().isDisabled()), formText.replace(/\n+/g, " | ").slice(0, 300));
+    await pickVideo(long);
+    await browser().getByRole("button", { name: "Choose video" }).click();
+    await until(async () => (await browser().innerText()).includes("This video is 2:10."), { timeout: 15_000, what: "too long" });
+    check("A2′ too long: the file's card and the message; Make style off", (await browser().innerText()).includes("This video is 2:10. Use one up to 2:00, or trim it to the part you like first.") && (await makeButton().isDisabled()));
+    await pickVideo(junk);
+    await browser().getByRole("button", { name: "Change" }).click();
+    await until(async () => (await browser().innerText()).includes("Couldn't read that file as a video."), { timeout: 15_000, what: "unreadable" });
+    check("A2′ not a video: Couldn't read that file as a video. Use an mp4, mov or webm.", (await browser().innerText()).includes("Couldn't read that file as a video. Use an mp4, mov or webm.") && (await makeButton().isDisabled()));
+    await pickVideo(good);
+    await browser().getByRole("button", { name: "Choose video" }).click();
+    await until(async () => (await browser().innerText()).includes("reference-clip.mp4"), { timeout: 15_000, what: "the clip read" });
+    const card = (await browser().innerText()).replace(/\n+/g, " | ");
+    check("A2: the reference's card: name, 0:04 · 640×360 · 25 fps", /reference-clip\.mp4 \| [^|]* · 0:04 · 640×360 · 25 fps/.test(card), card.slice(0, 200));
+    check("A2: 1 agent for a 4 s video", card.includes("1 agent reads it, plus look and sound"));
+    await browser().getByRole("textbox", { name: "Name", exact: true }).fill(NAME);
+    check("A2: Short name follows the name's first word", (await browser().getByRole("textbox", { name: /^Short name/ }).inputValue()) === "Test");
+    const tryOn = browser().getByRole("combobox", { name: "Try it on" });
+    const v = d0.versions.at(-1);
+    check("A2: Try it on lists versions newest first as <Project> › <demo> · v<N>", / › [^\n]+ · v\d+/.test(await tryOn.locator("option").first().innerText()), await tryOn.locator("option").first().innerText());
+    // The main demo's latest version: its html is what the style is tried on.
+    const opts = await tryOn.locator("option").allInnerTexts();
+    const want = opts.findIndex((o) => o.endsWith(` › ${d0.name} · v${v.number}`));
+    await tryOn.selectOption(String(want));
+    check("A2: Make style is on", await makeButton().isEnabled());
+    await shot("28-userstyle-form");
+
+    // 3: Make style with a writer that fails once (A5), Try again, then ready (A4).
+    writeFileSync(failOnce, "");
+    let n = runs().length;
+    await makeButton().click();
+    await browser().getByRole("heading", { name: "Choose a style" }).waitFor();
+    check("A3: back on the grid, Yours selected, its card selected", (await rail("Yours").getAttribute("aria-current")) === "true"
+      && /^Test editorial launch, (making|failed)$/.test((await grid().getByRole("radio", { checked: true }).getAttribute("aria-label")) ?? ""));
+    const s0 = await until(async () => (await mine()).find((s) => s.label === NAME), { timeout: 10_000, what: "the style row" });
+    const r = await until(async () => runs().length > n && runs().at(-1), { timeout: 15_000, what: "the writer's run" });
+    check("the writer runs: /write-video-style <job.json>, pass 1, no prompt, tried on that version", r.prompt.startsWith("/write-video-style ") && r.skill === "write-video-style" && r.job?.pass === 1 && r.job.prompt === "" && r.job.tryOn?.html === v.html && r.job.name === NAME && r.job.short === "Test", r.prompt);
+    const failed = await until(async () => (await mine()).find((s) => s.id === s0.id && s.run?.state === "failed"), { timeout: 60_000, what: "the failed pass" });
+    await sleep(500);
+    await shot("29-userstyle-failed");
+    const a5 = await browser().innerText();
+    check("A5: the failed step with the error under it; Delete and Try again", a5.includes(failed.run.error) && /Trying it on [^\n]+ v\d+/.test(a5) && (await browser().getByRole("button", { name: "Try again" }).count()) === 1 && (await browser().getByRole("button", { name: "Delete", exact: true }).count()) === 1, failed.run.error);
+    n = runs().length;
+    await browser().getByRole("button", { name: "Try again" }).click();
+    const done = await until(async () => (await mine()).find((s) => s.id === s0.id && s.pass === 1 && !s.run), { timeout: 3 * 60_000, every: 700, what: "the style ready" });
+    check("Try again re-runs pass 1, with the same prompt", runs().length === n + 1 && runs().at(-1).job?.pass === 1 && runs().at(-1).job.prompt === "");
+    check("the ready row: style.json's fields, its proof", done.purpose === "Launch" && done.length === "20–30 s" && done.ownCamera === true && done.description === "Bold headlines over your screens." && existsSync(done.proof ?? ""), JSON.stringify({ ...done, run: null, tryOn: null }).slice(0, 200));
+    await sleep(500);
+    const ready = grid().getByRole("radio", { name: NAME, exact: true });
+    await shot("30-userstyle-ready");
+    check("A4: the card reads Launch · 20–30 s, its picture the video's poster", (await ready.innerText()).includes("Launch · 20–30 s") && /poster\.jpg$/.test(decodeURIComponent((await ready.locator("img").getAttribute("src")) ?? "")));
+    check(`A4: Yours 1, All ${builtin + 1}, Search ${builtin + 1} styles`, (await railCount("Yours")) === 1 && (await railCount("All")) === builtin + 1 && (await browser().getByRole("searchbox").getAttribute("placeholder")) === `Search ${builtin + 1} styles`);
+    const a4 = await browser().innerText();
+    check("A4: the reference and your screens, From the file, What's off?", /Reference[\s\S]*Your screens/.test(a4) && a4.includes("reference-clip.mp4") && (await browser().locator("video").count()) === 2 && (await browser().getByRole("textbox", { name: /^What's off/ }).count()) === 1);
+    await browser().getByRole("button", { name: "Play", exact: true }).click();
+    await sleep(1200);
+    const times = await browser().locator("video").evaluateAll((els) => els.map((el) => el.currentTime));
+    check("A4: one Play plays both", times.every((t) => t > 0.3), times.join());
+    await browser().getByRole("button", { name: "Pause", exact: true }).click();
+
+    // 4: Use this style, then a v1 made with it (the generated skill).
+    await browser().getByRole("button", { name: "Use this style" }).click();
+    check("Use this style sets it: Style: Test", (await styleButton().getAttribute("aria-label")) === "Style: Test" && (await db()).demos.find((x) => x.id === demoId)?.style === s0.id);
+    await styleButton().click();
+    check(`the Style menu lists it (Browse all ${builtin + 1} styles…)`, (await page.getByRole("menuitemradio", { name: new RegExp(`^${NAME}`) }).count()) === 1 && (await page.getByRole("menuitem", { name: new RegExp(`^Browse all ${builtin + 1} styles…`) }).count()) === 1);
+    await page.keyboard.press("Escape");
+    n = runs().length;
+    await composer().fill(PROMPT1);
+    await sendButton().click();
+    const mv = await until(async () => runs().length > n && runs().at(-1), { timeout: 15_000, what: "the make run" });
+    check("a v1 with it runs its skill: /create-custom-demo-video, job.style its id", mv.prompt.startsWith("/create-custom-demo-video ") && mv.skill === "create-custom-demo-video" && mv.job?.style === s0.id, mv.prompt);
+    const made = await until(async () => {
+      const x = (await db()).demos.find((y) => y.id === demoId);
+      return x && !(await jobsRunning()) && x.chat.at(-1)?.role !== "run" && x;
+    }, { timeout: 3 * 60_000, every: 700, what: "v1 with the style" });
+    await sleep(500);
+    check("v1 is made with it, the Test tag", made.versions.length === 1 && /\sTest$/.test((await chat().locator("p").filter({ hasText: /^v1 · / }).innerText()).trim()), made.chat.at(-1)?.text ?? "");
+    await pill("Format").click();
+    await sleep(500);
+    check("its Video tab: This style moves its own camera., no Auto zoom switch, no Frame section (a user style draws no frame)", (await tools().getByRole("switch", { name: "Auto zoom" }).count()) === 0 && (await tools().innerText()).includes("This style moves its own camera.")
+      && (await tools().getByRole("radiogroup", { name: "Frame", exact: true }).count()) === 0 && (await pillText("Frame")) === "Frame None");
+
+    // 5: from another draft: Rename, then a refine that hangs: the sticky toast while closed, Show, Stop, Try again.
+    const otherId = await newDemo();
+    await browse();
+    await rail("Yours").click();
+    await grid().getByRole("radio", { name: NAME, exact: true }).click();
+    await browser().getByRole("button", { name: `${NAME} options` }).click();
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    const rename = page.getByRole("dialog", { name: "Rename style" });
+    await rename.getByRole("textbox", { name: "Name", exact: true }).fill("Renamed launch");
+    await rename.getByRole("textbox", { name: "Short name" }).fill("Renamed");
+    await rename.getByRole("button", { name: "Save" }).click();
+    const RENAMED = "Renamed launch";
+    check("Rename saves the name and the short name", await until(async () => (await mine()).find((s) => s.id === s0.id && s.label === RENAMED && s.short === "Renamed"), { timeout: 5000 }).then(() => true, () => false)
+      && (await grid().getByRole("radio", { name: RENAMED, exact: true }).count()) === 1);
+    writeFileSync(hangOnce, "");
+    n = runs().length;
+    const prompt = "Headlines build slower than the reference.";
+    await browser().getByRole("textbox", { name: /^What's off/ }).fill(prompt);
+    await browser().getByRole("textbox", { name: /^What's off/ }).press("Enter");
+    await until(async () => (await browser().innerText()).includes("Reading the video"), { timeout: 15_000, what: "the refine's steps" });
+    await sleep(400);
+    await shot("31-userstyle-making");
+    const a3 = await browser().innerText();
+    check("A3: the making card, From the file, the steps, Stop", /Making · about 15 min left/.test(a3) && a3.includes("From reference-clip.mp4, 0:04.") && /Cut into 100 frames[\s\S]*Reading the video[\s\S]*Building the engine/.test(a3) && (await browser().getByRole("button", { name: "Stop", exact: true }).count()) === 1, a3.replace(/\n+/g, " | ").slice(0, 300));
+    const rr = runs().at(-1);
+    check("the refine is pass 2 with the prompt, from pass 1", runs().length === n + 1 && rr.job?.pass === 2 && rr.job.prompt === prompt && /pass1$/.test(rr.job.previous ?? ""));
+    await browser().getByRole("button", { name: "Close", exact: true }).first().click();
+    const sticky = await until(async () => /Making “Renamed launch” · about 15 min/.test(await toast().innerText()) && toast().innerText(), { timeout: 5000, what: "the sticky toast" }).catch(() => "");
+    await shot("32-userstyle-toast");
+    check("closed while it runs: the sticky toast with Show", !!sticky && (await toast().getByRole("button", { name: "Show" }).count()) === 1, sticky);
+    await sleep(5500);
+    check("the sticky toast stays", /Making “Renamed launch”/.test(await toast().innerText()));
+    await toast().getByRole("button", { name: "Show" }).click();
+    await browser().waitFor();
+    check("Show opens the browser on Yours with the style selected",
+      (await rail("Yours").getAttribute("aria-current")) === "true" && /^Renamed launch, making$/.test((await grid().getByRole("radio", { checked: true }).getAttribute("aria-label")) ?? ""));
+    // After its exit animation.
+    check("the toast goes while the browser is open", await until(async () => !/Making/.test(await toast().innerText()), { timeout: 3000 }).then(() => true, () => false));
+    await browser().getByRole("button", { name: "Stop", exact: true }).click();
+    await until(async () => (await mine()).find((s) => s.id === s0.id && s.run?.state === "stopped"), { timeout: 30_000, what: "stopped" });
+    await sleep(400);
+    check("A5 stopped: Stopped. under the step, Try again", (await browser().innerText()).includes("Stopped.") && (await browser().getByRole("button", { name: "Try again" }).count()) === 1);
+    n = runs().length;
+    await browser().getByRole("button", { name: "Try again" }).click();
+    const refined = await until(async () => (await mine()).find((s) => s.id === s0.id && s.pass === 2 && !s.run), { timeout: 3 * 60_000, every: 700, what: "pass 2" });
+    check("Try again re-runs pass 2 with the same prompt; only pass 2 is kept", runs().at(-1).job?.pass === 2 && runs().at(-1).job.prompt === prompt
+      && readdirSync(join(userData, "styles", s0.id)).filter((f) => /^pass\d+$/.test(f)).join() === "pass2" && !!refined.proof);
+
+    // 6: Delete style: the dialog, then the demo made with it shows Deleted style.
+    await browser().getByRole("button", { name: `${RENAMED} options` }).click();
+    await page.getByRole("menuitem", { name: "Delete style" }).click();
+    const del = page.getByRole("dialog", { name: `Delete ${RENAMED}?` });
+    check("Delete style asks: Demos that use it keep their videos.", (await del.innerText()).includes("Demos that use it keep their videos."));
+    await del.getByRole("button", { name: "Delete" }).click();
+    await until(async () => !(await mine()).length, { timeout: 10_000, what: "the style deleted" });
+    await sleep(400);
+    check(`deleted: Yours 0, All ${builtin}`, (await railCount("Yours")) === 0 && (await railCount("All")) === builtin);
+    check("its row stays (removed) while a demo uses it", (await styles()).some((s) => s.id === s0.id && s.removed));
+    await browser().getByRole("button", { name: "Close", exact: true }).first().click();
+    await projectPage();
+    const demoCard = () => page.locator(`a[href="#/p/${d0.projectId}/d/${demoId}"]`);
+    check("the demo made with it reads Deleted style", /\bv1\s+Deleted style\b/.test(await demoCard().innerText()), (await demoCard().innerText()).replace(/\n+/g, " | "));
+
+    // The project goes back to its one demo; the style's row and folder go at the next GC.
+    for (const id of [demoId, otherId]) {
+      const name = (await db()).demos.find((x) => x.id === id).name;
+      await page.getByRole("main").getByRole("button", { name: `${name} options`, exact: true }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+      await until(async () => !(await db()).demos.some((x) => x.id === id), { what: `${name} deleted` });
+    }
+    await pickVideo("");
     await openDemo();
   },
 

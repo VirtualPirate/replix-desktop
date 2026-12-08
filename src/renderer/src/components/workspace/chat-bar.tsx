@@ -1,8 +1,7 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Lock, Sparkle, SquaresFour, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, FRAMES, IMAGE_TYPES, OPTION_KEYS, SIZES, STYLES, agentModels, agentOf, frameOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, FRAMES, IMAGE_TYPES, OPTION_KEYS, SIZES, agentModels, agentOf, frameOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
@@ -17,7 +16,7 @@ import { Tag } from "@/components/ui/chip";
 import { Segmented, arrowKeys } from "@/components/ui/controls";
 import { Menu } from "@/components/ui/menu";
 import { cn } from "@/components/ui/cn";
-import { StyleBrowser, StyleMenu, StylePicture, styleOf, suggestedStyles } from "./style-picker";
+import { StyleMenu, StylePicture, styleCount, styleOf, suggestedStyles } from "./style-picker";
 
 // The chat, modelled on Claude's: plain assistant text, soft user bubbles
 // with the settings they were sent with, progress (Stop while live), version, error and export cards,
@@ -131,6 +130,7 @@ function StepList({ steps }: { steps: Step[] }) {
 function VersionCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: "version" }> }) {
   const v = demo.versions.find((x) => x.number === m.version);
   const wide = useMedia(WIDE);
+  const mine = useStore((s) => s.userStyles);
   // The first version says where to go next; Tools is on the right only in a wide window.
   const next = demo.versions[0]?.number === m.version ? ` Ask for a change, or change a setting ${wide ? "on the right" : "in Tools"}.` : "";
   return (
@@ -144,7 +144,7 @@ function VersionCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: 
           v{m.version}
           {v ? <span className="tabular font-mono"> · {formatTime(v.duration)} · {v.options.format}</span> : null}{" "}
           {/* Sunken: the card is already surface-muted, Tag's own fill. */}
-          <Tag className="bg-surface-sunken!">{styleOf(demo.style).short}</Tag>
+          <Tag className="bg-surface-sunken!">{styleOf(demo.style, mine).short}</Tag>
         </p>
       </div>
     </div>
@@ -265,6 +265,7 @@ function ExportCard({ demo, m }: { demo: Demo; m: Extract<ChatMessage, { role: "
 }
 
 function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean }) {
+  const mine = useStore((s) => s.userStyles);
   switch (m.role) {
     case "user":
       return (
@@ -290,9 +291,9 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
                   Style
                 </span>
                 <span aria-hidden="true" className="min-w-0 truncate">
-                  {styleOf(m.style).short}
+                  {styleOf(m.style, mine).short}
                 </span>
-                <span className="sr-only">Style: {styleOf(m.style).short}</span>
+                <span className="sr-only">Style: {styleOf(m.style, mine).short}</span>
               </span>
             ) : null}
             {/* A message sent before frames existed has no frame, and no Frame pill. */}
@@ -321,6 +322,7 @@ function Message({ demo, m, last }: { demo: Demo; m: ChatMessage; last: boolean 
 function StyleCards({ demo, onBrowse }: { demo: Demo; onBrowse: () => void }) {
   const setStyle = useStore((s) => s.setStyle);
   const demos = useStore((s) => s.demos);
+  const mine = useStore((s) => s.userStyles);
   return (
     <>
       <div role="radiogroup" aria-label="Style" onKeyDown={arrowKeys} className="flex flex-col gap-sm">
@@ -329,8 +331,8 @@ function StyleCards({ demo, onBrowse }: { demo: Demo; onBrowse: () => void }) {
             Style
           </span>
         ) : null}
-        {suggestedStyles(demo.style, recentStyles(demos)).map((id) => {
-          const s = styleOf(id);
+        {suggestedStyles(demo.style, recentStyles(demos, mine)).map((id) => {
+          const s = styleOf(id, mine);
           const on = s.id === demo.style;
           return (
             <button
@@ -359,7 +361,7 @@ function StyleCards({ demo, onBrowse }: { demo: Demo; onBrowse: () => void }) {
         })}
       </div>
       <Button variant="ghost" icon={<SquaresFour aria-hidden="true" weight="bold" className="size-3.5" />} data-cmd="browse-styles" onClick={onBrowse} className="self-start pl-xs">
-        Browse all {STYLES.length} styles
+        Browse all {styleCount(mine)} styles
       </Button>
     </>
   );
@@ -566,6 +568,7 @@ function Composer({ demo, onPill, attach, onBrowse }: { demo: Demo; onPill: (tab
   const setText = (t: string) => (drafts.set(demo.id, t), setDraft(t));
   const can = !attach.pending && canSend(demo, text, attach.images.length);
   const running = lastCard(demo)?.role === "run";
+  const mine = useStore((s) => s.userStyles);
   const submit = () => {
     if (!can) return;
     send(demo.id, text, attach.images);
@@ -644,8 +647,8 @@ function Composer({ demo, onPill, attach, onBrowse }: { demo: Demo; onPill: (tab
           {demo.versions.length ? (
             <span title="A demo keeps the style of its first version. Start a new demo for another style." className="mr-auto inline-flex h-(--rx-control-lg) items-center gap-2xs pl-sm pr-xs text-subheadline text-muted">
               <Lock aria-hidden="true" weight="bold" className="size-3" />
-              <span aria-hidden="true">{styleOf(demo.style).short}</span>
-              <span className="sr-only">Style: {styleOf(demo.style).short}, locked</span>
+              <span aria-hidden="true">{styleOf(demo.style, mine).short}</span>
+              <span className="sr-only">Style: {styleOf(demo.style, mine).short}, locked</span>
             </span>
           ) : (
             <StyleMenu demo={demo} disabled={running} onBrowse={onBrowse} triggerClassName={cn(barMenuTrigger, "mr-auto")} />
@@ -674,9 +677,9 @@ const hasFiles = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) => void }) {
   const attach = useAttach(demo);
   const [over, setOver] = useState(false);
-  // The style browser: from the thread's Browse button, the Style menu and ⌘/.
-  const [browsing, setBrowsing] = useState(false);
-  const browse = () => setBrowsing(true);
+  // The style browser (app level, app-shell.tsx): from the thread's Browse button, the Style menu and ⌘/.
+  const openStyleBrowser = useStore((s) => s.openStyleBrowser);
+  const browse = () => openStyleBrowser({ demoId: demo.id });
   return (
     // Below `wide` the chat is one of the workspace's panes (full width); from `wide` it's the left column.
     <aside
@@ -704,8 +707,6 @@ export function ChatBar({ demo, onPill }: { demo: Demo; onPill: (tab: ToolsTab) 
           Drop images for {agentOf(modelAgent(demo.model)).name} to use as reference
         </div>
       ) : null}
-      {/* On body: below 1000px a resize can hide the Chat pane, which would hide the open dialog but leave it modal. */}
-      {browsing ? createPortal(<StyleBrowser demo={demo} onClose={() => setBrowsing(false)} />, document.body) : null}
     </aside>
   );
 }

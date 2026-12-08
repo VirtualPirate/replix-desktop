@@ -7,7 +7,7 @@ import { cn } from "./cn";
 // when there's no room). Esc, outside clicks and Tab close it; arrows, Home and
 // End move between items, also from a control under the header (a radio group there keeps Left/Right). Only the
 // items are the menu: with controls, the popover is a dialog that holds them and the menu. An item can start a
-// section (a heading over it) or sit under a divider, with a note above.
+// section (a heading over it) or sit under a divider, with a note above. A disabled item is greyed and skipped.
 export function Menu({
   trigger,
   label,
@@ -40,6 +40,7 @@ export function Menu({
     divider?: boolean;
     note?: string;
     shortcut?: string;
+    disabled?: boolean;
   }[];
   triggerClassName?: string;
   /** Non-interactive content above the items, e.g. a title. */
@@ -63,7 +64,7 @@ export function Menu({
 
   /** Focuses the item `dir` steps from the focused one (wrapping), or the first/last. From a control: the first/last. */
   const moveFocus = (dir: 1 | -1 | "first" | "last") => {
-    const els = [...(pop.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])];
+    const els = [...(pop.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
     const at = els.indexOf(document.activeElement as HTMLElement);
     const i = dir === "first" || (at < 0 && dir === 1) ? 0 : dir === "last" || at < 0 ? els.length - 1 : (at + dir + els.length) % els.length;
     els[i]?.focus();
@@ -96,7 +97,7 @@ export function Menu({
           // The checked item, else the first, else (no items) the first control.
           const l = pop.current;
           if (e.newState === "open")
-            (l?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]") ?? l?.querySelector<HTMLElement>("[role^=menuitem]") ?? l?.querySelector<HTMLElement>("[tabindex='0']"))?.focus();
+            (l?.querySelector<HTMLElement>("[role=menuitemradio][aria-checked=true]:not(:disabled)") ?? l?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? l?.querySelector<HTMLElement>("[tabindex='0']"))?.focus();
         }}
         // Capture: before a control's own arrow keys (arrowKeys skips a handled key).
         onKeyDownCapture={(e) => {
@@ -132,6 +133,7 @@ export function Menu({
                     role={item.checked === undefined ? "menuitem" : "menuitemradio"}
                     aria-checked={item.checked}
                     tabIndex={-1}
+                    disabled={item.disabled}
                     onClick={() => {
                       pop.current?.hidePopover();
                       item.onSelect();
@@ -141,6 +143,7 @@ export function Menu({
                       item.danger ? "text-danger" : "text-text",
                       item.picture ? "py-xs" : item.description && "items-start py-sm",
                       item.checked && !item.picture && "bg-selected-fill",
+                      "disabled:pointer-events-none disabled:opacity-45",
                     )}
                   >
                     {item.picture ?? (item.checked === undefined ? item.icon : <Check aria-hidden="true" weight="bold" className={cn("mt-2xs size-3.5 shrink-0", !item.checked && "opacity-0")} />)}

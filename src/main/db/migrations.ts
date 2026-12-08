@@ -107,4 +107,7 @@ export const migrations: string[] = [
     AND json_type(data, '$.options') = 'object'
     AND json_extract(data, '$.options.frame') IS NULL;
   `,
+  /* 5: the user's styles. `data` is the JSON UserStyle; main writes these rows (styles:*, style jobs), never db.save. */ `
+  CREATE TABLE styles (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+  `,
 ];

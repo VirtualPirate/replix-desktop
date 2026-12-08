@@ -2,7 +2,7 @@
 // The preload script exposes `window.replix: ReplixApi`; every async method
 // is `ipcRenderer.invoke("<namespace>:<method>", input)` and is handled in
 // src/main/ipc. Events flow main → renderer on the channels in `Events`.
-import type { Agent, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, UserTrack } from "./types";
+import type { Agent, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, UserStyle, UserTrack } from "./types";
 
 /* ---------------- db, files ---------------- */
 
@@ -21,6 +21,9 @@ export type DbChanges = {
 };
 
 export type FolderInfo = { path: string; name: string };
+
+/** A video file the user picked or dropped (styles.pickVideo / probe). Seconds, px; `poster`: a 320-wide JPEG data URL. */
+export type VideoInfo = { path: string; name: string; duration: number; width: number; height: number; fps: number; poster: string };
 
 /** The Export… dialog's sizes: the version's mp4, and its 4K file when an earlier export made it. */
 export type ExportInfo = { hdBytes: number; fourK: { path: string; bytes: number } | null };
@@ -63,7 +66,12 @@ export type RenderInput = JobBase & { previous: string };
  *  to `to`, a path files.pickSave returned. `runId` is the export card's id. */
 export type ExportInput = JobBase & { html: string; to: string };
 
-export type JobInputs = { make: MakeInput; render: RenderInput; export: ExportInput };
+/** A pass of a user style: the writer skill builds styles/<styleId>/pass<pass>/ and it is test-rendered. Main reads
+ *  everything else from the row. `pass`: the row's pass + 1 (a retry sends the same pass again). `prompt`: what to
+ *  change, "" for pass 1. Its JobInfo: projectId "", demoId = styleId, version = pass. */
+export type StyleInput = { styleId: string; runId: string; pass: number; prompt: string };
+
+export type JobInputs = { make: MakeInput; render: RenderInput; export: ExportInput; style: StyleInput };
 
 export type RenderResult = { html: string; video: string; thumb: string; frame: string; duration: number; caption: string | null };
 
@@ -74,6 +82,7 @@ export type JobEvent = JobInfo &
     | { type: "steps"; steps: Step[] } // the full list, replaces the previous one
     | { type: "done"; result: RenderResult } // make and render
     | { type: "exported"; path: string } // an export's end: the saved file
+    | { type: "styled"; style: UserStyle } // a style pass's end: the row as saved
     | { type: "error"; message: string }
     | { type: "stopped" } // the user stopped it (jobs.cancel)
   );
@@ -124,6 +133,8 @@ export interface ReplixApi {
     addImage(input: { projectId: string; demoId: string; type: string; data: ArrayBuffer }): Promise<string>;
     /** URL the renderer can use in <img>/<video> for a local file (rx-file:// protocol, synchronous). */
     url(path: string): string;
+    /** A dropped File's absolute path (webUtils.getPathForFile, synchronous; "" when it has none). */
+    pathOf(file: File): string;
   };
   /** The user's own tracks (the Music page). Main writes their rows and files; the renderer never saves them. */
   music: {
@@ -135,6 +146,22 @@ export interface ReplixApi {
     /** Trimmed, 1–120 characters. */
     rename(id: string, name: string): Promise<UserTrack>;
     /** Leaves the library; its file stays while a demo uses it. */
+    remove(id: string): Promise<void>;
+  };
+  /** The user's own styles, made from a video (the style browser's Yours). Main writes their rows and files. */
+  styles: {
+    /** Every style, removed ones too (a demo may still use one), in the order made. */
+    list(): Promise<UserStyle[]>;
+    /** Open dialog for an mp4, mov, webm or m4v (REPLIX_PICK_VIDEO answers it in tests): its probe, or null. */
+    pickVideo(): Promise<VideoInfo | null>;
+    /** Reads a video file (a dropped one: files.pathOf). Throws "Couldn't read that file as a video. …". */
+    probe(path: string): Promise<VideoInfo>;
+    /** Copies the video into Replix and adds the row (pass 0, no run). `tryOn.html`: a version's index.html under
+     *  <userData>. Throws on a video over 2:00 or under 3 s. Then jobs.start("style", …) makes pass 1. */
+    create(input: { path: string; label: string; short: string; description: string; tryOn: { html: string; options: Options; title: string } }): Promise<UserStyle>;
+    /** Trimmed: label 1–40, short 1–16 characters. */
+    rename(id: string, input: { label: string; short: string }): Promise<UserStyle>;
+    /** Stops its job and leaves the list; its files stay while a demo uses it. */
     remove(id: string): Promise<void>;
   };
   /** Verify email to download (VERIFY_EMAIL_TO_DOWNLOAD): main calls the backend and keeps the verified email.

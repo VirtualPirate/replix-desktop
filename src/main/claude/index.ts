@@ -1,16 +1,20 @@
 // The job manager. A make job runs the model's agent, Claude Code or Codex (the skill writes index.html),
 // and renders it; a render job renders the latest index.html with new options. Both write v<N>/progress.jsonl,
 // whose step lines become the run card's steps. An export job renders a version at twice its size into v<N>/4k/
-// (its own progress.jsonl: the export card's steps) and copies it where the user picked.
+// (its own progress.jsonl: the export card's steps) and copies it where the user picked. A style job runs Claude Code
+// with the writer skill on a user style's video (styles/<id>/pass<N>/progress.jsonl) and test-renders what it made.
 import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Agent, JobKind, Options } from "@shared/types";
-import type { ExportInput, JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult } from "@shared/ipc";
+import type { Agent, JobKind, Options, Step, UserStyle } from "@shared/types";
+import type { ExportInput, JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult, StyleInput } from "@shared/ipc";
 import { agentOf, modelAgent } from "@shared/options";
-import { export4kFile, projectDir, resourcesDir, skillDir, versionDir } from "../paths";
+import * as db from "../db";
+import { CUSTOM_SKILL, builtinSkillDirs, export4kFile, passDir, projectDir, resourcesDir, skillDir, styleDir, versionDir, writerSkillDir } from "../paths";
 import { renderCommand, renderInChild, shellQuote as q, type VideoOptions, type VideoResult } from "../render";
+import { ffmpegPath } from "../render/ffmpeg";
+import { probeVideo } from "../styles";
 import { readAssets, readRegular, serveChecks, writeAssets } from "./checks";
 import { JobError, installSkill, isAbort, runClaude, type RunOptions } from "./run";
 import { runCodex } from "./codex";
@@ -30,16 +34,23 @@ type DOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 type Body = DOmit<JobEvent, keyof JobInfo>;
 type Ctx = { send: (e: Body) => void; signal: AbortSignal };
 
-/** `stopped`: aborted by the user's Stop (cancelJob), not by a deletion or quitting. */
-const jobs = new Map<string, { info: JobInfo; ctrl: AbortController; stopped: boolean }>();
-const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30, export: 90 };
+/** `stopped`: aborted by the user's Stop (cancelJob), not by a deletion or quitting. `ended`: once it has finished. */
+const jobs = new Map<string, { info: JobInfo; ctrl: AbortController; stopped: boolean; ended: Promise<void> }>();
+const TIME_LIMIT_MIN: Record<JobKind, number> = { make: 60, render: 30, export: 90, style: 180 };
 
 export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: Emit): { jobId: string } {
   const jobId = randomUUID();
-  const info: JobInfo = { jobId, kind, projectId: input.projectId, demoId: input.demoId, runId: input.runId, version: input.version };
+  // A style job's "demo" is the style, its version the pass.
+  const si = kind === "style" ? (input as StyleInput) : null;
+  const bi = input as MakeInput;
+  const info: JobInfo = si
+    ? { jobId, kind, projectId: "", demoId: si.styleId, runId: si.runId, version: si.pass }
+    : { jobId, kind, projectId: bi.projectId, demoId: bi.demoId, runId: bi.runId, version: bi.version };
   const ctrl = new AbortController();
-  const job = { info, ctrl, stopped: false };
+  let end = () => {};
+  const job = { info, ctrl, stopped: false, ended: new Promise<void>((r) => (end = r)) };
   jobs.set(jobId, job);
+  if (si) styleRun(si.styleId, { type: "making", ...si });
   // A hung CLI or render must not keep a run card spinning forever.
   let timedOut = false;
   const limit = TIME_LIMIT_MIN[kind];
@@ -48,12 +59,18 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
   const send = (e: Body) => {
     if (closed) return;
     if (e.type !== "steps") closed = true;
+    // A style's row first, then the event: the renderer may list the styles on it.
+    if (si) styleRun(si.styleId, e);
     emit({ ...info, ...e } as JobEvent);
   };
   const run = (kind === "make" ? make : render) as (i: JobInputs[K], c: Ctx) => Promise<RenderResult>;
-  // An export ends with the file it saved, make and render with the version.
+  // An export ends with the file it saved, a style with its row, make and render with the version.
   const work = (c: Ctx): Promise<Body> =>
-    kind === "export" ? exportVideo(input as ExportInput, c).then((path) => ({ type: "exported", path })) : run(input, c).then((result) => ({ type: "done", result }));
+    kind === "export"
+      ? exportVideo(input as ExportInput, c).then((path) => ({ type: "exported", path }))
+      : si
+        ? makeStyle(si, c).then((style) => ({ type: "styled", style }))
+        : run(input, c).then((result) => ({ type: "done", result }));
   // setImmediate: the caller gets its jobId before the first event.
   setImmediate(() =>
     work({ send, signal: ctrl.signal })
@@ -68,6 +85,7 @@ export function startJob<K extends JobKind>(kind: K, input: JobInputs[K], emit: 
       .finally(() => {
         clearTimeout(timer);
         jobs.delete(jobId);
+        end();
       }),
   );
   return { jobId };
@@ -88,6 +106,13 @@ export function cancelJob(runId: string): void {
 /** Stops the jobs of deleted demos and projects (their folders are about to go). */
 export function cancelJobsOf(demoIds: string[], projectIds: string[]): void {
   for (const j of jobs.values()) if (demoIds.includes(j.info.demoId) || projectIds.includes(j.info.projectId)) j.ctrl.abort();
+}
+
+/** Ends a style's job without an event (the style is being deleted); resolves once it has. */
+export async function endStyleJob(styleId: string): Promise<void> {
+  const ending = [...jobs.values()].filter((j) => j.info.kind === "style" && j.info.demoId === styleId);
+  for (const j of ending) j.ctrl.abort();
+  await Promise.all(ending.map((j) => j.ended));
 }
 
 /** Kill every running job (app quit). */
@@ -143,16 +168,21 @@ function tail(file: string, onLine: (o: Record<string, unknown>) => void) {
   };
 }
 
-/** Runs `work` while `{"t":"step","label"}` lines in fresh progress files become steps: the newest is current, the
- *  rest done. Several files: a sandboxed agent's own and the render's (make). */
+/** Runs `work` while `{"t":"step","label","detail"?}` lines in fresh progress files become steps: the newest is
+ *  current, the rest done. A line with the last step's label replaces its detail ("5 of 10") instead of adding a step.
+ *  Several files: a sandboxed agent's own and the render's (make). */
 async function withSteps<T>(progress: string[], ctx: Ctx, work: () => Promise<T>): Promise<T> {
   for (const f of progress) writeFileSync(f, "");
-  const labels: string[] = [];
-  const send = (finished: boolean) => ctx.send({ type: "steps", steps: labels.map((label, k) => ({ label, done: finished || k < labels.length - 1 })) });
+  const lines: Omit<Step, "done">[] = [];
+  const send = (finished: boolean) => ctx.send({ type: "steps", steps: lines.map((l, k) => ({ ...l, done: finished || k < lines.length - 1 })) });
   const tails = progress.map((f) =>
     tail(f, (o) => {
       if (o.t !== "step" || typeof o.label !== "string" || !o.label.trim()) return;
-      labels.push(o.label.trim());
+      const label = o.label.trim();
+      const detail = typeof o.detail === "string" ? o.detail.trim().slice(0, 40) : "";
+      const line = detail ? { label, detail } : { label };
+      if (lines.at(-1)?.label === label) lines[lines.length - 1] = line;
+      else lines.push(line);
       send(false);
     }),
   );
@@ -318,4 +348,119 @@ async function exportVideo(i: ExportInput, ctx: Ctx): Promise<string> {
   }
   await copyFile(out, i.to);
   return i.to;
+}
+
+/* ---------------- style ---------------- */
+
+/** The writer skill's step that reads the video file (its first). */
+const PREP = "Cutting the video into frames";
+const PURPOSES = ["Walkthrough", "Launch", "Explainer"];
+
+/** A style's run in its row, as its job goes: making at the start, then steps, then failed or stopped (a finished
+ *  pass writes the whole row itself). A deleted style's row is left alone. */
+function styleRun(id: string, e: Body | ({ type: "making" } & StyleInput)): void {
+  const s = db.getStyle(id);
+  if (!s || s.removed) return;
+  if (e.type === "making") db.putStyle({ ...s, run: { runId: e.runId, pass: e.pass, prompt: e.prompt, state: "making", steps: [], startedAt: Date.now() } });
+  else if (!s.run) return;
+  else if (e.type === "steps") db.putStyle({ ...s, run: { ...s.run, steps: e.steps } });
+  else if (e.type === "error") db.putStyle({ ...s, run: { ...s.run, state: "failed", error: e.message } });
+  else if (e.type === "stopped") db.putStyle({ ...s, run: { ...s.run, state: "stopped" } });
+}
+
+const isFile = (f: string) => {
+  try {
+    return statSync(f).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** The pass's style.json, checked field by field (lengths clamped), or null. */
+function styleJson(file: string): Pick<UserStyle, "description" | "purpose" | "bestFor" | "length" | "ownCamera"> | null {
+  try {
+    const j = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+    const text = (k: string, max: number) => (typeof j[k] === "string" ? (j[k] as string).trim().slice(0, max) : null);
+    const [description, bestFor, length] = [text("description", 160), text("bestFor", 40), text("length", 20)];
+    if (description === null || bestFor === null || length === null || !PURPOSES.includes(j.purpose as string) || typeof j.ownCamera !== "boolean") return null;
+    return { description, purpose: j.purpose as string, bestFor, length, ownCamera: j.ownCamera };
+  } catch {
+    return null;
+  }
+}
+
+/** One pass of a user style: Claude Code with the writer skill builds pass<N>/ (skill/, style.json, proof/) in the
+ *  style's folder, then the proof is rendered. Returns the row with the pass. */
+async function makeStyle(i: StyleInput, ctx: Ctx): Promise<UserStyle> {
+  const row = db.getStyle(i.styleId);
+  if (!row) throw new JobError("This style was deleted.");
+  const dir = styleDir(row.id);
+  // A retry starts the pass clean; ref/ (the prep's frames and reports) is outside it and kept.
+  const out = passDir(row.id, i.pass);
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  // A refine pass starts from the previous one's skill and proof (the writer can't run cp).
+  const previous = row.pass >= 1 ? passDir(row.id, row.pass) : null;
+  if (previous) for (const f of ["skill", "proof"]) if (existsSync(join(previous, f))) cpSync(join(previous, f), join(out, f), { recursive: true });
+  try {
+    await probeVideo(row.reference.file);
+  } catch {
+    ctx.send({ type: "steps", steps: [{ label: PREP, done: false }] });
+    throw new JobError(`Couldn't read ${row.reference.name}. Choose another copy.`);
+  }
+  const writer = installSkill(writerSkillDir(), dir);
+  const ref = join(dir, "ref");
+  const proof = join(out, "proof");
+  const progress = join(out, "progress.jsonl");
+  const cli = renderCommand();
+  const script = (name: string) => `node ${q(join(writer, "scripts", name))}`;
+  // Whole prefixes: Claude Code's Bash rules allow exactly these, each with its files fixed.
+  const tools = {
+    progress: `${script("progress.mjs")} ${q(progress)}`,
+    prep: `${script("prep.mjs")} ${q(ffmpegPath())} ${q(row.reference.file)} ${q(ref)}`,
+    compose: `${script("compose.mjs")} ${q(proof)}`,
+    timeline: `${cli} timeline`,
+    frames: `${cli} frames`,
+    video: `${cli} video`,
+  };
+  const jobFile = join(out, "job.json");
+  writeFileSync(
+    jobFile,
+    JSON.stringify(
+      {
+        id: row.id,
+        pass: i.pass,
+        name: row.label,
+        short: row.short,
+        description: row.description,
+        prompt: i.prompt,
+        reference: row.reference.file,
+        ref,
+        out,
+        ...(previous ? { previous } : {}),
+        tryOn: { html: row.tryOn.html, title: row.tryOn.title },
+        templates: builtinSkillDirs(),
+        progress,
+        tools,
+      },
+      null,
+      2,
+    ),
+  );
+  return withSteps([progress], ctx, async () => {
+    await runClaude({ model: "claude-opus-5-5", effort: "high", cwd: dir, signal: ctx.signal, bash: [cli, tools.progress, tools.prep, tools.compose], prompt: `/${basename(writer)} ${jobFile}`, logFile: join(out, "claude.log") });
+    const skill = join(out, "skill", CUSTOM_SKILL);
+    const meta = styleJson(join(out, "style.json"));
+    if (!meta || ![join(skill, "SKILL.md"), join(skill, "assets", "skeleton.html"), join(skill, "scripts", "progress.mjs"), join(proof, "index.html")].every(isFile))
+      throw new JobError("Claude Code stopped before the style was finished.");
+    // Its own progress file, not tailed: the card stays on the skill's last step.
+    const r = await rendered({ html: join(proof, "index.html"), options: { ...row.tryOn.options, fps: 30 }, out: join(proof, "video.mp4"), progress: join(proof, "progress.jsonl"), signal: ctx.signal });
+    ctx.signal.throwIfAborted();
+    const now = db.getStyle(row.id) ?? row; // renamed while it ran
+    const done: UserStyle = { ...now, ...meta, description: now.description || meta.description, pass: i.pass, proof: r.video, run: null };
+    db.putStyle(done);
+    // Only the latest pass is kept.
+    for (const f of readdirSync(dir)) if (/^pass\d+$/.test(f) && f !== `pass${i.pass}`) rmSync(join(dir, f), { recursive: true, force: true });
+    return done;
+  });
 }

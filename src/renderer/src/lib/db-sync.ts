@@ -1,7 +1,7 @@
 // Keeps the SQLite database (main process) in step with the store: loads it on
 // launch, then sends every project/demo whose object changed (store updates are
 // immutable, so a new reference = a changed row), debounced. The user's tracks
-// load here too (main saves those itself). Pure on purpose (no runtime imports)
+// and styles load here too (main saves those itself). Pure on purpose (no runtime imports)
 // so db-sync.check.mjs can run it in plain Node.
 import type { DbChanges, ReplixApi } from "@shared/ipc";
 import type { Demo, Options } from "@shared/types";
@@ -33,7 +33,7 @@ export function changesBetween(prev: Saved, next: Saved): DbChanges | null {
 }
 
 export async function startDbSync(api: ReplixApi, store: Store) {
-  const [db, tracks] = await Promise.all([api.db.load(), api.music.list()]);
+  const [db, tracks, userStyles] = await Promise.all([api.db.load(), api.music.list(), api.styles.list()]);
   // Demos saved before effort existed run at High (DEFAULT_EFFORT; this file has no runtime imports); before style
   // existed, every demo was a walkthrough.
   // Options saved before the frame rate existed were rendered at 30 fps (the default for new demos too).
@@ -49,7 +49,7 @@ export async function startDbSync(api: ReplixApi, store: Store) {
       }),
   );
   const { cli, codex, model, effort, defaultMusic = null, favoriteStyles = [] } = db.settings; // none in the dev stub's older data
-  store.setState({ projects: db.projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles, tracks, hydrated: true });
+  store.setState({ projects: db.projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles, tracks, userStyles, hydrated: true });
 
   const current = (): Saved => {
     const { projects, demos, cli, codex, model, effort, defaultMusic, favoriteStyles } = store.getState();

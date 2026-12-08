@@ -14,14 +14,19 @@
 // When the repo has public/logo.png it copies it with tools.image and shows it on the first screen.
 // After writing job.out it runs tools.timeline and tools.frames (Replix runs them outside the sandbox) and a frames
 // call with extra arguments, which Replix must refuse; a check that goes the other way fails the run.
+// On `/write-video-style <job.json>` (a style job; Claude only) it is the writer skill: the four progress labels
+// (Reading the video twice, details "1 of 2" and "2 of 2"), job.templates' kinetic skill copied as
+// <out>/skill/create-custom-demo-video (its SKILL.md named so), <out>/style.json, and <out>/proof/index.html, a copy
+// of job.tryOn.html with its assets/. The make path takes a user style's `/create-custom-demo-video <job.json>` too.
 // Env:
 //   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds, frame} per run (--version and debug models calls are not logged);
 //                                         frame: {from, to}, the page's frame and the job's (swapped when they differ), null for a skill without frames
-//   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run)
+//   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run;
+//                                         a style job: without writing its outputs)
 //   REPLIX_FAKE_HANG_ONCE=<file>          if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop)
 //   REPLIX_FAKE_REPLY_ONCE=<file>         if the file exists, delete it, write job.reply and leave job.out unchanged (one answered run)
 import { execSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const argv = process.argv.slice(2);
@@ -72,8 +77,8 @@ const fail = (text) => {
 let prompt = codex ? "" : (argv.find((a, i) => i > 0 && !a.startsWith("-") && !argv[i - 1].startsWith("--")) ?? "");
 if (!prompt && !process.stdin.isTTY) for await (const chunk of process.stdin) prompt += chunk;
 prompt = prompt.trim();
-// Claude: `/<skill> <job.json>`; Codex: `[$<skill>](<its SKILL.md>) <job.json>`.
-const [, skill = null, skillPath = "", jobFile] = prompt.match(codex ? /^\[\$(create-[a-z-]+-video)\]\(([^)]+)\)\s+(.+)$/ : /^\/(create-[a-z-]+-video)()\s+(.+)$/) ?? [];
+// Claude: `/<skill> <job.json>` (a style job: `/write-video-style <job.json>`); Codex: `[$<skill>](<its SKILL.md>) <job.json>`.
+const [, skill = null, skillPath = "", jobFile] = prompt.match(codex ? /^\[\$(create-[a-z-]+-video)\]\(([^)]+)\)\s+(.+)$/ : /^\/(create-[a-z-]+-video|write-video-style)()\s+(.+)$/) ?? [];
 let job = null;
 try {
   job = jobFile ? JSON.parse(readFileSync(jobFile, "utf8")) : null;
@@ -92,7 +97,7 @@ if (codex) {
 } else out({ type: "system", subtype: "init", cwd: process.cwd(), model: model ?? "fake", tools: [], permissionMode: flag("--permission-mode") ?? "default", claude_code_version: "2.1.296-fake" });
 
 if (codex && skillPath && !existsSync(skillPath)) fail(`No skill at ${skillPath}`);
-if (!job) fail(jobFile ? `Can't read ${jobFile}` : codex ? "fake-codex only handles [$create-<style>-video](<SKILL.md>) <job.json>" : "fake-claude only handles /create-<style>-video <job.json>");
+if (!job) fail(jobFile ? `Can't read ${jobFile}` : codex ? "fake-codex only handles [$create-<style>-video](<SKILL.md>) <job.json>" : "fake-claude only handles /create-<style>-video or /write-video-style <job.json>");
 
 const once = process.env.REPLIX_FAKE_FAIL_ONCE;
 const nowrite = !!once && existsSync(once);
@@ -100,6 +105,44 @@ if (nowrite) unlinkSync(once);
 const hangOnce = process.env.REPLIX_FAKE_HANG_ONCE;
 const hang = !!hangOnce && existsSync(hangOnce);
 if (hang) unlinkSync(hangOnce);
+const progress = (label, detail) => {
+  const command = `${job.tools.progress} ${JSON.stringify(label)}${detail ? ` ${JSON.stringify(detail)}` : ""}`;
+  tool("Bash", { command });
+  try {
+    execSync(command, { stdio: "pipe" });
+  } catch (e) {
+    fail(`progress failed: ${e.stderr}`);
+  }
+};
+
+// The writer skill: a built-in skill stands in for the generated one, the try-on page for the proof.
+if (skill === "write-video-style") {
+  tool("Read", { file_path: jobFile });
+  say(job.prompt ? `I'll change pass ${job.pass - 1}: ${job.prompt}` : "I'll read the video and build its style.");
+  const steps = [["Cutting the video into frames"], ["Reading the video", "1 of 2"], ["Reading the video", "2 of 2"], ["Building the engine"], ["Trying it on your screens"]];
+  for (const [k, [label, detail]] of steps.entries()) {
+    progress(label, detail);
+    await sleep(350);
+    if (hang && k === 1) await new Promise(() => setInterval(() => {}, 60_000));
+  }
+  if (!nowrite) {
+    const skillOut = join(job.out, "skill", "create-custom-demo-video");
+    tool("Write", { file_path: join(skillOut, "SKILL.md"), content: "…" });
+    cpSync(job.templates.find((t) => t.endsWith("create-kinetic-demo-video")), skillOut, { recursive: true });
+    const md = join(skillOut, "SKILL.md");
+    writeFileSync(md, readFileSync(md, "utf8").replace(/^name: .*$/m, "name: create-custom-demo-video"));
+    writeFileSync(join(job.out, "style.json"), JSON.stringify({ description: "Bold headlines over your screens.", purpose: "Launch", bestFor: "Launch day", length: "20–30 s", ownCamera: true }));
+    const proof = join(job.out, "proof");
+    mkdirSync(proof, { recursive: true });
+    copyFileSync(job.tryOn.html, join(proof, "index.html"));
+    const assets = join(dirname(job.tryOn.html), "assets");
+    if (existsSync(assets)) cpSync(assets, join(proof, "assets"), { recursive: true });
+  }
+  say("The style is ready.");
+  result(false, "Done.");
+  process.exit(0);
+}
+
 const replyOnce = process.env.REPLIX_FAKE_REPLY_ONCE;
 if (replyOnce && existsSync(replyOnce)) {
   unlinkSync(replyOnce);
@@ -116,13 +159,7 @@ const steps = job.previous
   ? [`Reading v${v - 1}`, job.prompt ? "Making the changes" : job.length ? `Retiming to ${job.length}s` : "Retiming", "Checking stills"]
   : ["Finding the screens for this flow", "Copying the UI", "Writing the steps and captions", "Checking stills"];
 for (const [k, label] of steps.entries()) {
-  const command = `${job.tools.progress} ${JSON.stringify(label)}`;
-  tool("Bash", { command });
-  try {
-    execSync(command, { stdio: "pipe" });
-  } catch (e) {
-    fail(`progress failed: ${e.stderr}`);
-  }
+  progress(label);
   await sleep(350);
   // A pending promise alone lets node exit: the interval keeps it alive until Stop kills it.
   if (hang && k === 1) await new Promise(() => setInterval(() => {}, 60_000));

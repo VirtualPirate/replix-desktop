@@ -26,7 +26,7 @@ globalThis.window = { addEventListener() {} };
 let state = {};
 const store = { setState: (x) => (state = { ...state, ...x }), getState: () => state, subscribe() {} };
 const saved = (id, style) => ({ id, effort: "low", options: { fps: 60 }, chat: [], versions: [], ...(style ? { style } : {}) });
-const api = { db: { load: async () => ({ projects: [], demos: [saved("old"), saved("new", "polished")], settings: { cli: null, codex: null, model: null, effort: null } }), onFlush() {} }, music: { list: async () => [] } };
+const api = { db: { load: async () => ({ projects: [], demos: [saved("old"), saved("new", "polished")], settings: { cli: null, codex: null, model: null, effort: null } }), onFlush() {} }, music: { list: async () => [] }, styles: { list: async () => [] } };
 await startDbSync(api, store);
 assert.deepEqual(state.demos.map((d) => d.style), ["walkthrough", "polished"]);
 assert.deepEqual(state.favoriteStyles, [], "settings saved before favoriteStyles existed: none starred");

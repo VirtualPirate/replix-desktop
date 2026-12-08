@@ -13,6 +13,7 @@ import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } fr
 import { Logo } from "@/components/Logo";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { StyleBrowserHost } from "@/components/workspace/style-picker";
 import { VerifyEmailDialog } from "@/components/workspace/verify-email";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
@@ -21,7 +22,7 @@ import { isOpenRoute } from "./setup-gate";
 // over the detail, on Projects, a project and Settings. Onboarding, setup
 // and the demo workspace (which has its own split: chat | preview | tools)
 // render without it. The frame also owns the app's
-// commands (the menu bar, see lib/commands.ts), the command menu and the verify-email dialog.
+// commands (the menu bar, see lib/commands.ts), the command menu, the verify-email dialog and the style browser.
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
@@ -349,6 +350,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <AppCommands />
       {/* Export…'s verify dialog: from the preview, the menu bar and ⌘K alike, and Settings › Account. */}
       <VerifyEmailDialog />
+      {/* Choose a style: from a draft demo's chat (Browse, the Style menu, ⌘/) and from a style's toast. */}
+      <StyleBrowserHost />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}
       {isApple() && isOpenRoute(path) ? <div aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-7 [-webkit-app-region:drag]" /> : null}
       {hasShell(path) && agent ? <AppShell>{children}</AppShell> : <main id="main" className="no-ring">{children}</main>}

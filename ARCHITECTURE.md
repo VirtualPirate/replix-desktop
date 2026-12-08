@@ -18,13 +18,16 @@ desktop/
       cli.ts           finds `claude` and `codex` and runs `--version`
       updater.ts       app updates (electron-updater, the GitHub releases feed)
       files.ts         folder picker, save dialog, rx-file:// protocol
+      music.ts         the user's tracks (music.*)
+      styles.ts        the user's styles: a video file read, copied and probed (styles.*); their GC
       claude/          the job manager; runs Claude Code (`claude -p … --output-format stream-json`, run.ts) and
                        Codex (`codex exec --json`, codex.ts)
       render/          the render engine: offscreen compositor → frames → ffmpeg; audio (TTS, music, mix)
     preload/index.ts   exposes window.replix (ReplixApi) via contextBridge
     renderer/          React UI
   resources/
-    skill/<name>/                      the skills shipped with the app, one per style (both agents run them)
+    skill/<name>/                      the skills shipped with the app, one per style (both agents run them), and
+                                       write-video-style/, the writer that makes a user style (Claude Code only)
     render/                            the compositor page, the virtual clock, caption fonts
     music/                             licensed music beds
     voice-samples/                     one clip per voice for the Audio tab's preview (see its LICENSES.md)
@@ -36,13 +39,16 @@ desktop/
 
 - **Renderer** keeps the Zustand store (`renderer/src/lib/store.ts`): projects, demos (style, options, pills, chat,
   versions), the agents' CLIs (`cli`: Claude Code, `codex`), the remembered model and effort, the default track
-  (`defaultMusic`), the starred styles (`favoriteStyles`) and the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
-  saved; `framePicked`: demos whose Frame was picked, for the preview's sample still, not saved). It is the single writer of project/demo rows: `lib/db-sync.ts`
+  (`defaultMusic`), the starred styles (`favoriteStyles`), the user's tracks (`tracks`, from `music.list`; `imports`: files being added or failed, not
+  saved; `framePicked`: demos whose Frame was picked, for the preview's sample still, not saved), the user's styles
+  (`userStyles`, from `styles.list`; main writes them, the store mirrors their jobs' events) and the style browser's
+  open state (`styleBrowser`, not saved: the browser is mounted at app level so a toast can open it). It is the single writer of project/demo rows: `lib/db-sync.ts`
   diffs the store and sends changed rows to `db.save` (debounced). On launch it calls `db.load` (a demo saved
   before `effort` existed gets `high`, one saved before `style` existed is a `walkthrough`; options saved before `fps`
   existed, in the demo, its messages and its versions, get `30`).
 - **Style** (`Demo.style`, `STYLES` in `src/shared/options.ts`): `polished` (default; every new demo starts there),
-  `walkthrough`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
+  `walkthrough`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky` (`BuiltinStyle`), one skill each, or a **user style**
+  (`UserStyleId`, `s-<uuid>`; `USER_STYLE`, `isUserStyle`). It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
 - **Reference videos** (`reference` on a `STYLES` entry: `title`, `by`, `seconds` and `youtube`, the video id; launch,
@@ -54,11 +60,25 @@ desktop/
   `file://` sends none, so main adds `Referer: https://app.replix.desktop/` to every request to the embed's host
   (`app.ts`, `webRequest.onBeforeSendHeaders`). The player is driven without YouTube's script: the renderer posts
   `listening` to the iframe and reads its `onReady` and `onError` messages. Offline the row is text only and the
-  player says it couldn't play.
+  player says it couldn't play. A user style has no `reference`: its detail column is its own (A4, below), not the theater.
+- **User styles** (`UserStyle` in `src/shared/types.ts`; design: `design/style-from-video`): in the style browser
+  (`components/workspace/style-picker.tsx`) the user picks or drops a video file (mp4, mov, webm, m4v; 3 s to 2:00),
+  names it and picks a version to try it on; `styles.create` copies it into `<userData>/styles/<id>/` and a `style` job
+  (below) makes pass 1: Claude Code with the writer skill reads the video frame by frame, builds a demo-style skill
+  and a test film on that version's screens, which main renders. The style is then picked like a built-in one (its
+  skill: `skillDir`); "What's off?" makes the next pass (a refine), only the latest is kept. Its row says how a pass
+  is going (`run`: `making`, `failed` or `stopped`, its steps and error); main turns a `making` run into `stopped` at
+  launch (no job survives a quit). The browser lists them under **Yours** (any state, newest first, then the add
+  tile); All, the purposes, the Style menu, the search and every count of styles take the ready ones (`styleReady`:
+  a finished pass and no run). While one is being made and the browser is closed, a sticky toast says so ("Making
+  “<name>” · about N min", Show opens the browser on it); its end is a toast too (ready or failed; none for a stop).
+  A deleted one is "Deleted style" wherever a demo still names it, and its files stay while a demo row does (GC below).
+  Codex can't make one (the writer runs many subagents at once).
 - **Frame** (`Options.frame`, `FRAMES` and `DEFAULT_FRAME` in `src/shared/options.ts`): the chrome around the app in
   the video, `none`, `browser`, `window` or `laptop`. Optional, so options saved before frames stay valid: read it
   with `frameOf` (missing: the style's default, `browser` for polished, `none` for every other style). A new demo
-  starts on its style's default and `setStyle` resets it. The laptop is off in 9:16 (`frameFits`): an edit that
+  starts on its style's default and `setStyle` resets it. A user style's skill draws no frame: its default is `none`
+  and, like an `OWN_CAMERA` style, it has no Frame section and no sample still (`drawsFrame` in `tools-panel.tsx`). The laptop is off in 9:16 (`frameFits`): an edit that
   leaves it there switches to the style's default and turns the Frame pill yellow. Like `length` it changes the page:
   only the walkthrough and polished skills draw it (their `assets/frames/`); the eight styles in `OWN_CAMERA`
   (`components/workspace/tools-panel.tsx`) own their stage and ignore it. It is picked in Tools › Video › Frame, the
@@ -99,7 +119,7 @@ desktop/
 ## IPC
 
 Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespace>:<method>"`, e.g.
-`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url` and `e2e` are implemented in preload without IPC. Never expose
+`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url`, `files.pathOf` and `e2e` are implemented in preload without IPC. Never expose
 `ipcRenderer` itself. Links (`target="_blank"`, navigations) leave for the default browser (http(s)/mailto only).
 
 | Method | |
@@ -112,26 +132,39 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `files.exportInfo({ video, html })` | the Export… dialog's sizes: `{ hdBytes, fourK }`, the version's mp4 and its kept `4k/video.mp4` (`{ path, bytes }` or null); both paths under `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
+| `files.pathOf(file)` | a dropped `File`'s absolute path (`webUtils.getPathForFile`, synchronous; `""` when it has none): a video dropped on the style form |
 | `music.list()` | the user's tracks (`UserTrack`), removed ones too (a demo may still pick one), in the order added |
 | `music.add({ name, data })` | a picked or dropped file (`name`: its file name, ≤ 255 characters, extension mp3, wav, m4a, ogg or flac in any case; `data` ≤ 200 MB) copied to `<userData>/music/<id>.<ext>` (`id` = `u-` + a UUID), then one async ffmpeg run reads its `Duration:` and ebur128 integrated loudness. A bad extension, an ffmpeg failure, no duration or a silent file (≤ -70 LUFS) deletes the copy and throws `Couldn't read this file. Use an MP3, WAV, M4A, OGG or FLAC file.`; returns the new `UserTrack` |
 | `music.rename(id, name)` | trimmed, 1–120 characters, else `Invalid name`; returns the `UserTrack` |
 | `music.remove(id)` | marks it `removed`, then the music GC (below) |
+| `styles.list()` | the user's styles (`UserStyle`), removed ones too (a demo may still use one), in the order made |
+| `styles.pickVideo()` | an open dialog (filters: mp4, mov, webm, m4v; `REPLIX_PICK_VIDEO` answers it in tests): `styles.probe` of the picked file, or null |
+| `styles.probe(path)` | a regular file with one of those extensions that `ffmpeg -i` reads with a duration and a video stream (there is no ffprobe): `VideoInfo { path, name, duration, width, height, fps, poster }`, `poster` a 320-wide JPEG data URL of a still at a third. Else throws `Couldn't read that file as a video. Use an mp4, mov or webm.` |
+| `styles.create({ path, label, short, description, tryOn })` | `label` 1–40, `short` 1–16, `description` ≤ 160 characters (trimmed, else `Invalid name` / `Invalid description`); `tryOn` a version's `index.html` under `<userData>` with its `options` and `title` ("Invite a teammate v3"). Probes again: over 120 s throws `This video is M:SS. Use one up to 2:00, or trim it to the part you like first.`, under 3 s `This video is too short. Use one of at least 3 seconds.`. Copies the file to `styles/<id>/reference.<ext>` (`id` = `s-` + a UUID), writes a 640-wide `poster.jpg`, puts the row (`pass: 0`, `run: null`) and returns it |
+| `styles.rename(id, { label, short })` | the same lengths, trimmed, else `Invalid name`; returns the row |
+| `styles.remove(id)` | ends its job (no event), marks it `removed`, then the style GC (below) |
 | `verify.status()` / `send(email)` / `check(email)` | Verify email to download (`VERIFY_EMAIL_TO_DOWNLOAD` in `src/shared/options.ts`; `main/verify.ts`, the renderer's dialog `components/workspace/verify-email.tsx`, which Export…'s Save… opens (HD, a made 4K or a new 4K: the save goes on once verified) and Settings › Account (`app/settings/account/page.tsx`) opens too: Verify email, Change email). Main calls the backend at `REPLIX_API_URL` (default `https://api.replix.pro`), 10 s timeout. `status`: this computer's verified email or null (the renderer asks once). `send`: `POST /api/email-verification` `{ email }` (a magic link); throws the dialog's line: offline/timeout, 400 (bad address), 429 (`Too many tries. Try again in …`, from `details.retryAfterSeconds`), else send failed. `check`: `GET /api/email-verification?email=`, its `data.verified`, false on any failure; true saves the email (settings key `verifiedEmail`). `email`: a string ≤ 254 characters, trimmed and lower-cased by main |
-| `jobs.start(kind, input)` / `list` / `onEvent` | `make`, `render` and `export` jobs (deleting a demo or project stops its jobs, quitting kills them) |
+| `jobs.start(kind, input)` / `list` / `onEvent` | `make`, `render`, `export` and `style` jobs (deleting a demo or project stops its jobs, deleting a style its job, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's (or export card's) job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (a plain id,
 `/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: Codex's list comes from its CLI) and effort (one of `EFFORTS` in
 `src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
-folder), every option (`checkOptions`), history ≤ 5 prompts, `previous`, every `images` path and an export's `html` inside `<userData>`,
+folder; a user style needs its row, removed or not, with `pass ≥ 1` and its skill folder, else `This style was deleted. Pick another style.`), every option (`checkOptions`), history ≤ 5 prompts, `previous`, every `images` path and an export's `html` inside `<userData>`,
 an export's `to` one that `files.pickSave` returned (once). `files:addImage` checks the ids
 and that `type` is one of `IMAGE_TYPES` (png, jpeg, gif, webp: it picks the extension). `jobs:cancel` checks its runId the same way. `db:save` checks row shapes, that every id
 is such an id (ids name folders) and that settings keys are `cli`, `codex`, `model`, `effort`, `defaultMusic` (null or
-a valid `music` option) or `favoriteStyles` (an array of `STYLES` ids, each once). A `music` option is a `TRACKS` id or a user track's id, `/^u-[A-Za-z0-9-]{1,64}$/` (shape only:
+a valid `music` option) or `favoriteStyles` (an array of `STYLES` ids or user style ids by shape, `USER_STYLE` =
+`/^s-[A-Za-z0-9-]{1,64}$/`, each once). A `music` option is a `TRACKS` id or a user track's id, `/^u-[A-Za-z0-9-]{1,64}$/` (shape only:
 the render CLI can't see the library). `jobs:start` also needs a user track's row and its file (removed from the
 library is fine), else it throws `This track was removed from your music. Pick another in Audio.`. `music:rename` and
-`music:remove` check the id's shape.
+`music:remove` check the id's shape. A `style` job's input (`StyleInput { styleId, runId, pass, prompt }`): the id's
+shape, the row exists and isn't removed, `pass` is the row's `pass + 1` (a retry sends the same pass again), `prompt` a
+string ≤ 2000 characters, no other job on that style (`This style is already being made.`) and Claude Code found
+(`Making a style needs Claude Code.`); main reads everything else from the row. `styles:create` checks the path is
+absolute, `tryOn.html` is an existing file under `<userData>`, its options (`checkOptions`) and the text lengths;
+`styles:rename` and `styles:remove` the id's shape.
 
 ## Database (`<userData>/replix.db`, `node:sqlite`)
 
@@ -140,7 +173,7 @@ migration with index ≥ user_version runs in a transaction and bumps user_versi
 schema — never edit a shipped one. Migration 2 dropped the old app's tables (analysis, storyboard, share, jobs);
 migration 3 added `music`; migration 4 set `options.frame` to `browser` on walkthrough and polished demos with a
 version and no frame (one saved before `style` existed is a walkthrough), the bar their pages were made with; their
-messages' and versions' options keep none.
+messages' and versions' options keep none; migration 5 added `styles`.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
@@ -151,6 +184,7 @@ CREATE TABLE demos (
   data TEXT NOT NULL);                                                   -- JSON Demo
 CREATE INDEX demos_project ON demos(project_id);
 CREATE TABLE music (id TEXT PRIMARY KEY, data TEXT NOT NULL);             -- JSON UserTrack: main writes these (music:*), never db.save
+CREATE TABLE styles (id TEXT PRIMARY KEY, data TEXT NOT NULL);            -- JSON UserStyle: main writes these (styles:*, style jobs), never db.save
 ```
 
 `load(save(x))` deep-equals `x` (rows in insertion order). A removal in `db.save` also deletes the files, after the
@@ -159,6 +193,11 @@ commit: `projects/<projectId>/demos/<demoId>/` for a demo (and the folders its v
 original's files). Check: `npm run check:db`.
 
 `favoriteStyles` are the styles starred in the style browser (none: `[]`); they head the composer's Style menu.
+Deleting a user style drops its star.
+
+**Style GC** (`gcStyles` in `main/styles.ts`, `dropUnusedStyles` in `db/index.ts`): a removed style no demo row's
+`style` names loses its row and its folder (`styles/<id>/`), after `styles.remove` and once at launch. A deleted
+demo frees a removed style's folder only at the next launch.
 
 `defaultMusic` is the track new demos start with (Music page › Make default); null, or a removed track, means
 `DEFAULT_OPTIONS.music` (Advertising marketing); removing the default track sets it to null. **Music GC** (`main/music.ts`): a
@@ -173,6 +212,20 @@ name a collected track (Try again), and `jobs:start` then refuses it.
   replix.db
   music/<id>.<ext>                               the user's tracks (music.add); the Music page and the Audio tab preview
                                                  them through rx-file://local, Show in Folder reveals them
+  styles/<id>/                                   a user style; the style job's cwd (Claude Code writes only here)
+    reference.<ext>  poster.jpg                  the user's video, copied (styles.create), and a 640-wide still at a third (its picture)
+    .claude/skills/write-video-style/            the writer skill, copied on every job start
+    ref/                                         the writer's prep, kept across passes: frames/, sheets/, scenes.txt, energy.txt,
+                                                 audio.txt, outline.md, reports/ (one per analyst)
+    pass<N>/                                     one per pass; older ones are deleted when pass N finishes (and the latest when
+                                                 a retry of the next one starts it again: it is emptied)
+      job.json  progress.jsonl  claude.log       the style job's
+      skill/create-custom-demo-video/            the generated skill (SKILL.md, assets/skeleton.html, scripts/progress.mjs):
+                                                 skillDir(<id>) for the row's pass; every user style's has this folder name
+      style.json                                 { description, purpose, bestFor, length, ownCamera }
+      proof/index.html (+ assets/)               the test film on the try-on version's screens
+      proof/video.mp4  thumb.jpg  frame.jpg      main's render of it ("Your screens" in the browser; its own
+                                                 progress.jsonl, not tailed)
   projects/<projectId>/                          Claude Code's cwd; the user's repo is read-only (--add-dir with deny rules)
     .claude/skills/<skill>/                      Claude Code's copy of the job's style's skill, alone: the folder is emptied
                                                  and copied from resources/skill on every job start (app updates win); a
@@ -216,10 +269,13 @@ files the Audio tab previews, through the same code: `rx-file://sample/voice/<vo
 | `make` | the message has text, the Length or Frame pill is yellow, or there is no version yet (`runKind` in `src/shared/options.ts`) | fresh Claude Code or Codex process (the model's agent) writes `v<N>/index.html`, then render |
 | `render` | only other pills are yellow | no agent: the latest `index.html` and its `assets/` copied to `v<N>/` and rendered with the new options |
 | `export` | Export… › 4K | the version's `index.html` rendered at twice its size into `v<N>/4k/` (once per version), copied to the picked file |
+| `style` | Make style, What's off? (a refine), Try again in the style browser | Claude Code with the writer skill builds `styles/<id>/pass<N>/`, then its proof is rendered |
 
 A job's `JobEvent`s: `steps` (the full list), then one of `done` (make and render: the version), `exported` (export:
-the saved file), `error` (its message) or `stopped` (the user's Stop; a timeout is an `error`: 60 minutes for make,
-30 for render, 90 for export). A job stopped by deleting its demo or project, or by quitting, sends none.
+the saved file), `styled` (style: the row as saved), `error` (its message) or `stopped` (the user's Stop; a timeout is
+an `error`: 60 minutes for make, 30 for render, 90 for export, 180 for style). A job stopped by deleting its demo,
+project or style, or by quitting, sends none. A style job's `JobInfo` has `projectId: ""`, `demoId` = the style's id
+and `version` = the pass; main updates the row (run state, steps, error) before it sends each event.
 
 A make job installs the skill of `MakeInput.style` (`skillDir(style)` in `main/paths.ts`: `walkthrough` →
 `create-product-demo-video`, `polished` → `create-polished-demo-video`, `launch` → `create-launch-demo-video`,
@@ -295,11 +351,55 @@ style can't change. For another style, start a new demo and pick that style." (l
 styles to pick instead); a render option request names the option in the Tools panel, a frame request
 Tools › Video › Frame.
 
+### The style job
+
+1. Empties `pass<N>/` (a retry starts it clean; `ref/` is outside it and kept) and, for a refine, copies the previous
+   pass's `skill/` and `proof/` into it. A reference that `styles.probe` can no longer read fails it at the step
+   `Cutting the video into frames` with `Couldn't read <name>. Choose another copy.`.
+2. Installs the writer skill (`resources/skill/write-video-style`) into `styles/<id>/.claude/skills/` and writes
+   `pass<N>/job.json` (below).
+3. Runs Claude Code: model `claude-opus-5-5`, effort `high`, cwd the style's folder, prompt `/write-video-style
+   <job.json>`, no `--add-dir` and no deny rules (`RunOptions.folder` left out: Write/Edit stay in the cwd by
+   acceptEdits' rules), Bash only `ls`, `wc`, the render CLI and the whole prefixes `tools.progress`, `tools.prep`,
+   `tools.compose`.
+4. Its steps: the writer's progress lines, `Cutting the video into frames`, `Reading the video` (detail `k of n` as
+   each analyst returns: a line with the last step's label replaces its `detail`), `Building the engine`, `Trying it on
+   your screens`.
+5. Then: `skill/create-custom-demo-video/{SKILL.md,assets/skeleton.html,scripts/progress.mjs}`, a valid `style.json`
+   (`purpose` one of Walkthrough, Launch, Explainer; lengths clamped) and `proof/index.html` must exist, else the error
+   is `Claude Code stopped before the style was finished.`. The proof is rendered (the try-on options at 30 fps) into
+   `proof/video.mp4`; the row gets `pass = N`, `proof`, style.json's fields (`description` only if the user left it
+   empty) and `run: null`; the other `pass*` folders are deleted; `styled` is sent.
+
+```jsonc
+{
+  "id": "s-…", "pass": 2, "name": "Split-screen editorial launch", "short": "Editorial",
+  "description": "",                          // "" = the skill writes one
+  "prompt": "Headlines build slower than the reference.",   // "" for pass 1
+  "reference": "<styleDir>/reference.mp4",
+  "ref": "<styleDir>/ref",                    // prep output; reports/ inside; kept across passes
+  "out": "<styleDir>/pass2",                  // skill/, style.json, proof/ go here
+  "previous": "<styleDir>/pass1",             // absent for pass 1
+  "tryOn": { "html": "/…/demos/<d>/v3/index.html", "title": "Invite a teammate v3" },
+  "templates": ["<resources>/skill/create-product-demo-video", …every built-in style's skill],
+  "progress": "<styleDir>/pass2/progress.jsonl",
+  "tools": {
+    "progress": "node <writer>/scripts/progress.mjs <progress>",            // + "<label>" ["<detail>"]
+    "prep":     "node <writer>/scripts/prep.mjs <ffmpeg> <reference> <ref>",
+    "compose":  "node <writer>/scripts/compose.mjs <out>/proof",            // + <skeleton> <page> <play.js>
+    "timeline": "<render cli> timeline", "frames": "<render cli> frames", "video": "<render cli> video"
+  }
+}
+```
+
+A make job with a user style installs `skillDir(<id>)` (its latest pass's `skill/create-custom-demo-video`) the same
+way as a built-in skill; `job.json`'s `style` is the user style's id.
+
 ### job.json
 
 ```jsonc
 {
-  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | aurora | halo | kinetic | sky: the skill running
+  "style": "walkthrough",                                     // walkthrough | polished | launch | spotlight | neon | airy | aurora | halo | kinetic | sky | s-<uuid> (a user style): the skill running
   "prompt": "Add a closing screen with the pricing page.",   // "" when only Length or Frame changed
   "history": ["Show how to build a resume…"],                 // earlier prompts of this demo, ≤ 5, oldest first
   "images": ["/…/demos/<d>/images/<uuid>.png"],               // reference images sent with this prompt; [] for none
@@ -324,7 +424,8 @@ Tools › Video › Frame.
 ### progress.jsonl
 
 One line per step, appended by the skill (`node scripts/progress.mjs <file> "<label>"`) and then by the render
-engine. Main tails the file; each line becomes the current step of the run card and the earlier ones are done. A
+engine; the writer skill adds an optional detail (`"<label>" "<detail>"` → `"detail"`, e.g. `"5 of 10"`), and a line
+with the last step's label replaces that step's detail instead of adding a step. Main tails the file; each line becomes the current step of the run card and the earlier ones are done. A
 Codex job has two: the skill's is `work/progress.jsonl`, the render engine's `v<N>/progress.jsonl`; main tails both.
 
 ```jsonl
@@ -443,6 +544,15 @@ then the real screens rising out of the clouds in close-ups cut on motion, a sec
 closing thought and the logo on the clouds; its own engine: `doc`, `marks`, `pile`, `line`, `orbit`, `meet`, `scene`,
 `focus`, `track`, `show`, `hide`, `type`, `end`; it sets `camera`, `sfx` and the letterbox meta too; its backdrop photo is
 `assets/assets/sk-sky.jpg`, which every v1 starts with, and `assets/REFERENCE.md` names the video and the photo).
+A user style's generated skill (`styles/<id>/pass<N>/skill/create-custom-demo-video`, frontmatter
+`name: create-custom-demo-video`) has the same layout and contract; it names no other style or skill, and its
+"another style" reply ends "…start a new demo and pick that style.". The writer that makes it,
+`resources/skill/write-video-style/` (`SKILL.md`, `references/`, `scripts/progress.mjs`, `prep.mjs` (ffmpeg given as
+its first argument: frames, contact sheets, scenes, energy and an audio onset list), `compose.mjs` (a test page from
+the try-on version's screens, written only into its fixed output folder)), is product code too: Prep → Analyse (one
+subagent per 5–6 s slice plus one global and one audio, in parallel) → Design → Build → Prove (the test film, stills
+compared with the reference sheets, at most 3 rounds); a refine pass starts from `previous` and changes only what its
+prompt asks; each phase skips work whose outputs exist (resume).
 Each has the same layout and job contract:
 
 ```
@@ -489,6 +599,7 @@ for that version.
 | `REPLIX_E2E=1` | Test mode: no single-instance lock, no session replay (`api.e2e`) |
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
+| `REPLIX_PICK_VIDEO=<path>` | `styles.pickVideo` probes this file without a dialog (read on every call: e2e sets it in main with `app.evaluate`) |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` and `files.pickSave` answer `<dir>/<defaultName>` without a dialog |
 | `REPLIX_API_URL=<url>` | The email-verification backend (`verify.*`) instead of `https://api.replix.pro`; e2e points it at its `node:http` fake |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
@@ -496,7 +607,7 @@ for that version.
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |
 | `REPLIX_FFMPEG=<path>` | Use this ffmpeg instead of the bundled `ffmpeg-static` |
 | `REPLIX_UPDATE_URL=<url>` | Packaged app: check this generic feed (a folder served over HTTP with `latest-linux.yml` and the AppImage) instead of GitHub, also under `REPLIX_E2E` |
-| `REPLIX_FAKE_LOG=<file>` | fake-claude/fake-codex: append one JSON line per run (agent, argv, model, effort, skill, skillPath, prompt, job, frame: `{from, to}`, the page's frame and the job's, which a walkthrough or polished run swaps in as its SKILL.md says, null for a style without frames); they take `/<any create-…-video skill> <job.json>` / `[$<skill>](<SKILL.md>) <job.json>` |
-| `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run) |
+| `REPLIX_FAKE_LOG=<file>` | fake-claude/fake-codex: append one JSON line per run (agent, argv, model, effort, skill, skillPath, prompt, job, frame: `{from, to}`, the page's frame and the job's, which a walkthrough or polished run swaps in as its SKILL.md says, null for a style without frames); they take `/<any create-…-video skill> <job.json>` (a user style's `/create-custom-demo-video` too) / `[$<skill>](<SKILL.md>) <job.json>`. fake-claude also takes `/write-video-style <job.json>` as the fake writer: the four progress labels (`Reading the video` twice, `1 of 2`, `2 of 2`), the kinetic skill copied as `<out>/skill/create-custom-demo-video` (renamed in its SKILL.md), a `style.json` (Launch, 20–30 s, ownCamera) and `proof/index.html`, a copy of the try-on page with its `assets/` |
+| `REPLIX_FAKE_FAIL_ONCE=<file>` | fake-claude: if the file exists, delete it and exit without writing `index.html` (one failed run; a style job: without its outputs) |
 | `REPLIX_FAKE_HANG_ONCE=<file>` | fake-claude: if the file exists, delete it and, after the 2nd step, wait until killed (one run to stop) |
 | `REPLIX_FAKE_REPLY_ONCE=<file>` | fake-claude: if the file exists, delete it, write `job.reply` and leave `job.out` unchanged (one answered run) |

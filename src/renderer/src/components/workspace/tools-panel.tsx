@@ -1,8 +1,8 @@
 import { motion } from "motion/react";
 import { Check, CircleNotch, MagnifyingGlass, Play, Plus, Stop, WarningCircle, X } from "@phosphor-icons/react/ssr";
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { FORMATS, FPS_RATES, FRAMES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES, frameFits, frameOf } from "@shared/options";
-import type { CaptionStyle, Demo, Fps, Music, OptionKey, Options, Style, ToolsTab, VideoFormat, Voice } from "@shared/types";
+import { FORMATS, FPS_RATES, FRAMES, LENGTH_MAX, LENGTH_MIN, LENGTHS, TRACKS, VOICES, frameFits, frameOf, isUserStyle } from "@shared/options";
+import type { BuiltinStyle, CaptionStyle, Demo, Fps, Music, OptionKey, Options, Style, ToolsTab, VideoFormat, Voice } from "@shared/types";
 import { api } from "@/lib/api";
 import { hasFiles, pickFiles, useSample, type Sample } from "@/lib/music";
 import { captionColours, captionFills, captionFonts, captionPresets, captionStyles, captionWeights, fillColours } from "@/lib/captions";
@@ -39,9 +39,16 @@ function Section({ title, children, aside }: { title: string; children?: ReactNo
 }
 
 const Note = ({ children }: { children: ReactNode }) => <p className="text-footnote text-subtle">{children}</p>;
-/** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. They own
- *  their stage too: no Frame section, and no sample still in the preview. */
-export const OWN_CAMERA: Partial<Record<Style, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour", sky: "A sky story" };
+/** Styles whose page moves its own camera (no auto zoom) and colours its own bars: the Video tab's notes. */
+const OWN_CAMERA: Partial<Record<BuiltinStyle, string>> = { launch: "A launch video", spotlight: "A spotlight video", neon: "A neon promo", airy: "An airy explainer", aurora: "An aurora teaser", halo: "A halo launch", kinetic: "A kinetic tour", sky: "A sky story" };
+/** The Video tab's camera note, or null when auto zoom applies. A user style says so in its style.json (ownCamera). */
+function cameraNote(style: Style, ownCamera: boolean) {
+  if (isUserStyle(style)) return ownCamera ? "This style moves its own camera." : null;
+  return OWN_CAMERA[style] ? `${OWN_CAMERA[style]} moves its own camera.` : null;
+}
+/** Only the walkthrough and polished skills draw a frame: the own-camera styles own their stage and a user style's skill
+ *  draws none, so they get no Frame section and no sample still in the preview. */
+export const drawsFrame = (style: Style) => !isUserStyle(style) && !OWN_CAMERA[style];
 
 function Seg<T extends string>({ className, ...p }: { label: string; value: T | null; options: { value: T; label: string; name?: string }[]; onChange: (v: T) => void; className?: string }) {
   return <Segmented {...p} tone="subtle" className={cn("flex w-full", className)} />;
@@ -551,6 +558,7 @@ function FrameSection({ o, style, changed, set }: { o: Options; style: Style; ch
 }
 
 function VideoTab({ o, style, frameChanged, set }: { o: Options; style: Style; frameChanged: boolean; set: Set }) {
+  const camera = cameraNote(style, useStore((s) => !!s.userStyles.find((x) => x.id === style)?.ownCamera));
   // What's typed in Custom; while it's there no preset is selected. It counts on blur or Enter, clamped to the range.
   const [draft, setDraft] = useState<string | null>(null);
   const preset = draft === null && LENGTHS.includes(o.length) ? (o.length === null ? "auto" : String(o.length)) : null;
@@ -602,24 +610,24 @@ function VideoTab({ o, style, frameChanged, set }: { o: Options; style: Style; f
       </Section>
       <Section title="Format">
         <Seg label="Format" value={o.format} options={FORMATS.map((f) => ({ value: f, label: f }))} onChange={(f) => set({ format: f }, "format")} />
-        <Note>{OWN_CAMERA[style] ? "The video fits inside the frame, with bars in its background colour." : "Your app fits inside the frame, with black bars."}</Note>
+        <Note>{camera ? "The video fits inside the frame, with bars in its background colour." : "Your app fits inside the frame, with black bars."}</Note>
       </Section>
       <Section title="Frame rate">
         <Seg label="Frame rate" value={String(o.fps)} options={FPS_RATES.map((f) => ({ value: String(f), label: `${f} fps` }))} onChange={(v) => set({ fps: Number(v) as Fps }, "fps")} />
         <Note>60 fps moves smoother. Rendering takes about a fifth longer.</Note>
       </Section>
-      {/* A launch, spotlight, neon, airy, aurora, halo, kinetic or sky video's page moves its own camera (its timeline's `camera`), so the render skips auto zoom. */}
-      {OWN_CAMERA[style] ? (
+      {/* A launch, spotlight, neon, airy, aurora, halo, kinetic or sky video's page (or a user style's that says so) moves its own camera (its timeline's `camera`), so the render skips auto zoom. */}
+      {camera ? (
         <Section title="Auto zoom">
-          <Note>{OWN_CAMERA[style]} moves its own camera.</Note>
+          <Note>{camera}</Note>
         </Section>
       ) : (
         <Section title="Auto zoom" aside={<SwitchButton label="Auto zoom" checked={o.autoZoom} onChange={(v) => set({ autoZoom: v }, "autoZoom")} />}>
           <Note>Eases in on each click.</Note>
         </Section>
       )}
-      {/* Those styles also own their stage, so there is no frame to pick. */}
-      {OWN_CAMERA[style] ? null : <FrameSection o={o} style={style} changed={frameChanged} set={set} />}
+      {/* Those styles own their stage, and a user style draws no frame: nothing to pick. */}
+      {drawsFrame(style) ? <FrameSection o={o} style={style} changed={frameChanged} set={set} /> : null}
     </>
   );
 }

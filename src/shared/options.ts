@@ -1,5 +1,5 @@
 // Option values and labels shared by main (validation, render steps) and the renderer (Tools, pills, the run kind).
-import type { Agent, CaptionPreset, Cli, Effort, Fps, Frame, Model, ModelInfo, Music, OptionKey, Options, Style, VideoFormat, Voice } from "./types";
+import type { Agent, BuiltinStyle, CaptionPreset, Cli, Effort, Fps, Frame, Model, ModelInfo, Music, OptionKey, Options, Style, UserStyleId, VideoFormat, Voice } from "./types";
 
 /** The agents Replix can run: `bin` is the CLI it looks for, `install` the command that installs it. */
 export const AGENTS: { id: Agent; name: string; bin: string; install: string }[] = [
@@ -47,7 +47,7 @@ export const DEFAULT_EFFORT: Effort = "high";
 /** `label` on the cards, `short` on tags and pills. `purpose`, `bestFor` and `length` (the skill's Auto length) in the
  *  style browser. `reference`: the video the style was made after (`youtube`: its video id), mirroring the skill's
  *  assets/REFERENCE.md; the browser plays it. Each style's skill folder: skillDir in src/main/paths.ts. */
-export const STYLES: { id: Style; label: string; short: string; description: string; purpose: string; bestFor: string; length: string; reference?: { title: string; by: string; seconds: number; youtube: string } }[] = [
+export const STYLES: { id: BuiltinStyle; label: string; short: string; description: string; purpose: string; bestFor: string; length: string; reference?: { title: string; by: string; seconds: number; youtube: string } }[] = [
   { id: "walkthrough", label: "Walkthrough", short: "Walkthrough", description: "Clicks through the flow in your app, step by step.", purpose: "Walkthrough", bestFor: "Docs, onboarding, how-tos", length: "30–60 s" },
   { id: "polished", label: "Polished walkthrough", short: "Polished", description: "The same flow with motion: titles, transitions, callouts.", purpose: "Walkthrough", bestFor: "Product pages, sales demos", length: "30–60 s" },
   { id: "launch", label: "Launch video", short: "Launch", description: "A promo cut: kinetic type, your screens in 3D, a logo end card.", purpose: "Launch", bestFor: "Launch day, social posts", length: "25–35 s", reference: { title: "Best SaaS Product Launch Ad Video | LangEase", by: "Zelios - Animated Video Production", seconds: 33, youtube: "SgmuplXU2iY" } },
@@ -59,7 +59,10 @@ export const STYLES: { id: Style; label: string; short: string; description: str
   { id: "kinetic", label: "Kinetic tour", short: "Kinetic", description: "A feature tour in kinetic type: headlines that build word by word over your screens in 3D, on white with dark interludes.", purpose: "Explainer", bestFor: "Product pages, sales demos", length: "50–80 s", reference: { title: "The Best Product Demo Video for SaaS Companies", by: "Sebastian | SaaS Explainer Videos", seconds: 82, youtube: "q7N6fiUzfSU" } },
   { id: "sky", label: "Sky story", short: "Sky", description: "A calm story told in words: typed lines on white, your brand rises over the clouds, your screens float up close.", purpose: "Explainer", bestFor: "Landing pages, sales decks", length: "45–70 s", reference: { title: "The SaaS Explainer Video Your Prospects Won't Skip", by: "Sebastian | SaaS Explainer Videos", seconds: 64, youtube: "UqPPNJmyJdM" } },
 ];
-export const DEFAULT_STYLE: Style = "polished";
+export const DEFAULT_STYLE: BuiltinStyle = "polished";
+/** A style the user made (a UserStyle id). Shape only, like USER_TRACK. */
+export const USER_STYLE = /^s-[A-Za-z0-9-]{1,64}$/;
+export const isUserStyle = (s: Style): s is UserStyleId => s.startsWith("s-");
 
 /** Download needs an email verified on this computer (a magic link: main/verify.ts, components/workspace/verify-email.tsx). */
 export const VERIFY_EMAIL_TO_DOWNLOAD = false;
@@ -112,9 +115,10 @@ export const FRAMES: { id: Frame; label: string; description: string }[] = [
   { id: "window", label: "App window", description: "A desktop window with a title bar and no address bar." },
   { id: "laptop", label: "Laptop", description: "Your app on a laptop screen. Needs a wide video." },
 ];
-/** What a demo of each style starts on, and what options saved without a `frame` mean. */
-export const DEFAULT_FRAME: Record<Style, Frame> = { walkthrough: "none", polished: "browser", launch: "none", spotlight: "none", neon: "none", airy: "none", aurora: "none", halo: "none", kinetic: "none", sky: "none" };
-export const frameOf = (o: Pick<Options, "frame">, style: Style): Frame => o.frame ?? DEFAULT_FRAME[style];
+/** What a demo of each style starts on, and what options saved without a `frame` mean. A user style's skill draws no
+ *  frame: none (frameOf). */
+export const DEFAULT_FRAME: Record<BuiltinStyle, Frame> = { walkthrough: "none", polished: "browser", launch: "none", spotlight: "none", neon: "none", airy: "none", aurora: "none", halo: "none", kinetic: "none", sky: "none" };
+export const frameOf = (o: Pick<Options, "frame">, style: Style): Frame => o.frame ?? (isUserStyle(style) ? "none" : DEFAULT_FRAME[style]);
 /** The laptop needs a wide video: it is off in 9:16. */
 export const frameFits = (frame: Frame, format: VideoFormat) => !(frame === "laptop" && format === "9:16");
 

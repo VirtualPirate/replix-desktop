@@ -61,11 +61,15 @@ export type ModelInfo = { id: Model; agent: Agent; label: string; description: s
 /** `claude --effort <level>`, `codex -c model_reasoning_effort=<level>`. */
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 export type ToolsTab = "audio" | "captions" | "video";
-/** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. */
-export type Style = "walkthrough" | "polished" | "launch" | "spotlight" | "neon" | "airy" | "aurora" | "halo" | "kinetic" | "sky";
+/** What kind of video a demo is (one skill each). Picked before v1, fixed from v1 on. A built-in style (STYLES in
+ *  options.ts) or one the user made from a video (a UserStyle id). */
+export type BuiltinStyle = "walkthrough" | "polished" | "launch" | "spotlight" | "neon" | "airy" | "aurora" | "halo" | "kinetic" | "sky";
+/** "s-" + crypto.randomUUID() */
+export type UserStyleId = `s-${string}`;
+export type Style = BuiltinStyle | UserStyleId;
 
-/** A line of a progress card. The last one that isn't done is the current step. */
-export type Step = { label: string; done: boolean };
+/** A line of a progress card. The last one that isn't done is the current step. `detail`: how far it is ("5 of 10"). */
+export type Step = { label: string; done: boolean; detail?: string };
 
 export type Project = {
   id: string;
@@ -95,8 +99,9 @@ export type Version = {
   caption: string | null;
 };
 
-/** `export`: Export… › 4K, a version rendered again at twice its size and saved where the user picked. */
-export type JobKind = "make" | "render" | "export";
+/** `export`: Export… › 4K, a version rendered again at twice its size and saved where the user picked. `style`: a
+ *  pass of a user style (Claude Code with the writer skill, then a test render). */
+export type JobKind = "make" | "render" | "export" | "style";
 
 export type ChatMessage =
   /** What was sent: the prompt (may be empty) and every option, with the ones changed since the last Send.
@@ -162,6 +167,40 @@ export type UserTrack = {
   /** ms */
   addedAt: number;
   /** Removed from the library; the file stays while a demo uses it. */
+  removed: boolean;
+};
+
+/** A style the user made from a video file (styles.create + a "style" job). Main writes these rows. */
+export type UserStyle = {
+  id: UserStyleId;
+  /** "Name", 1–40 characters. */
+  label: string;
+  /** "Short name" (Style menu), 1–16 characters. */
+  short: string;
+  /** "What it looks like", ≤ 160; "" until the first pass writes one. */
+  description: string;
+  /** "Walkthrough" | "Launch" | "Explainer"; "" until the first pass is ready. */
+  purpose: string;
+  /** ≤ 40, "" until ready. */
+  bestFor: string;
+  /** e.g. "35–45 s", "" until ready. */
+  length: string;
+  /** The engine sets __timeline.camera (Tools panel notes). */
+  ownCamera: boolean;
+  /** Replix's copy of the video (styles/<id>/reference.<ext>); `name`: the picked file's name. Seconds, px. */
+  reference: { file: string; name: string; duration: number; width: number; height: number; fps: number };
+  /** Abs path of a still of the reference: the style's picture. */
+  poster: string;
+  /** The version the style is tried on; title e.g. "Invite a teammate v3". */
+  tryOn: { html: string; options: Options; title: string };
+  /** The last pass that finished, 0 = none yet. */
+  pass: number;
+  /** That pass's test render (mp4), the "Your screens" player. */
+  proof: string | null;
+  run: { runId: string; pass: number; prompt: string; state: "making" | "failed" | "stopped"; steps: Step[]; error?: string; startedAt: number } | null;
+  /** ms */
+  createdAt: number;
+  /** Deleted; the files stay while a demo uses it (GC as music). */
   removed: boolean;
 };
 

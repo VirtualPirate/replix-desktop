@@ -3,10 +3,11 @@
 // e.g. for screenshots) or before preload implements it, a small dev stub keeps
 // the UI running with data in localStorage.
 import type { DbChanges, DbSnapshot, ReplixApi } from "@shared/ipc";
-import type { UserTrack } from "@shared/types";
+import type { UserStyle, UserTrack } from "@shared/types";
 
 const DEV_DB = "replix-dev-db";
 const DEV_MUSIC = "replix-dev-music";
+const DEV_STYLES = "replix-dev-styles";
 
 function devStub(): ReplixApi {
   const load = (): DbSnapshot => {
@@ -26,13 +27,21 @@ function devStub(): ReplixApi {
     }
   };
   const saveTracks = (list: UserTrack[]) => localStorage.setItem(DEV_MUSIC, JSON.stringify(list));
+  const styles = (): UserStyle[] => {
+    try {
+      return JSON.parse(localStorage.getItem(DEV_STYLES) ?? "[]") as UserStyle[];
+    } catch {
+      return [];
+    }
+  };
+  const saveStyles = (list: UserStyle[]) => localStorage.setItem(DEV_STYLES, JSON.stringify(list));
   const track = (id: string) => tracks().find((t) => t.id === id) ?? Promise.reject(new Error("Invalid track id"));
   const apply = <T extends { id: string }>(rows: T[], c?: { upsert?: T[]; remove?: string[] }) => {
     if (!c) return rows;
     const gone = new Set([...(c.remove ?? []), ...(c.upsert ?? []).map((r) => r.id)]);
     return [...(c.upsert ?? []), ...rows.filter((r) => !gone.has(r.id))];
   };
-  const stub: Pick<ReplixApi, "cli" | "db" | "music"> & { files: Pick<ReplixApi["files"], "url"> } = {
+  const stub: Pick<ReplixApi, "cli" | "db" | "music" | "styles"> & { files: Pick<ReplixApi["files"], "url" | "pathOf"> } = {
     // `?cli=missing` in the route shows the "not installed" state, like the prototype; `?codex=missing` only Codex's.
     cli: {
       detect: () =>
@@ -75,8 +84,23 @@ function devStub(): ReplixApi {
       // ponytail: no GC here (it would need the demos); a removed track stays listed as removed.
       remove: async (id) => saveTracks(tracks().map((x) => (x.id === id ? { ...x, removed: true } : x))),
     },
+    // Seed DEV_STYLES to show styles in screenshots. ponytail: no video reading or style jobs here; making one fails.
+    styles: {
+      list: async () => styles(),
+      pickVideo: async () => null,
+      probe: async () => Promise.reject(new Error("Couldn't read that file as a video. Use an mp4, mov or webm.")),
+      create: async () => Promise.reject(new Error("Making a style needs Claude Code.")),
+      rename: async (id, { label, short }) => {
+        const s = styles().find((x) => x.id === id);
+        if (!s) throw new Error("Invalid name");
+        const renamed = { ...s, label: label.trim(), short: short.trim() };
+        saveStyles(styles().map((x) => (x.id === id ? renamed : x)));
+        return renamed;
+      },
+      remove: async (id) => saveStyles(styles().map((x) => (x.id === id ? { ...x, removed: true } : x))),
+    },
     // Seeded paths can be data: or same-origin URLs, so versions show in screenshots.
-    files: { url: (path) => path },
+    files: { url: (path) => path, pathOf: (file) => file.name },
   };
   // ponytail: no jobs here; Send fails with an error card (seed the DB to show later states).
   return stub as ReplixApi;

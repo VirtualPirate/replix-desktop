@@ -1,12 +1,12 @@
 import { navigate } from "@/router/navigation";
 import { Plus } from "@phosphor-icons/react/ssr";
-import { STYLES } from "@shared/options";
 import type { Demo, Project } from "@shared/types";
 import { tildePath } from "@/lib/tilde-path";
 import { formatTime, useStore } from "@/lib/store";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { WithProject } from "@/components/app/page-state";
 import { ItemMenu } from "@/components/app/item-menus";
+import { styleOf } from "@/components/workspace/style-picker";
 import { Thumb } from "@/components/projects/thumb";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -18,6 +18,7 @@ const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" 
 
 function DemoCard({ demo }: { demo: Demo }) {
   const latest = demo.versions.at(-1);
+  const mine = useStore((s) => s.userStyles);
   return (
     <div className="group relative">
       <a href={`#/p/${demo.projectId}/d/${demo.id}`} className="block rounded-lg">
@@ -29,7 +30,7 @@ function DemoCard({ demo }: { demo: Demo }) {
             <div className="flex items-center gap-sm">
               <h3 className="min-w-0 truncate text-body font-semibold">{demo.name}</h3>
               {latest ? <Tag tone="accent">v{latest.number}</Tag> : <Tag>Draft</Tag>}
-              <Tag>{(STYLES.find((s) => s.id === demo.style) ?? STYLES[0]).short}</Tag>
+              <Tag>{styleOf(demo.style, mine).short}</Tag>
             </div>
             <p className="tabular flex justify-between gap-md text-subheadline text-muted">
               <span className="font-mono text-footnote leading-5">{latest ? `${formatTime(latest.duration)} · ${latest.options.format}` : demo.options.format}</span>
