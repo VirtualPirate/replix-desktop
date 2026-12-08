@@ -1,6 +1,7 @@
 // The user's music in the UI: the file picker that adds tracks (the Audio tab, the Music page and its toolbar), and
 // the preview player both pages share (design/audio-preview: one sound at a time).
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { TRACKS } from "@shared/options";
 import { api } from "./api";
 import { useStore } from "./store";
 
@@ -27,9 +28,6 @@ export type Sound = { kind: Sample; id: string };
 
 /** Seconds of a track the preview plays; the last one fades out. */
 export const CLIP = 15;
-// ponytail: one level for every bundled track (all are -10 to -12 LUFS, so ≈ the render's -18 LUFS music
-// alone); the user's tracks are levelled from the loudness measured when they were added.
-const MUSIC_VOLUME = 0.45;
 
 /** One sound at a time. It stops on a second press, its end, another sound, or unmount (Tools tab, demo or page switch). */
 export function useSample() {
@@ -53,9 +51,11 @@ export function useSample() {
   const play = (kind: Sample, id: string) => {
     halt();
     setFailed(null);
-    // A track of the user's plays Replix's copy at -18 LUFS (as the render's music alone); a bundled one its sample.
+    // A track plays at -18 LUFS (as the render's music alone): a track of the user's from Replix's copy, at the loudness
+    // measured when it was added; a bundled one from its sample, at its TRACKS loudness.
     const mine = kind === "music" ? useStore.getState().tracks.find((t) => t.id === id) : undefined;
-    const volume = kind === "voice" ? 1 : mine ? Math.min(1, 10 ** ((-18 - mine.lufs) / 20)) : MUSIC_VOLUME;
+    const lufs = kind === "music" ? (mine ?? TRACKS.find((t) => t.id === id))?.lufs : undefined;
+    const volume = lufs === undefined ? 1 : Math.min(1, 10 ** ((-18 - lufs) / 20));
     const a = new Audio(mine ? api.files.url(mine.file) : `rx-file://sample/${kind}/${id}`);
     a.volume = volume;
     el.current = a;

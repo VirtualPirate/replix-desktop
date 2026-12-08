@@ -161,7 +161,7 @@ original's files). Check: `npm run check:db`.
 `favoriteStyles` are the styles starred in the style browser (none: `[]`); they head the composer's Style menu.
 
 `defaultMusic` is the track new demos start with (Music page › Make default); null, or a removed track, means
-`DEFAULT_OPTIONS.music` (Soft focus); removing the default track sets it to null. **Music GC** (`main/music.ts`): a
+`DEFAULT_OPTIONS.music` (Advertising marketing); removing the default track sets it to null. **Music GC** (`main/music.ts`): a
 removed track no demo row's `options.music` picks loses its row and its file, after `music.remove` and once at
 launch. A demo that picks another track frees a removed one's file only at the next launch; a chat message can still
 name a collected track (Try again), and `jobs:start` then refuses it.
@@ -307,7 +307,7 @@ Tools › Video › Frame.
   "out": "/…/demos/<d>/v2/index.html",                       // already holds the starting point (Codex: …/v2/work/index.html)
   "reply": "/…/demos/<d>/v2/reply.txt",                      // the skill's answer when it leaves out unchanged (Codex: in work/)
   "length": 30,                                               // target seconds; null = Auto
-  "options": { "voice": "ava", "music": "soft-focus", "format": "16:9", "fps": 30, "autoZoom": true, "frame": "browser", … },
+  "options": { "voice": "ava", "music": "advertising-marketing", "format": "16:9", "fps": 30, "autoZoom": true, "frame": "browser", … },
                                                               // frame: the page's chrome (always set), drawn by the walkthrough
                                                               // and polished skills (assets/frames/); the rest info only
   "changed": ["length"],

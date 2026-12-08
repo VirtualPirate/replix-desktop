@@ -24,9 +24,10 @@ const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const MAX_TEMPO = 1.35;
 
 /**
- * Bundled beds (resources/music, see its LICENSES.md). Two licensed tracks; `calm-drive` and `pulse`
- * are pre-rendered variants of those files (seek + tempo/EQ already baked into the mp3).
- * `lufs`: integrated loudness of the first 120 s (ffmpeg ebur128); measure again when a file changes.
+ * Bundled beds (resources/music, see its LICENSES.md). Thirteen licensed tracks; `calm-drive` and `pulse`
+ * are pre-rendered variants of two of them (seek + tempo/EQ already baked into the mp3).
+ * `lufs`: integrated loudness of the first 120 s (ffmpeg ebur128); measure again when a file changes, and copy it to
+ * TRACKS in src/shared/options.ts (the Audio tab's preview level).
  */
 type Bundled = Exclude<Music, "off" | `u-${string}`>;
 const TRACKS: Record<Bundled, { file: string; lufs: number }> = {
@@ -34,6 +35,17 @@ const TRACKS: Record<Bundled, { file: string; lufs: number }> = {
   "calm-drive": { file: "calm-drive.mp3", lufs: -11.7 },
   "bright-start": { file: "kornevmusic-upbeat-happy-corporate-487426.mp3", lufs: -11.6 },
   pulse: { file: "pulse.mp3", lufs: -10.1 },
+  "advertising-marketing": { file: "atlasaudio-advertising-marketing-617541.mp3", lufs: -8.7 },
+  presentation: { file: "starostin-presentation-presentation-music-590418.mp3", lufs: -7.8 },
+  inspiration: { file: "atlasaudio-inspiration-corporate-613522.mp3", lufs: -12.5 },
+  "corporate-time": { file: "folk_tales-corporate-time-566525.mp3", lufs: -10.9 },
+  technology: { file: "bombinsound-technology-tech-technology-499582.mp3", lufs: -11.8 },
+  "digital-technology": { file: "atlasaudio-digital-technology-617560.mp3", lufs: -10.2 },
+  "corporate-ambient": { file: "atlasaudio-corporate-ambient-625699.mp3", lufs: -16.1 },
+  "medical-tech": { file: "kulakovka-medical-tech-618594.mp3", lufs: -11.8 },
+  traveling: { file: "bombinsound-advertising-traveling-571352.mp3", lufs: -8.1 },
+  "down-under": { file: "bombinsound-promo-advertising-music-down-under-588369.mp3", lufs: -10.3 },
+  interview: { file: "kulakovka-inspiring-interview-614874.mp3", lufs: -13.2 },
 };
 
 /** The bundled file the Audio tab previews (rx-file://sample/<kind>/<id>): a voice's clip

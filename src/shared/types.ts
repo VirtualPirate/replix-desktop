@@ -7,7 +7,11 @@ export type VideoFormat = "16:9" | "9:16" | "1:1";
 export type Fps = 30 | 60;
 export type Voice = "off" | "ava" | "leo" | "maya" | "sam";
 /** A bundled track (resources/music), Off, or one of the user's tracks (`u-…`, a UserTrack id). */
-export type Music = "off" | "soft-focus" | "bright-start" | "calm-drive" | "pulse" | `u-${string}`;
+export type Music =
+  | "off" | "soft-focus" | "bright-start" | "calm-drive" | "pulse"
+  | "advertising-marketing" | "presentation" | "inspiration" | "corporate-time" | "technology"
+  | "digital-technology" | "corporate-ambient" | "medical-tech" | "traveling" | "down-under" | "interview"
+  | `u-${string}`;
 export type CaptionFont = "sans" | "serif" | "mono" | "rounded" | "condensed";
 export type CaptionFill = "none" | "solid" | "glass" | "highlight" | "outline";
 export type CaptionPreset = "minimal" | "bold" | "boxed" | "glass" | "highlight" | "outline" | "editorial" | "loud" | "soft" | "terminal" | "custom";

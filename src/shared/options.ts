@@ -76,12 +76,24 @@ export const VOICES: { id: Voice; name: string; label: string }[] = [
   { id: "off", name: "Off", label: "Off" },
 ];
 
-/** The bundled tracks in resources/music (src/main/render/audio.ts TRACKS), then Off. `duration`: seconds. */
-export const TRACKS: { id: Music; label: string; mood?: string; artist?: string; duration?: number }[] = [
-  { id: "soft-focus", label: "Soft focus", mood: "Calm", artist: "PaulYudin", duration: 157.5 },
-  { id: "calm-drive", label: "Calm drive", mood: "Calm", artist: "PaulYudin", duration: 127.2 },
-  { id: "bright-start", label: "Bright start", mood: "Upbeat", artist: "KornevMusic", duration: 122.0 },
-  { id: "pulse", label: "Pulse", mood: "Upbeat", artist: "KornevMusic", duration: 91.5 },
+/** The bundled tracks in resources/music (src/main/render/audio.ts TRACKS), by mood, then Off. `duration`: seconds.
+ *  `lufs`: the file's loudness from audio.ts TRACKS, which the Audio tab's preview levels it by. */
+export const TRACKS: { id: Music; label: string; mood?: string; artist?: string; duration?: number; lufs?: number }[] = [
+  { id: "advertising-marketing", label: "Advertising marketing", mood: "Upbeat", artist: "AtlasAudio", duration: 156.0, lufs: -8.7 },
+  { id: "presentation", label: "Presentation", mood: "Upbeat", artist: "STAROSTIN", duration: 213.0, lufs: -7.8 },
+  { id: "inspiration", label: "Inspiration", mood: "Upbeat", artist: "AtlasAudio", duration: 188.0, lufs: -12.5 },
+  { id: "corporate-time", label: "Corporate time", mood: "Upbeat", artist: "Folk_Tales", duration: 115.0, lufs: -10.9 },
+  { id: "technology", label: "Technology", mood: "Upbeat", artist: "BombinSound", duration: 139.9, lufs: -11.8 },
+  { id: "bright-start", label: "Bright start", mood: "Upbeat", artist: "KornevMusic", duration: 122.0, lufs: -11.6 },
+  { id: "pulse", label: "Pulse", mood: "Upbeat", artist: "KornevMusic", duration: 91.5, lufs: -10.1 },
+  { id: "digital-technology", label: "Digital technology", mood: "Calm", artist: "AtlasAudio", duration: 156.0, lufs: -10.2 },
+  { id: "corporate-ambient", label: "Corporate ambient", mood: "Calm", artist: "AtlasAudio", duration: 86.0, lufs: -16.1 },
+  { id: "medical-tech", label: "Medical tech", mood: "Calm", artist: "Kulakovka", duration: 151.4, lufs: -11.8 },
+  { id: "soft-focus", label: "Soft focus", mood: "Calm", artist: "PaulYudin", duration: 157.5, lufs: -11.5 },
+  { id: "calm-drive", label: "Calm drive", mood: "Calm", artist: "PaulYudin", duration: 127.2, lufs: -11.7 },
+  { id: "traveling", label: "Traveling", mood: "Playful", artist: "BombinSound", duration: 130.2, lufs: -8.1 },
+  { id: "down-under", label: "Down under", mood: "Playful", artist: "BombinSound", duration: 141.7, lufs: -10.3 },
+  { id: "interview", label: "Interview", mood: "Inspiring", artist: "Kulakovka", duration: 153.1, lufs: -13.2 },
   { id: "off", label: "Off" },
 ];
 /** One of the user's tracks (a UserTrack id). Shape only: the render CLI can't see the library. */
@@ -124,7 +136,7 @@ export const CAPTION_PRESETS: CaptionPreset[] = ["minimal", "bold", "boxed", "gl
 
 export const DEFAULT_OPTIONS: Options = {
   voice: "ava",
-  music: "soft-focus",
+  music: "advertising-marketing",
   captions: true,
   captionPreset: "minimal",
   captionFont: "sans",

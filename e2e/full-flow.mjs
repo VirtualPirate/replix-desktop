@@ -238,7 +238,7 @@ const run = {
     check("toolbar reads Draft", /Draft/.test(await toolbarTag()));
     const texts = [];
     for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom", "Frame"]) texts.push(await pillText(n));
-    check("8 pills with the defaults (a new demo is Polished: Frame Browser)", texts.join(" | ") === "Voice Ava | Music Soft focus | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On | Frame Browser", texts.join(" | "));
+    check("8 pills with the defaults (a new demo is Polished: Frame Browser)", texts.join(" | ") === "Voice Ava | Music Advertising marketing | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On | Frame Browser", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
     check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
     check("effort menu shows High (High effort to screen readers), right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High"
@@ -276,8 +276,8 @@ const run = {
     check("a second press stops the track", (await stopSample().count()) === 0 && (await playTrack().count()) === 1 && (await sampleTime().count()) === 0);
     check("no sample failed to play", !/Couldn't play/.test(await tools().innerText()));
     check("playing a sample leaves the Voice pill as it was", [await pillText("Voice"), await yellow("Voice")].join() === voicePill, voicePill);
-    await musicSelect().selectOption({ label: "Soft focus (calm)" });
-    check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Soft focus");
+    await musicSelect().selectOption({ label: "Advertising marketing (upbeat)" });
+    check("a pill set back stays yellow", (await yellow("Music")) && (await pillText("Music")) === "Music Advertising marketing");
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Off" });
     check("Voice Off disables its play button", await playVoice().isDisabled());
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Ava (warm)" });
@@ -325,7 +325,7 @@ const run = {
     await shot("06-v1");
     const v = latest(d);
     const sent = d.chat.find((m) => m.role === "user");
-    check("the sent message carries all options and the changed ones", sent && sent.options.music === "soft-focus" && sent.changed.includes("music"), JSON.stringify(sent?.changed));
+    check("the sent message carries all options and the changed ones", sent && sent.options.music === "advertising-marketing" && sent.changed.includes("music"), JSON.stringify(sent?.changed));
     check("v1 saved with mp4, thumb, frame", existsSync(v.video) && existsSync(v.thumb) && existsSync(v.frame), v.video);
     check("v1 shows the repo's logo from its assets/ (tools.image; a file outside the repo and a non-image refused)",
       pageAssets(v.html).length === 1 && pageAssets(v.html)[0][1] && /^assets\/logo-[0-9a-f]{8}\.png$/.test(pageAssets(v.html)[0][0]), JSON.stringify(pageAssets(v.html)));
@@ -510,7 +510,7 @@ const run = {
     await sleep(300);
     await shot("14a-music-empty");
     const text = await page.locator("main").innerText();
-    check("Music page: nothing of yours yet, Add your own music; the library's 4 tracks", /Add your own music/.test(text) && ["Soft focus", "Calm drive", "Bright start", "Pulse"].every((t) => text.includes(t)), text.replace(/\s+/g, " ").slice(0, 200));
+    check("Music page: nothing of yours yet, Add your own music; the library's 15 tracks", /Add your own music/.test(text) && ["Advertising marketing", "Presentation", "Inspiration", "Corporate time", "Technology", "Bright start", "Pulse", "Digital technology", "Corporate ambient", "Medical tech", "Soft focus", "Calm drive", "Traveling", "Down under", "Interview"].every((t) => text.includes(t)), text.replace(/\s+/g, " ").slice(0, 200));
     await addFile(long);
     await until(async () => (await row("brand-theme").count()) === 1, { timeout: 30_000, what: "the added track's row" }).catch(() => {});
     check("an added track is a row of Yours, 0:12 long", (await row("brand-theme").count()) === 1 && /0:12/.test(await row("brand-theme").innerText()), await row("brand-theme").innerText().catch(() => "no row"));
@@ -567,13 +567,13 @@ const run = {
     check("the demo's Audio tab still shows it, Brand theme (removed), picked", picked === "Brand theme (removed)", picked);
     await shot("14e-removed-in-use");
 
-    // A new demo starts with Soft focus again (the default was cleared); then it goes (menus counts the demos).
+    // A new demo starts with Advertising marketing again (the default was cleared); then it goes (menus counts the demos).
     await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
     await sleep(600);
     await page.getByRole("main").getByRole("button", { name: "New demo", exact: true }).click();
     await until(async () => /#\/p\/[^/]+\/d\/[^/]+$/.test(page.url()) && !page.url().endsWith(d.id), { what: "the new demo" });
     const newId = page.url().split("/").pop();
-    check("a new demo starts with Soft focus again", (await pillText("Music")) === "Music Soft focus", await pillText("Music"));
+    check("a new demo starts with Advertising marketing again", (await pillText("Music")) === "Music Advertising marketing", await pillText("Music"));
     const name = (await until(async () => (await db()).demos.find((x) => x.id === newId), { what: "the new demo saved" })).name;
     await page.evaluate((h) => (location.hash = h), `#/p/${d.projectId}`);
     await sleep(600);
