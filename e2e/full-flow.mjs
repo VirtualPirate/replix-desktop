@@ -311,6 +311,8 @@ const run = {
     check("while making v1: the model menu is off", await modelButton().isDisabled());
     check("while making v1: the effort menu is off", await effortButton().isDisabled());
     check("while making v1: preview says Making v1…", /Making v1/.test(await preview().innerText()));
+    check("while making v1: the preview says about 20 minutes and to keep Replix open", (await preview().innerText()).includes("About 20 minutes. Keep Replix open."));
+    check("while making v1: the run card says it takes about 20 minutes", (await chat().innerText()).includes("Takes about 20 minutes. Keep Replix open until it's done."));
     check("Send cleared the yellow pills", !(await yellow("Music")));
     // Tools stay editable during a run.
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Maya (energetic)" });
@@ -333,6 +335,7 @@ const run = {
     check("v1 is 30 fps", vs.r_frame_rate === "30/1", vs.r_frame_rate);
     check("toolbar reads v1", /\bv1\b/.test(await toolbarTag()));
     check("thread has the version card", /v1 is ready/.test(await chat().innerText()));
+    check("once v1 is made: neither run-time line is left in the chat or the preview", !/Takes about 20 minutes|About 20 minutes/.test((await chat().innerText()) + (await preview().innerText())));
     check("preview header: Export…", await preview().getByRole("button", { name: "Export…" }).isEnabled());
     // The dock: filmstrip frames, volume, mute and the playhead's keys.
     const tiles = () => preview().locator("canvas").evaluateAll((cs) => ({ n: cs.length, loading: cs.filter((c) => c.classList.contains("shimmer")).length }));
@@ -457,6 +460,7 @@ const run = {
     await sendButton().click();
     await until(async () => /Rendering v\d/.test(await chat().innerText()), { timeout: 10_000, what: "Rendering vN" });
     check("settings-only Send says no agent runs", /Settings only, no agent runs\./.test(await chat().innerText()));
+    check("a live settings-only run says it takes a few minutes", (await chat().innerText()).includes("Settings only, no agent runs. Takes a few minutes."));
     const d = await until(async () => {
       const x = await demo();
       return x.versions.length > before.versions.length && !(await jobsRunning()) && x;
@@ -470,6 +474,7 @@ const run = {
     check("the render reused the latest index.html", readFileSync(v.html, "utf8") === readFileSync(latest(before).html, "utf8"));
     check("the render carried its assets/", pageAssets(v.html).length === 1 && pageAssets(v.html).every(([, ok]) => ok), JSON.stringify(pageAssets(v.html)));
     check("Send cleared the yellow pills; pills stay", !(await yellow("Captions")) && !(await yellow("Format")) && (await pillText("Format")) === "Format 9:16");
+    check("once the settings-only run is done, its card no longer says it takes a few minutes", !(await chat().innerText()).includes("Takes a few minutes."));
     const sent = d.chat.filter((m) => m.role === "user").at(-1);
     check("the pills-only message has no text and the changed pills", sent.text === "" && sent.changed.includes("format") && sent.changed.includes("captions") && sent.changed.includes("fps"), JSON.stringify(sent.changed));
     // Back to 16:9 with captions for the next versions.

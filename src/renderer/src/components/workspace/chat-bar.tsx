@@ -100,7 +100,10 @@ function RunCard({ demo, run, live }: { demo: Demo; run: Run; live: boolean }) {
         </p>
         {live ? <StopButton demo={demo} run={run} /> : null}
       </div>
-      {run.kind === "render" ? <p className="text-footnote text-subtle">Settings only, no agent runs.</p> : null}
+      {run.kind === "make" && live ? <p className="text-footnote text-subtle">Takes about 20 minutes. Keep Replix open until it's done.</p> : null}
+      {run.kind === "render" ? (
+        <p className="text-footnote text-subtle">Settings only, no agent runs.{live ? " Takes a few minutes." : null}</p>
+      ) : null}
       {steps.length ? <StepList steps={steps} /> : null}
     </div>
   );
