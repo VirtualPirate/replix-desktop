@@ -840,6 +840,11 @@ const run = {
     await open(pickedId);
     check("a picked style survives leaving the demo", (await checked()) === "Walkthrough" && (await db()).demos.find((x) => x.id === pickedId)?.style === "walkthrough", await checked());
 
+    // The browser's two outside hosts (a reference video's player and its thumbnail) are answered here: no check needs the network.
+    const outside = ["https://www.youtube-nocookie.com/**", "https://i.ytimg.com/**"];
+    await page.route(outside[0], (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>player</title>" }));
+    await page.route(outside[1], (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' }));
+
     // 1b: the composer's Style control and its menu; the browser (Browse, ⌘/); a star puts a Favourites section in the menu.
     const styleMenu = () => page.getByRole("menu", { name: /^Style: / });
     const browser = () => page.getByRole("dialog", { name: "Choose a style" });
@@ -860,6 +865,35 @@ const run = {
     await shot("21c-style-browser");
     check("Browse opens Choose a style: one card per style, the demo's style selected",
       (await styles().count()) === 10 && (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Walkthrough");
+    // The reference video: the cards' length chips, the detail column's Inspired by row, the theater and the way back.
+    // The player is never asked to play: its host answers with an empty page.
+    const theater = () => page.getByRole("dialog", { name: "Airy explainer" });
+    const inspired = () => browser().getByRole("button", { name: /^Watch the reference video: / });
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
+    const lengths = await styles().evaluateAll((els) => els.map((el) => el.textContent.match(/\d:\d\d/)?.[0] ?? "-").join(" "));
+    check("ten cards, six with their reference video's length", lengths === "- - 0:33 - - 1:14 0:20 1:03 1:22 1:04", lengths);
+    check("Walkthrough has no reference: no Inspired by", (await browser().getByText("Inspired by").count()) === 0);
+    await browser().getByRole("radio", { name: "Airy explainer", exact: true }).click();
+    const rowText = (await inspired().innerText().catch(() => "")).replace(/\s+/g, " ").trim();
+    check("Airy explainer has an Inspired by row: the video's title, What a Story · 1:14",
+      (await browser().getByRole("heading", { name: "Inspired by", exact: true }).count()) === 1 && /^SaaS Explainer Video for YC AI Startup .* What a Story · 1:14$/.test(rowText), rowText);
+    await inspired().click();
+    await theater().waitFor({ timeout: 2000 }).catch(() => {});
+    await sleep(300);
+    await shot("21d-style-theater");
+    const src = (await theater().locator("iframe").getAttribute("src").catch(() => "")) ?? "";
+    check("the row opens a dialog headed Airy explainer with the video's YouTube player, focus on Back to styles",
+      (await theater().getByRole("heading", { name: "Airy explainer", exact: true }).count()) === 1 && src.includes("youtube-nocookie.com/embed/PTr5T87ViW4") && (await focused()) === "Back to styles", `${src} | ${await focused()}`);
+    await theater().getByRole("button", { name: "Back", exact: true }).click();
+    await sleep(300);
+    check("Back returns to the grid: Airy explainer still checked, the player gone, focus on the row",
+      (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Airy explainer" && (await page.locator("iframe").count()) === 0 && (await focused()).startsWith("Watch the reference video: "), await focused());
+    await inspired().click();
+    await theater().waitFor({ timeout: 2000 }).catch(() => {});
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    check("Esc in the theater goes back to the grid, not out of the browser", (await browser().isVisible()) && (await browser().getByRole("radio", { checked: true }).getAttribute("aria-label")) === "Airy explainer" && (await page.locator("iframe").count()) === 0);
+    await browser().getByRole("radio", { name: "Walkthrough", exact: true }).click();
     await browser().getByRole("radio", { name: "Polished walkthrough", exact: true }).click();
     await browser().getByRole("button", { name: "Favourite", exact: true }).click();
     check("starring a style saves favoriteStyles", (await browser().getByRole("button", { name: "Favourite", exact: true }).getAttribute("aria-pressed")) === "true" && JSON.stringify(await favorites()) === '["polished"]', JSON.stringify(await favorites()));
@@ -1119,6 +1153,7 @@ const run = {
       await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
       await until(async () => !(await db()).demos.some((x) => x.id === id), { what: `${name} deleted` });
     }
+    for (const url of outside) await page.unroute(url);
     await openDemo();
   },
 

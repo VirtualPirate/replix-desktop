@@ -45,6 +45,16 @@ desktop/
   `walkthrough`, `launch`, `spotlight`, `neon`, `airy`, `aurora`, `halo`, `kinetic` or `sky`, one skill each. It can change only while the demo has no version and no run in progress
   (`setStyle`); from v1 on it is fixed. A user message sent before v1 records it (`style`); Try again and later
   Sends use the demo's current style.
+- **Reference videos** (`reference` on a `STYLES` entry: `title`, `by`, `seconds` and `youtube`, the video id; launch,
+  airy, aurora, halo, kinetic and sky have one, the video in their skill's `assets/REFERENCE.md`): the style browser shows
+  its length on the style's card and an "Inspired by" row in the detail column, which plays it inside the dialog.
+  Nothing is bundled: the renderer loads two outside hosts for it, both named in the CSP (`src/renderer/index.html`):
+  YouTube's embed in an iframe (`https://www.youtube-nocookie.com`, `frame-src`) and the video's thumbnail
+  (`https://i.ytimg.com`, `img-src`). YouTube refuses an embed with no `Referer` (error 153) and a page loaded from
+  `file://` sends none, so main adds `Referer: https://app.replix.desktop/` to every request to the embed's host
+  (`app.ts`, `webRequest.onBeforeSendHeaders`). The player is driven without YouTube's script: the renderer posts
+  `listening` to the iframe and reads its `onReady` and `onError` messages. Offline the row is text only and the
+  player says it couldn't play.
 - **Frame** (`Options.frame`, `FRAMES` and `DEFAULT_FRAME` in `src/shared/options.ts`): the chrome around the app in
   the video, `none`, `browser`, `window` or `laptop`. Optional, so options saved before frames stay valid: read it
   with `frameOf` (missing: the style's default, `browser` for polished, `none` for every other style). A new demo
@@ -398,7 +408,8 @@ and hash-checked by `scripts/fetch-model.mjs`) ships with the app and is never d
 One per style: `create-product-demo-video` (walkthrough), `create-polished-demo-video` (polished) and
 `create-launch-demo-video` (launch: a promo film of kinetic headlines and the real screens in 3D, its own engine:
 `words`, `scene`, `isolate`, `tunnel`, `progress`, `success`, `cta`, `sparkle`, `tagline`, `logo`; it sets the
-timeline's `camera` and `sfx` and the `replix-letterbox` meta) and `create-spotlight-demo-video` (spotlight: one task
+timeline's `camera` and `sfx` and the `replix-letterbox` meta; `assets/REFERENCE.md` names the video it was modelled
+on) and `create-spotlight-demo-video` (spotlight: one task
 told by the UI one piece at a time on an empty canvas, its own engine: `title`, `scene`, `look`, `isolate`, `focus`,
 `show`, `status`, `hide`, `loader`, `press`, `count`, `wall`, `tagline`, `logo`; it sets `camera`, `sfx` and the
 letterbox meta too) and `create-neon-demo-video` (neon: a dark promo reel, one huge word then the thought small, the

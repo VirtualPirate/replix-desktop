@@ -1,5 +1,5 @@
 // App lifecycle, the main window, and wiring of db/ipc/files.
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
 import { Events } from "@shared/ipc";
 import { join, resolve } from "node:path";
 import { killGroups } from "./children";
@@ -11,6 +11,9 @@ import { gcMusic } from "./music";
 import { dbFile } from "./paths";
 
 const BG = "#0f0f10"; // --rx-bg (src/styles/tokens.css)
+// The style browser's reference videos: YouTube refuses an embed with no Referer (error 153), and a page loaded from
+// file:// sends none. The app id (package.json build.appId) as a URL.
+const EMBED_REFERER = "https://app.replix.desktop/";
 let mainWindow: BrowserWindow | null = null;
 
 /** Opens http(s)/mailto links in the default browser; anything else is refused. */
@@ -91,6 +94,7 @@ export function startApp() {
     }
     handleRxFile();
     registerIpc();
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["https://www.youtube-nocookie.com/*"] }, (d, cb) => cb({ requestHeaders: { ...d.requestHeaders, Referer: EMBED_REFERER } }));
     // Outside dev, no Reload/DevTools accelerators: a reload mid-job would drop that job's result.
     // The app's own command menu (⌘K) covers everything else; macOS keeps Edit for copy/paste.
     if (!process.env.ELECTRON_RENDERER_URL)
