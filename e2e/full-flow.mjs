@@ -1422,7 +1422,10 @@ const run = {
     const prompt = "Headlines build slower than the reference.";
     await browser().getByRole("textbox", { name: /^What's off/ }).fill(prompt);
     await browser().getByRole("textbox", { name: /^What's off/ }).press("Enter");
-    await until(async () => (await browser().innerText()).includes("Reading the video"), { timeout: 15_000, what: "the refine's steps" });
+    // On a timeout, say what the dialog shows instead (a refusal is a Problem under the field).
+    await until(async () => (await browser().innerText()).includes("Reading the video"), { timeout: 15_000, what: "the refine's steps" }).catch(async (e) => {
+      throw new Error(`${e.message}; the dialog: ${(await browser().innerText().catch(() => "(none open)")).replace(/\n+/g, " | ").slice(0, 800)}`);
+    });
     await sleep(400);
     await shot("31-userstyle-making");
     const a3 = await browser().innerText();
