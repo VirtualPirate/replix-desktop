@@ -1420,8 +1420,18 @@ const run = {
     writeFileSync(hangOnce, "");
     n = runs().length;
     const prompt = "Headlines build slower than the reference.";
+    // Diagnostics for a CI-only failure: what is open and focused around the refine's Enter.
+    const where = (at) => page.evaluate((at) => {
+      const a = document.activeElement;
+      const off = [...document.querySelectorAll("input")].find((i) => /^What's off/.test(i.getAttribute("aria-label") ?? ""));
+      const open = [...document.querySelectorAll("dialog[open]")].map((d) => d.querySelector("h1,h2")?.textContent ?? "?");
+      return `${at}: dialogs [${open.join(", ")}], focus ${a?.tagName} "${a?.getAttribute("aria-label") ?? a?.textContent?.slice(0, 40) ?? ""}", What's off = "${off?.value ?? "(none)"}"`;
+    }, at).then((t) => console.log(`  ${t}`), () => {});
+    await where("before fill");
     await browser().getByRole("textbox", { name: /^What's off/ }).fill(prompt);
+    await where("after fill");
     await browser().getByRole("textbox", { name: /^What's off/ }).press("Enter");
+    await where("after Enter");
     // On a timeout, say what the dialog shows instead (a refusal is a Problem under the field).
     await until(async () => (await browser().innerText()).includes("Reading the video"), { timeout: 15_000, what: "the refine's steps" }).catch(async (e) => {
       // Its own line: check() cuts a failure's detail to 200 characters.
