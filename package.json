@@ -1,7 +1,7 @@
 {
   "name": "replix-desktop",
   "productName": "Replix",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "description": "Replix desktop: turn your product's code into a demo video with Claude Code or Codex.",
   "author": "Replix",
