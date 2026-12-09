@@ -46,11 +46,6 @@
   --rx-accent-pressed: #e0e0e0;
   --rx-on-accent: #0f0f10;
 
-  /* Colour: gold. The Pro colour, used only by the Upgrade to Pro button. It is
-     warmer than --rx-changed, so the two never read as the same signal. */
-  --rx-gold: #eab543;
-  --rx-gold-hi: #ffe39a;
-
   /* Colour: feedback */
   --rx-danger: #ff6b5e;
   --rx-overlay: rgb(0 0 0 / 0.5);
@@ -233,8 +228,6 @@
   --color-accent-hover: var(--rx-accent-hover);
   --color-accent-pressed: var(--rx-accent-pressed);
   --color-on-accent: var(--rx-on-accent);
-  --color-gold: var(--rx-gold);
-  --color-gold-hi: var(--rx-gold-hi);
   --color-danger: var(--rx-danger);
   --color-overlay: var(--rx-overlay);
 

@@ -2,8 +2,8 @@ import { CircleNotch } from "@phosphor-icons/react/ssr";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
 
-/** `cta` is the accent and reserved for the handful of key actions; `primary` is the monochrome solid. `gold-outline` is Upgrade to Pro only. */
-type Variant = "primary" | "cta" | "secondary" | "ghost" | "destructive" | "gold-outline";
+/** `cta` is the accent and reserved for the handful of key actions; `primary` is the monochrome solid. */
+type Variant = "primary" | "cta" | "secondary" | "ghost" | "destructive";
 /**
  * HIG control sizes: `regular` (24px) for standard buttons, `large` (28px)
  * for prominent primary actions. On touch screens both grow to the 44px
@@ -22,7 +22,6 @@ const variants: Record<Variant, string> = {
   secondary: "border border-border-strong bg-transparent text-text hover:bg-surface-muted",
   ghost: "text-muted hover:text-text",
   destructive: "bg-danger text-text shadow-sm hover:brightness-110",
-  "gold-outline": "border border-gold/55 text-gold hover:border-gold hover:bg-gold/12",
 };
 
 const touch = "pointer-coarse:min-h-(--rx-touch-target)";
