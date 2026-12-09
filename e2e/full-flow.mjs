@@ -1424,7 +1424,10 @@ const run = {
     await browser().getByRole("textbox", { name: /^What's off/ }).press("Enter");
     // On a timeout, say what the dialog shows instead (a refusal is a Problem under the field).
     await until(async () => (await browser().innerText()).includes("Reading the video"), { timeout: 15_000, what: "the refine's steps" }).catch(async (e) => {
-      throw new Error(`${e.message}; the dialog: ${(await browser().innerText().catch(() => "(none open)")).replace(/\n+/g, " | ").slice(0, 800)}`);
+      // Its own line: check() cuts a failure's detail to 200 characters.
+      const shows = (await browser().innerText().catch(() => "(none open)")).replace(/\n+/g, " | ");
+      console.log(`  the refine's steps didn't show; window ${await page.evaluate(() => `${innerWidth}×${innerHeight}`)}; the dialog: ${shows}`);
+      throw e;
     });
     await sleep(400);
     await shot("31-userstyle-making");
