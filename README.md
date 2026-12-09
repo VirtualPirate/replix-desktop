@@ -40,15 +40,15 @@ Debian and Ubuntu, from the apt repository (upgrades come from `apt upgrade`; ke
 
 ```bash
 sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://virtualpirate.github.io/replix-desktop/replix.asc \
+curl -fsSL https://virtualpirate.github.io/replix-desktop-release/replix.asc \
   | sudo tee /etc/apt/keyrings/replix.asc >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/replix.asc] https://virtualpirate.github.io/replix-desktop ./" \
+echo "deb [signed-by=/etc/apt/keyrings/replix.asc] https://virtualpirate.github.io/replix-desktop-release ./" \
   | sudo tee /etc/apt/sources.list.d/replix.list
 sudo apt update && sudo apt install replix
 ```
 
 The AppImage, macOS (dmg) and Windows builds are on the
-[releases page](https://github.com/VirtualPirate/replix-desktop/releases). Nothing is signed: macOS refuses
+[releases page](https://github.com/VirtualPirate/replix-desktop-release/releases). Nothing is signed: macOS refuses
 the ad-hoc signed app on a download until `xattr -dr com.apple.quarantine /Applications/Replix.app`, Windows
 shows SmartScreen. Only Linux has been run end to end.
 
@@ -65,13 +65,19 @@ Windows), runs the checks and the fake e2e against the packaged Linux app, on ev
 To release:
 
 1. Bump `version` in `package.json`, commit, then `git tag v<version> && git push origin main v<version>`.
-2. CI uploads every installer and the `latest*.yml` update feeds to a **draft** release.
-3. Publish the draft on GitHub. Installed apps see it within 6 hours (Replix › Check for Updates… at once):
-   Windows and the AppImage download it and offer Restart; macOS and the deb link to the release.
-   Publishing also runs `.github/workflows/apt.yml`, which rebuilds the apt repository on GitHub Pages.
+2. CI uploads every installer and the `latest*.yml` update feeds to a **draft** release in the public
+   [replix-desktop-release](https://github.com/VirtualPirate/replix-desktop-release) repo. This repo is
+   private, so its own releases 404 for users and for the updater.
+3. Once CI's "finish the draft" job has passed (it writes the one `latest-mac.yml`), write the notes and
+   publish the draft there (not as a prerelease). Installed apps see it within 6 hours
+   (Replix › Check for Updates… at once): Windows and the AppImage download it and offer Restart; macOS and
+   the deb link to the release. Publishing also runs that repo's `.github/workflows/apt.yml`, which rebuilds
+   the apt repository on its GitHub Pages.
 
-One-time setup: Settings › Pages › Source = GitHub Actions, and the `APT_GPG_PRIVATE_KEY` secret
-([docs/install-apt.md](docs/install-apt.md#the-signing-key)).
+One-time setup: the `RELEASES_TOKEN` secret here (a fine-grained PAT, repository access
+`replix-desktop-release` only, Contents: read and write), and the `APT_GPG_PRIVATE_KEY` secret on
+`replix-desktop-release` ([docs/install-apt.md](docs/install-apt.md#the-signing-key)). Its Pages source
+(GitHub Actions) and the `v*` tag rule on its `github-pages` environment are already set.
 
 Linux sandbox: Chromium's sandbox needs unprivileged user namespaces or a setuid `chrome-sandbox`. The AppImage
 adds `--no-sandbox` by itself when user namespaces aren't usable (e.g. Ubuntu 24.04's AppArmor restriction), and

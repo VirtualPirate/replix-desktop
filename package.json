@@ -111,7 +111,7 @@
     "publish": {
       "provider": "github",
       "owner": "VirtualPirate",
-      "repo": "replix-desktop",
+      "repo": "replix-desktop-release",
       "releaseType": "draft"
     },
     "deb": {

@@ -9,8 +9,15 @@
 # refuses it on a real download until there is a Developer ID and notarization. The Windows installer
 # trips SmartScreen without an Authenticode certificate.
 #
-# A tag only ever makes a DRAFT release. Nothing reaches users (the in-app updater reads the published
-# release's latest*.yml) until a maintainer publishes it by hand, which also runs apt.yml.
+# A tag only ever makes a DRAFT release, in the public VirtualPirate/replix-desktop-release (this repo is
+# private: its release downloads 404 for users and the updater). Each leg uploads its own files to it:
+# workflow artifacts would hit this private repo's small artifact storage quota (~1.7 GB of installers a
+# run). Nothing reaches users (the in-app updater reads the published release's latest*.yml) until a
+# maintainer publishes it there by hand, after the "finish the draft" job passed. Publishing also runs
+# that repo's apt.yml.
+#
+# RELEASES_TOKEN: a fine-grained PAT with Contents: read and write on the releases repo only (GITHUB_TOKEN
+# can't write to another repo).
 
 name: CI
 
@@ -35,8 +42,28 @@ env:
   NODE_VERSION: 22.21.1
 
 jobs:
+  # On a tag, the draft the legs upload to. One job makes it, so parallel legs never make two. The tag
+  # doesn't exist in the releases repo: publishing the draft creates it on main. No --generate-notes: it
+  # would read the releases repo's commits. The maintainer writes the notes.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_REPO: VirtualPirate/replix-desktop-release
+    steps:
+      - run: |
+          [ -n "$GH_TOKEN" ] || { echo "secret RELEASES_TOKEN is not set" >&2; exit 1; }
+          tag="$GITHUB_REF_NAME"
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --draft --title "Replix ${tag#v}" --notes ""
+
   build:
     name: ${{ matrix.name }}
+    needs: draft
+    # Every push builds; a tag only once its draft exists (draft is skipped off a tag).
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -92,8 +119,8 @@ jobs:
           Copy-Item "$crt\msvcp140.dll","$crt\msvcp140_1.dll","$crt\vcruntime140.dll","$crt\vcruntime140_1.dll" node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
           Get-ChildItem node_modules/onnxruntime-node/bin/napi-v3/win32/x64/
 
-      # --publish never: the release job below uploads, once every leg (and the checks) passed.
-      # electron-builder still writes latest*.yml next to the installers.
+      # --publish never: the upload step below does it, on a tag. electron-builder still writes latest*.yml
+      # next to the installers.
       - name: Package
         run: npx electron-builder ${{ matrix.args }} --publish never
 
@@ -114,18 +141,20 @@ jobs:
           name: e2e-out
           path: ${{ runner.temp }}/e2e/e2e-out
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.dmg
-            dist/*.zip
-            dist/*.exe
-            dist/*.blockmap
-            dist/latest*.yml
-          if-no-files-found: error
+      # After the E2E: Linux uploads nothing that failed it. Both mac legs write latest-mac.yml, so each
+      # uploads it under its arch (X64, ARM64); the finish job merges them.
+      - name: Upload to the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_REPO: VirtualPirate/replix-desktop-release
+        run: |
+          [ ! -f dist/latest-mac.yml ] || mv dist/latest-mac.yml "dist/latest-mac-${{ runner.arch }}.yml"
+          shopt -s nullglob
+          files=(dist/*.AppImage dist/*.deb dist/*.dmg dist/*.zip dist/*.exe dist/*.blockmap dist/latest*.yml)
+          (( ${#files[@]} )) || { echo "nothing to upload in dist/" >&2; exit 1; }
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
 
   checks:
     name: typecheck + checks
@@ -144,36 +173,26 @@ jobs:
       - run: node src/main/render/zoom.check.mjs
 
   release:
-    name: draft release
+    name: finish the draft
     if: startsWith(github.ref, 'refs/tags/v')
-    # Nothing is uploaded from a commit whose checks did not pass, and never a release missing a platform.
+    # Runs only when every leg uploaded and the checks passed: until it does, the draft has no
+    # latest-mac.yml and must not be published.
     needs: [build, checks]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_REPO: VirtualPirate/replix-desktop-release
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-
-      # Each mac leg wrote its own latest-mac.yml. Uploaded as is, the second would replace the first and
-      # point every Mac at one arch. electron-updater picks its arch's file from a single list.
-      # (yq is preinstalled on GitHub's Ubuntu images.)
+      # electron-updater reads one latest-mac.yml and picks its arch's file from the list. Uploaded as is,
+      # one leg's file would replace the other's and point every Mac at one arch. (yq is preinstalled on
+      # GitHub's Ubuntu images.)
       - name: One latest-mac.yml for both arches
         run: |
-          yq -i '.files += load("assets/mac x64/latest-mac.yml").files' "assets/mac arm64/latest-mac.yml"
-          rm "assets/mac x64/latest-mac.yml"
-
-      # Re-running the job (a flaky upload) reuses the draft instead of making a second one.
-      - name: Upload to a draft release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          # A re-run after a failed E2E also downloads that attempt's e2e-out screenshots: not a release asset.
-          rm -rf assets/e2e-out
           tag="$GITHUB_REF_NAME"
-          gh release view "$tag" >/dev/null 2>&1 \
-            || gh release create "$tag" --draft --verify-tag --title "Replix ${tag#v}" --generate-notes
-          gh release upload "$tag" assets/*/* --clobber
+          gh release download "$tag" --pattern 'latest-mac-*.yml' --dir mac
+          yq '.files += load("mac/latest-mac-X64.yml").files' mac/latest-mac-ARM64.yml > latest-mac.yml
+          cat latest-mac.yml
+          gh release upload "$tag" latest-mac.yml --clobber
+          gh release delete-asset "$tag" latest-mac-ARM64.yml --yes
+          gh release delete-asset "$tag" latest-mac-X64.yml --yes
