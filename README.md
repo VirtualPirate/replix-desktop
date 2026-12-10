@@ -27,6 +27,7 @@ agent. When a version is right, download it.
 
 - How it fits together (IPC, DB, files on disk, jobs, render engine, test hooks): [ARCHITECTURE.md](ARCHITECTURE.md)
 - Commands, checks and how to verify a change: [CLAUDE.md](CLAUDE.md)
+- How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 Requires Node 22+ to build and [Claude Code](https://docs.claude.com/en/docs/claude-code) or
 [Codex](https://github.com/openai/codex) signed in to run (either one, or both). The
