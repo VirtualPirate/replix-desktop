@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { autoUpdater } from "electron-updater";
 import type { UpdateSnapshot, UpdateState } from "@shared/ipc";
 
-const RELEASES_URL = "https://github.com/VirtualPirate/replix-desktop-release/releases/latest";
+const RELEASES_URL = "https://github.com/VirtualPirate/replix-desktop/releases/latest";
 const FIRST_CHECK_MS = 30_000; // off the launch path
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 

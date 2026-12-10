@@ -90,8 +90,8 @@ answers `/write-video-style` as the writer). Add `--app dist/linux-unpacked/repl
   airy, aurora, halo, kinetic and sky skeletons add `camera` and `sfx`) is the contract between the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
   (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp
-  binaries are host-arch) and drafts the release on a tag in the public `VirtualPirate/replix-desktop-release` repo (releases live apart from the source);
-  publishing it there feeds the in-app updater and that repo's `apt.yml` (the apt repository on its GitHub Pages). Only 4 Kokoro voices ship:
+  binaries are host-arch) and drafts the release on a tag in this repo;
+  publishing it feeds the in-app updater and `apt.yml` (the apt repository on this repo's GitHub Pages). Only 4 Kokoro voices ship:
   a voice added to `VOICES` in `src/main/render/audio.ts` must also be added to the `build.files` filter.
   Runtime `dependencies` are only what main needs at runtime; everything Vite bundles is a devDependency.
 

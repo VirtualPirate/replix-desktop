@@ -575,9 +575,8 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 
 ## Updates
 
-`main/updater.ts` runs electron-updater against the GitHub releases feed of the public
-`VirtualPirate/replix-desktop-release` repo (releases live apart from the source; `build.publish` in `package.json`,
-baked into `resources/app-update.yml`): 30 s after launch, every 6 h, and on Replix › Check for Updates….
+`main/updater.ts` runs electron-updater against this repo's GitHub releases feed (`build.publish` in
+`package.json`, baked into `resources/app-update.yml`): 30 s after launch, every 6 h, and on Replix › Check for Updates….
 Only a published release counts; CI's drafts are invisible to it. Off in dev, in an unpacked Linux build and
 under `REPLIX_E2E` (unless `REPLIX_UPDATE_URL` is set).
 

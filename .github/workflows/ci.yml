@@ -9,15 +9,11 @@
 # refuses it on a real download until there is a Developer ID and notarization. The Windows installer
 # trips SmartScreen without an Authenticode certificate.
 #
-# A tag only ever makes a DRAFT release, in the public VirtualPirate/replix-desktop-release (installed apps'
-# updater and the apt repo read from there, and it keeps releases apart from the source). Each leg uploads
-# its own files to it rather than as workflow artifacts (~1.7 GB of installers a run, too much for the
-# artifact storage quota while this repo was private). Nothing reaches users (the in-app updater reads the
-# published release's latest*.yml) until a maintainer publishes it there by hand, after the "finish the
-# draft" job passed. Publishing also runs that repo's apt.yml.
-#
-# RELEASES_TOKEN: a fine-grained PAT with Contents: read and write on the releases repo only (GITHUB_TOKEN
-# can't write to another repo).
+# A tag only ever makes a DRAFT release in this repo. Each leg uploads its own files to it rather than as
+# workflow artifacts (~1.7 GB of installers a run). Nothing reaches users (the in-app updater reads the
+# published release's latest*.yml) until a maintainer publishes it by hand, after the "finish the draft" job
+# passed. Publishing also runs apt.yml. The jobs that write the release get contents: write; GITHUB_TOKEN
+# is read-only on pull requests from forks whatever a job asks for.
 
 name: CI
 
@@ -42,22 +38,22 @@ env:
   NODE_VERSION: 22.21.1
 
 jobs:
-  # On a tag, the draft the legs upload to. One job makes it, so parallel legs never make two. The tag
-  # doesn't exist in the releases repo: publishing the draft creates it on main. No --generate-notes: it
-  # would read the releases repo's commits. The maintainer writes the notes.
+  # On a tag, the draft the legs upload to. One job makes it, so parallel legs never make two. The notes
+  # start as GitHub's list of changes since the previous tag; the maintainer edits them before publishing.
   draft:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
     env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-      GH_REPO: VirtualPirate/replix-desktop-release
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          [ -n "$GH_TOKEN" ] || { echo "secret RELEASES_TOKEN is not set" >&2; exit 1; }
           tag="$GITHUB_REF_NAME"
           gh release view "$tag" >/dev/null 2>&1 \
-            || gh release create "$tag" --draft --title "Replix ${tag#v}" --notes ""
+            || gh release create "$tag" --verify-tag --draft --title "Replix ${tag#v}" --generate-notes
 
   build:
     name: ${{ matrix.name }}
@@ -65,6 +61,9 @@ jobs:
     # Every push builds; a tag only once its draft exists (draft is skipped off a tag).
     if: ${{ !cancelled() && needs.draft.result != 'failure' }}
     runs-on: ${{ matrix.os }}
+    # For the upload step on a tag. The token reaches only that step: checkout doesn't keep it in .git/config.
+    permissions:
+      contents: write
     timeout-minutes: 45
     strategy:
       # One platform failing must not hide the state of the others.
@@ -87,6 +86,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -147,8 +148,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-          GH_REPO: VirtualPirate/replix-desktop-release
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           [ ! -f dist/latest-mac.yml ] || mv dist/latest-mac.yml "dist/latest-mac-${{ runner.arch }}.yml"
           shopt -s nullglob
@@ -180,9 +181,11 @@ jobs:
     needs: [build, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-      GH_REPO: VirtualPirate/replix-desktop-release
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       # electron-updater reads one latest-mac.yml and picks its arch's file from the list. Uploaded as is,
       # one leg's file would replace the other's and point every Mac at one arch. (yq is preinstalled on

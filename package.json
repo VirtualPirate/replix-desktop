@@ -1,7 +1,7 @@
 {
   "name": "replix-desktop",
   "productName": "Replix",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "Replix desktop: turn your product's code into a demo video with Claude Code or Codex.",
   "author": "Replix",
@@ -110,7 +110,7 @@
     "publish": {
       "provider": "github",
       "owner": "VirtualPirate",
-      "repo": "replix-desktop-release",
+      "repo": "replix-desktop",
       "releaseType": "draft"
     },
     "deb": {

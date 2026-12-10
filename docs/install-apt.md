@@ -2,9 +2,9 @@
 
 ```bash
 sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://virtualpirate.github.io/replix-desktop-release/replix.asc \
+curl -fsSL https://virtualpirate.github.io/replix-desktop/replix.asc \
   | sudo tee /etc/apt/keyrings/replix.asc >/dev/null
-echo "deb [signed-by=/etc/apt/keyrings/replix.asc] https://virtualpirate.github.io/replix-desktop-release ./" \
+echo "deb [signed-by=/etc/apt/keyrings/replix.asc] https://virtualpirate.github.io/replix-desktop ./" \
   | sudo tee /etc/apt/sources.list.d/replix.list
 sudo apt update && sudo apt install replix
 ```
@@ -20,16 +20,15 @@ whatever that URL hands back as root. Check the key you fetched with `gpg --show
 /etc/apt/keyrings/replix.asc` against a copy from somewhere other than the web server that served it (the
 git history of this file, a release announcement).
 
-Not on Debian or Ubuntu? The [releases page](https://github.com/VirtualPirate/replix-desktop-release/releases) has
+Not on Debian or Ubuntu? The [releases page](https://github.com/VirtualPirate/replix-desktop/releases) has
 an AppImage, which updates itself, plus the mac and Windows builds.
 
 ## What the repository is
 
 A flat, GPG-signed apt repository on GitHub Pages: the `.deb`, a `Packages` index, a `Release` file and its
-signatures in one directory, no `dists/` tree. It lives in the public
-[replix-desktop-release](https://github.com/VirtualPirate/replix-desktop-release) repo, where
-`scripts/apt-repo.sh` builds it and `.github/workflows/apt.yml` publishes it when a GitHub release there is
-**published**, never on the tag push:
+signatures in one directory, no `dists/` tree. `scripts/apt-repo.sh` builds it and
+`.github/workflows/apt.yml` publishes it on this repo's Pages when a GitHub release is **published**, never on
+the tag push:
 the tag only makes a draft, and an apt repo is not the place to find out a release was not meant to ship.
 
 It serves **one version at a time**: the Pages deployment replaces the whole site, so the current release is
@@ -43,7 +42,7 @@ verified the signature and resolved the package out of the index it just built:
 
 ```bash
 npm run build && npx electron-builder --linux deb --x64 --publish never
-KEYID=<your key> ../replix-desktop-release/scripts/apt-repo.sh --debs dist   # needs dpkg-dev + apt-utils (or Docker), and Docker to verify
+KEYID=<your key> scripts/apt-repo.sh --debs dist   # needs dpkg-dev + apt-utils (or Docker), and Docker to verify
 ```
 
 ## The signing key
@@ -54,7 +53,7 @@ every user who already has the old copy; the revocation certificate gpg writes a
 
 ```bash
 gpg --batch --passphrase '' --quick-gen-key "Replix APT Repository <artaza13020artaza@gmail.com>" rsa4096 sign never
-gpg --armor --export-secret-keys <fingerprint> | gh secret set APT_GPG_PRIVATE_KEY -R VirtualPirate/replix-desktop-release
+gpg --armor --export-secret-keys <fingerprint> | gh secret set APT_GPG_PRIVATE_KEY -R VirtualPirate/replix-desktop
 gpg --armor --export-secret-keys <fingerprint>    # and a copy in a password manager
 ```
 
