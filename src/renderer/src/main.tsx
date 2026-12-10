@@ -6,7 +6,6 @@ import "@fontsource/dm-serif-display/400.css";
 import "@fontsource-variable/nunito/wght.css";
 import "@fontsource-variable/oswald/wght.css";
 import "./app/globals.css";
-import Tracker from "@openreplay/tracker";
 import { api } from "@/lib/api";
 import { startDbSync } from "@/lib/db-sync";
 import { startJobsBridge } from "@/lib/jobs";
@@ -33,13 +32,5 @@ startDbSync(api, useStore)
 });
 
 startUpdates();
-
-// Session replay (OpenReplay) of built runs, not dev or e2e. Inputs are obscured (its default).
-if (import.meta.env.PROD && !api.e2e)
-  void new Tracker({
-    projectKey: "WWYJntv88wpbrzaQJiJ3",
-    __DISABLE_SECURE_MODE: true, // the page is file://, not https
-    inlineCss: 1, // its backend can't fetch our file:// stylesheets, so they are recorded from the page
-  }).start();
 
 createRoot(document.getElementById("root")!).render(<RootLayout />);

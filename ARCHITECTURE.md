@@ -119,7 +119,7 @@ desktop/
 ## IPC
 
 Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespace>:<method>"`, e.g.
-`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url`, `files.pathOf` and `e2e` are implemented in preload without IPC. Never expose
+`ipcRenderer.invoke("jobs:start", kind, input)`. `files.url` and `files.pathOf` are implemented in preload without IPC. Never expose
 `ipcRenderer` itself. Links (`target="_blank"`, navigations) leave for the default browser (http(s)/mailto only).
 
 | Method | |
@@ -597,7 +597,7 @@ for that version.
 
 | Variable | Effect |
 |---|---|
-| `REPLIX_E2E=1` | Test mode: no single-instance lock, no session replay (`api.e2e`) |
+| `REPLIX_E2E=1` | Test mode: no single-instance lock |
 | `REPLIX_USER_DATA=<dir>` | Use this userData dir (fresh profile per test run) |
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_PICK_VIDEO=<path>` | `styles.pickVideo` probes this file without a dialog (read on every call: e2e sets it in main with `app.evaluate`) |

@@ -108,8 +108,6 @@ export type UpdateSnapshot = {
 /* ---------------- the API ---------------- */
 
 export interface ReplixApi {
-  /** REPLIX_E2E=1: a test run (no session replay). */
-  e2e: boolean;
   /** Each agent's CLI on this computer (looked up in parallel), null when it isn't installed. */
   cli: { detect(): Promise<Record<Agent, Cli | null>> };
   db: {
