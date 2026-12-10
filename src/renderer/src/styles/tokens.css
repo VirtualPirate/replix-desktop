@@ -49,6 +49,8 @@
   /* Colour: feedback */
   --rx-danger: #ff6b5e;
   --rx-overlay: rgb(0 0 0 / 0.5);
+  /* The star in the Video saved dialog only. */
+  --rx-gold: #eab543;
 
   /* Dialogs */
   --rx-dialog-sm-w: 420px;
@@ -230,6 +232,7 @@
   --color-on-accent: var(--rx-on-accent);
   --color-danger: var(--rx-danger);
   --color-overlay: var(--rx-overlay);
+  --color-gold: var(--rx-gold);
 
   --font-*: initial;
   --font-sans: var(--rx-font-sans);

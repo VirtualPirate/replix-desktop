@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow, User } from "@phosphor-icons/react/ssr";
-import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
+import { Archive, Command as CommandIcon, MusicNotes, Plus, SidebarSimple, SquaresFour, TerminalWindow } from "@phosphor-icons/react/ssr";
 import { navigate, usePathname, useSearchParams } from "@/router/navigation";
 import { hasAgent, pendingRun, useStore } from "@/lib/store";
 import { stop } from "@/lib/orchestrator";
@@ -13,8 +12,8 @@ import { isApple, shortcutLabel, useCommandMenu, useShortcuts, type Command } fr
 import { Logo } from "@/components/Logo";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
+import { SavedDialog } from "@/components/workspace/saved-dialog";
 import { StyleBrowserHost } from "@/components/workspace/style-picker";
-import { VerifyEmailDialog } from "@/components/workspace/verify-email";
 import { CommandMenu } from "./command-menu";
 import { isOpenRoute } from "./setup-gate";
 
@@ -22,7 +21,7 @@ import { isOpenRoute } from "./setup-gate";
 // over the detail, on Projects, a project and Settings. Onboarding, setup
 // and the demo workspace (which has its own split: chat | preview | tools)
 // render without it. The frame also owns the app's
-// commands (the menu bar, see lib/commands.ts), the command menu, the verify-email dialog and the style browser.
+// commands (the menu bar, see lib/commands.ts), the command menu, the Video saved dialog and the style browser.
 
 const isWorkspace = (path: string) => /^\/p\/[^/]+\/d\//.test(path);
 const hasShell = (path: string) => !isOpenRoute(path) && !isWorkspace(path);
@@ -114,7 +113,6 @@ function SidebarNav() {
         title="Settings"
         items={[
           { href: "/settings", label: "Agents", icon: <TerminalWindow aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings" },
-          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ href: "/settings/account", label: "Account", icon: <User aria-hidden="true" weight="bold" className={icon} />, current: path === "/settings/account" }] : []),
         ]}
       />
     </nav>
@@ -316,7 +314,6 @@ function AppCommands() {
           { id: "go.active", menu: "Go", label: "Projects", run: () => navigate("/") },
           { id: "go.archived", menu: "Go", label: "Archived Projects", run: () => navigate("/?view=archived") },
           { id: "go.agents", menu: "Go", label: "Agents", run: () => navigate("/settings") },
-          ...(VERIFY_EMAIL_TO_DOWNLOAD ? [{ id: "go.account", menu: "Go", label: "Account", run: () => navigate("/settings/account") } satisfies Command] : []),
         ] satisfies Command[])
       : []),
   ];
@@ -333,8 +330,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <>
       <AppCommands />
-      {/* Export…'s verify dialog: from the preview, the menu bar and ⌘K alike, and Settings › Account. */}
-      <VerifyEmailDialog />
+      {/* Video saved: after every export that wrote a file, whatever page is showing. */}
+      <SavedDialog />
       {/* Choose a style: from a draft demo's chat (Browse, the Style menu, ⌘/) and from a style's toast. */}
       <StyleBrowserHost />
       {/* Onboarding and setup have no toolbar: on macOS a strip along the top moves the window. */}

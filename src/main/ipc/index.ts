@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { Events, type DbChanges, type ExportInput, type JobInputs, type MakeInput, type RenderInput, type StyleInput } from "@shared/ipc";
-import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, USER_STYLE, USER_TRACK, VERIFY_EMAIL_TO_DOWNLOAD, checkOptions, isMusic, isUserTrack } from "@shared/options";
+import { EFFORTS, IMAGE_TYPES, OPTION_KEYS, STYLES, USER_STYLE, USER_TRACK, checkOptions, isMusic, isUserTrack } from "@shared/options";
 import type { JobKind, OptionKey, Style } from "@shared/types";
 import { cancelJob, cancelJobsOf, endStyleJob, listJobs, startJob } from "../claude";
 import { cliPath, detect } from "../cli";
@@ -14,7 +14,6 @@ import { addMusic, removeMusic, renameMusic } from "../music";
 import { skillDir } from "../paths";
 import { createStyle, pickVideo, probeVideo, removeStyle, renameStyle } from "../styles";
 import * as updates from "../updater";
-import { checkLink, sendLink, verifiedEmail } from "../verify";
 
 function fail(what: string): never {
   throw new Error(`Invalid ${what}`);
@@ -29,8 +28,6 @@ const trackId = (v: unknown) => (typeof v === "string" && USER_TRACK.test(v) ? v
 const styleId = (v: unknown) => (typeof v === "string" && USER_STYLE.test(v) ? v : fail("style id"));
 /** A string of at most `max` characters (lengths after trimming are checked by styles.ts). */
 const text = (v: unknown, max: number, what: string) => (typeof v === "string" && v.length <= max ? v : fail(what));
-/** An email for the verify calls: trimmed and lower-cased, ≤ 254 characters (the server checks the rest). */
-const email = (v: unknown) => (typeof v === "string" && v.trim().length <= 254 ? v.trim().toLowerCase() : fail("email"));
 /** An existing file under <userData> (an earlier version's index.html). */
 const own = async (v: unknown, what: string) => ((await allowed(str(v, what))) ? (v as string) : fail(what));
 
@@ -122,14 +119,10 @@ export function registerIpc(): void {
 
   ipcMain.handle("files:pickFolder", (e) => pickFolder(win(e)));
   ipcMain.handle("files:save", (e, input) => {
-    // The renderer opens the verify dialog first; this is the backstop.
-    if (VERIFY_EMAIL_TO_DOWNLOAD && !verifiedEmail()) throw new Error("Verify your email to download.");
     const i = obj(input, "save input");
     return saveFile(win(e), { defaultName: str(i.defaultName, "defaultName"), from: str(i.from, "from") });
   });
   ipcMain.handle("files:pickSave", (e, input) => {
-    // Export… › 4K's save: the same backstop (an export job copies only to a path from here).
-    if (VERIFY_EMAIL_TO_DOWNLOAD && !verifiedEmail()) throw new Error("Verify your email to download.");
     return pickSave(win(e), { defaultName: str(obj(input, "save input").defaultName, "defaultName") });
   });
   ipcMain.handle("files:exportInfo", (_e, input) => {
@@ -173,10 +166,6 @@ export function registerIpc(): void {
     await endStyleJob(styleId(id)); // its folder may go next
     removeStyle(id);
   });
-
-  ipcMain.handle("verify:status", () => verifiedEmail());
-  ipcMain.handle("verify:send", (_e, v) => sendLink(email(v)));
-  ipcMain.handle("verify:check", (_e, v) => checkLink(email(v)));
 
   ipcMain.handle("jobs:start", async (_e, kind, input) => {
     const [k, i] = await checkJob(kind, input);

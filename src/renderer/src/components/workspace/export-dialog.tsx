@@ -16,7 +16,7 @@ import { cn } from "@/components/ui/cn";
 // HD is picked every time it opens. Sizes show once files.exportInfo answers; without it, the dimensions only.
 
 /** "0.4 MB", "6.2 MB", "23 MB": decimal MB (as Finder shows them), one decimal under 10 MB. */
-const mb = (bytes: number) => {
+export const mb = (bytes: number) => {
   const n = bytes / 1e6;
   return `${n < 10 ? n.toFixed(1) : Math.round(n)} MB`;
 };

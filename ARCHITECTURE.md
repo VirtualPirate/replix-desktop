@@ -114,7 +114,9 @@ desktop/
   `stopped` or `error`, the last two with **Try again**, which asks where again and adds a new card). It is not a
   run: `lastCard`/`pendingRun` skip it, so it never turns Send off or blocks a run. A running export card with no
   job on launch, or in a duplicate, becomes an error: "Exporting v<N> in 4K was interrupted." A 4K made once is
-  kept (`v<N>/4k/`): the dialog shows it Ready, and it saves like HD.
+  kept (`v<N>/4k/`): the dialog shows it Ready, and it saves like HD. Every export that writes a file opens the
+  Video saved dialog (`components/workspace/saved-dialog.tsx`, `useSaved`): the file, Show in folder, and Star on
+  GitHub; a new 4K opens it in place of a toast.
 
 ## IPC
 
@@ -127,8 +129,8 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic, favoriteStyles }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
-| `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>`. With `VERIFY_EMAIL_TO_DOWNLOAD` on and no verified email it throws `Verify your email to download.` (a backstop: the renderer's Export… opens the verify dialog first) |
-| `files.pickSave({ defaultName })` | Export… › 4K: the save dialog only (Downloads by default), the picked path or null. Main remembers each path it returns; `jobs:start` takes an export's `to` only if remembered, once. The same verify backstop as `files.save` |
+| `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>`. |
+| `files.pickSave({ defaultName })` | Export… › 4K: the save dialog only (Downloads by default), the picked path or null. Main remembers each path it returns; `jobs:start` takes an export's `to` only if remembered, once |
 | `files.exportInfo({ video, html })` | the Export… dialog's sizes: `{ hdBytes, fourK }`, the version's mp4 and its kept `4k/video.mp4` (`{ path, bytes }` or null); both paths under `<userData>` |
 | `files.reveal(path)` / `files.url(path)` | Show in folder; `rx-file://` URL for `<img>`/`<video>` |
 | `files.addImage({ projectId, demoId, type, data })` | an image dropped on (or pasted into) the chat, saved to the demo's `images/`; returns its path |
@@ -143,7 +145,6 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `styles.create({ path, label, short, description, tryOn })` | `label` 1–40, `short` 1–16, `description` ≤ 160 characters (trimmed, else `Invalid name` / `Invalid description`); `tryOn` a version's `index.html` under `<userData>` with its `options` and `title` ("Invite a teammate v3"). Probes again: over 120 s throws `This video is M:SS. Use one up to 2:00, or trim it to the part you like first.`, under 3 s `This video is too short. Use one of at least 3 seconds.`. Copies the file to `styles/<id>/reference.<ext>` (`id` = `s-` + a UUID), writes a 640-wide `poster.jpg`, puts the row (`pass: 0`, `run: null`) and returns it |
 | `styles.rename(id, { label, short })` | the same lengths, trimmed, else `Invalid name`; returns the row |
 | `styles.remove(id)` | ends its job (no event), marks it `removed`, then the style GC (below) |
-| `verify.status()` / `send(email)` / `check(email)` | Verify email to download (`VERIFY_EMAIL_TO_DOWNLOAD` in `src/shared/options.ts`; `main/verify.ts`, the renderer's dialog `components/workspace/verify-email.tsx`, which Export…'s Save… opens (HD, a made 4K or a new 4K: the save goes on once verified) and Settings › Account (`app/settings/account/page.tsx`) opens too: Verify email, Change email). Main calls the backend at `REPLIX_API_URL` (default `https://api.replix.pro`), 10 s timeout. `status`: this computer's verified email or null (the renderer asks once). `send`: `POST /api/email-verification` `{ email }` (a magic link); throws the dialog's line: offline/timeout, 400 (bad address), 429 (`Too many tries. Try again in …`, from `details.retryAfterSeconds`), else send failed. `check`: `GET /api/email-verification?email=`, its `data.verified`, false on any failure; true saves the email (settings key `verifiedEmail`). `email`: a string ≤ 254 characters, trimmed and lower-cased by main |
 | `jobs.start(kind, input)` / `list` / `onEvent` | `make`, `render`, `export` and `style` jobs (deleting a demo or project stops its jobs, deleting a style its job, quitting kills them) |
 | `jobs.cancel(runId)` | Stop: aborts that run's (or export card's) job, which ends with a `stopped` event; an unknown runId does nothing |
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
@@ -177,7 +178,7 @@ messages' and versions' options keep none; migration 5 added `styles`.
 Rows are always saved whole and only `project_id` is ever queried, so a row is its JSON object:
 
 ```sql
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic, favoriteStyles; verifiedEmail (main writes it: verify.check; not in db.load, refused by db.save)
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);       -- JSON values: cli (Claude Code), codex, model, effort, defaultMusic, favoriteStyles
 CREATE TABLE projects (id TEXT PRIMARY KEY, data TEXT NOT NULL);         -- JSON Project
 CREATE TABLE demos (
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -575,7 +576,7 @@ edit a copy of the latest `index.html`. Captions are `say(text)`; each stays on 
 ## Updates
 
 `main/updater.ts` runs electron-updater against the GitHub releases feed of the public
-`VirtualPirate/replix-desktop-release` repo (this one is private; `build.publish` in `package.json`,
+`VirtualPirate/replix-desktop-release` repo (releases live apart from the source; `build.publish` in `package.json`,
 baked into `resources/app-update.yml`): 30 s after launch, every 6 h, and on Replix › Check for Updates….
 Only a published release counts; CI's drafts are invisible to it. Off in dev, in an unpacked Linux build and
 under `REPLIX_E2E` (unless `REPLIX_UPDATE_URL` is set).
@@ -602,7 +603,6 @@ for that version.
 | `REPLIX_PICK_FOLDER=<path>` | `files.pickFolder` returns this folder without a dialog |
 | `REPLIX_PICK_VIDEO=<path>` | `styles.pickVideo` probes this file without a dialog (read on every call: e2e sets it in main with `app.evaluate`) |
 | `REPLIX_SAVE_DIR=<dir>` | `files.save` and `files.pickSave` answer `<dir>/<defaultName>` without a dialog |
-| `REPLIX_API_URL=<url>` | The email-verification backend (`verify.*`) instead of `https://api.replix.pro`; e2e points it at its `node:http` fake |
 | `REPLIX_CLAUDE_BIN=<path>` | Use this executable instead of the detected `claude` (e.g. `e2e/fake-claude.mjs`); a missing path = not installed |
 | `REPLIX_CODEX_BIN=<path>` | The same for `codex` (e.g. `e2e/fake-codex.mjs`, which is fake-claude speaking `codex exec --json` and `codex debug models`) |
 | `REPLIX_MODEL=<id>` | Overrides the model of every Claude job |

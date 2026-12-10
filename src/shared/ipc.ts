@@ -162,16 +162,6 @@ export interface ReplixApi {
     /** Stops its job and leaves the list; its files stay while a demo uses it. */
     remove(id: string): Promise<void>;
   };
-  /** Verify email to download (VERIFY_EMAIL_TO_DOWNLOAD): main calls the backend and keeps the verified email.
-   *  `email`: ≤ 254 characters, trimmed and lower-cased by main. */
-  verify: {
-    /** This computer's verified email, or null. */
-    status(): Promise<string | null>;
-    /** Emails a magic link. Throws the line the dialog shows (offline, bad address, rate limited, send failed). */
-    send(email: string): Promise<void>;
-    /** Whether the link was clicked (false on any failure); true saves the email. */
-    check(email: string): Promise<boolean>;
-  };
   jobs: {
     start<K extends JobKind>(kind: K, input: JobInputs[K]): Promise<{ jobId: string }>;
     list(): Promise<JobInfo[]>;

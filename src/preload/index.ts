@@ -39,11 +39,6 @@ const api: ReplixApi = {
     rename: invoke("styles:rename") as ReplixApi["styles"]["rename"],
     remove: invoke("styles:remove") as ReplixApi["styles"]["remove"],
   },
-  verify: {
-    status: invoke("verify:status") as ReplixApi["verify"]["status"],
-    send: invoke("verify:send") as ReplixApi["verify"]["send"],
-    check: invoke("verify:check") as ReplixApi["verify"]["check"],
-  },
   jobs: {
     start: invoke("jobs:start") as ReplixApi["jobs"]["start"],
     list: invoke("jobs:list") as ReplixApi["jobs"]["list"],

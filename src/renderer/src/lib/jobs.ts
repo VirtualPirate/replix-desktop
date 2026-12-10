@@ -2,12 +2,13 @@
 // never through closures, so leaving the page or reloading the window never
 // loses a result. Steps update the run card; done adds the version; an error
 // adds the error card, a stop the stopped card. An export's events update its
-// export card (exported: saved, and a toast). A style job's update its row in
+// export card (exported: saved, and the Video saved dialog). A style job's update its row in
 // userStyles (its demoId is the style's id); while one runs and the style browser
 // is closed, a sticky toast says so, and its end is a toast with Show.
 import type { JobEvent } from "@shared/ipc";
 import type { UserStyleId } from "@shared/types";
 import { api } from "./api";
+import { useSaved } from "./orchestrator";
 import { interrupted, minutesLeft, pendingRun, useStore } from "./store";
 import { useToast } from "./toast";
 
@@ -28,7 +29,7 @@ function onExport(e: JobEvent) {
   else if (e.type === "exported") {
     st().endExport(e.demoId, e.runId, { status: "saved", path: e.path });
     const d = st().demos.find((x) => x.id === e.demoId);
-    if (d) useToast.getState().show(`Saved ${d.name} v${e.version} in 4K.`, { label: "Show", onClick: () => void api.files.reveal(e.path) });
+    if (d) useSaved.setState({ open: { demoId: e.demoId, version: e.version, path: e.path, fourK: true } });
   } else if (e.type === "stopped") st().endExport(e.demoId, e.runId, { status: "stopped" });
   else if (e.type === "error") st().endExport(e.demoId, e.runId, { status: "error", text: e.message });
 }

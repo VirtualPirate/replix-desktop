@@ -2,7 +2,7 @@
 // Job events are applied to the store in lib/jobs.ts by runId, so a reload
 // never loses a result.
 import { create } from "zustand";
-import { VERIFY_EMAIL_TO_DOWNLOAD, frameOf, runKind } from "@shared/options";
+import { frameOf, runKind } from "@shared/options";
 import type { Demo } from "@shared/types";
 import { api } from "./api";
 import { exportingNow, lastCard, pendingRun, useStore, videoFileName, type UserMessage } from "./store";
@@ -73,32 +73,20 @@ async function run(demoId: string, messageId: string) {
   }
 }
 
-/** The verify-email dialog (components/workspace/verify-email.tsx), open for `demoId`'s Export… (`onVerified`: the save
- *  it held back) or from Settings › Account (`change`: Change email). `email`: the last one typed (memory only).
- *  `verified`: this computer's verified email (api.verify.status, asked once). */
-export const useVerify = create<{ open: { demoId: string; onVerified: () => void } | { change: boolean } | null; email: string; verified?: string | null }>(() => ({
-  open: null,
-  email: "",
-}));
+/** The Video saved dialog (components/workspace/saved-dialog.tsx), open after every export that wrote a file: `path`,
+ *  where `demoId`'s `version` was saved (`fourK`: in 4K). Nothing is remembered; a newer save replaces it. */
+export const useSaved = create<{ open: { demoId: string; version: number; path: string; fourK: boolean } | null }>(() => ({ open: null }));
 
-/** With VERIFY_EMAIL_TO_DOWNLOAD and no verified email: false, and the verify dialog, which runs `onVerified` once it is. */
-async function mayDownload(demoId: string, onVerified: () => void): Promise<boolean> {
-  if (!VERIFY_EMAIL_TO_DOWNLOAD) return true;
-  if (useVerify.getState().verified === undefined) useVerify.setState({ verified: await api.verify.status() });
-  if (useVerify.getState().verified) return true;
-  useVerify.setState({ open: { demoId, onVerified } });
-  return false;
-}
-
-/** Export… › HD: save dialog for the latest version's mp4, after the verify dialog if it's needed. */
+/** Export… › HD: save dialog for the latest version's mp4; then Video saved. */
 export async function download(demoId: string): Promise<void> {
   const d = demoOf(demoId);
   const p = st().projects.find((x) => x.id === d?.projectId);
   const v = d?.versions.at(-1);
   if (!d || !p || !v) return;
   try {
-    if (!(await mayDownload(demoId, () => void download(demoId)))) return;
-    await api.files.save({ defaultName: videoFileName(p.name, d.name, v.number), from: v.video });
+    const path = await api.files.save({ defaultName: videoFileName(p.name, d.name, v.number), from: v.video });
+    // null: the save dialog was cancelled.
+    if (path) useSaved.setState({ open: { demoId, version: v.number, path, fourK: false } });
   } catch (e) {
     useToast.getState().show(`Couldn't save the video: ${reason(e)}`);
   }
@@ -117,8 +105,8 @@ export async function saveReady4k(demoId: string, from: string): Promise<void> {
   const defaultName = v && fourKName(demoId, v.number);
   if (!defaultName) return;
   try {
-    if (!(await mayDownload(demoId, () => void saveReady4k(demoId, from)))) return;
-    await api.files.save({ defaultName, from });
+    const path = await api.files.save({ defaultName, from });
+    if (path) useSaved.setState({ open: { demoId, version: v.number, path, fourK: true } });
   } catch (e) {
     useToast.getState().show(`Couldn't save the video: ${reason(e)}`);
   }
@@ -134,7 +122,6 @@ export async function export4k(demoId: string, version: number): Promise<void> {
   if (!d || !v || !defaultName || exportingNow(d, version)) return;
   let to: string | null;
   try {
-    if (!(await mayDownload(demoId, () => void export4k(demoId, version)))) return;
     to = await api.files.pickSave({ defaultName });
   } catch (e) {
     return useToast.getState().show(`Couldn't save the video: ${reason(e)}`);

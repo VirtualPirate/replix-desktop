@@ -2,7 +2,6 @@
 // get their title here; pages named after data (a project, a demo) set their
 // own with useDocumentTitle.
 import { createElement, useEffect, useLayoutEffect, type ComponentType, type MouseEvent } from "react";
-import { VERIFY_EMAIL_TO_DOWNLOAD } from "@shared/options";
 import { useLocation, usePathname } from "@/router/navigation";
 import { focusMain } from "@/lib/focus";
 import { MotionProvider } from "@/components/motion-provider";
@@ -17,7 +16,6 @@ import NewProject from "./new/page";
 import ProjectPage from "./p/[id]/page";
 import Workspace from "./p/[id]/d/[demoId]/page";
 import Settings from "./settings/page";
-import AccountPage from "./settings/account/page";
 import { SetupScreen } from "./setup/setup-screen";
 import { WelcomeScreen } from "./welcome/welcome-screen";
 
@@ -26,7 +24,6 @@ const routes: [RegExp, ComponentType, string?][] = [
   [/^\/new$/, NewProject, "New project"],
   [/^\/music$/, MusicPage, "Music"],
   [/^\/settings$/, Settings, "Settings"],
-  ...(VERIFY_EMAIL_TO_DOWNLOAD ? [[/^\/settings\/account$/, AccountPage, "Account"] as [RegExp, ComponentType, string]] : []),
   [/^\/setup$/, SetupScreen, "Connect an agent"],
   [/^\/welcome$/, WelcomeScreen, "Welcome"],
   [/^\/p\/[^/]+$/, ProjectPage],
