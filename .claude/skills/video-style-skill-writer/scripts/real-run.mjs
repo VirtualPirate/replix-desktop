@@ -2,7 +2,9 @@
 // It costs real money and minutes: ask the user first. Build first (npx electron-vite build).
 //
 //   node real-run.mjs --style "<card label>" --prompt "<what to show>" --user-data <new dir> \
-//     [--target /home/artaza-sameen/replix-demo-target] [--repo <replix-desktop checkout>]
+//     [--target <app repo>] [--repo <replix-desktop checkout>]
+//
+// --target defaults to $REPLIX_DEMO_TARGET: the repo the demo is made of.
 //
 // Prints the demo's model and effort, each progress step as it lands, then the outcome and the v1 folder
 // (index.html, video.mp4, stills/, claude.log with the run's cost). Gives up after 60 minutes.
@@ -15,13 +17,13 @@ const arg = (name, d) => {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : d;
 };
-if (process.argv.includes("--help") || !arg("style") || !arg("prompt") || !arg("user-data")) {
-  console.log('usage: node real-run.mjs --style "<card label>" --prompt "<what to show>" --user-data <new dir> [--target <dir>] [--repo <dir>]');
+if (process.argv.includes("--help") || !arg("style") || !arg("prompt") || !arg("user-data") || !arg("target", process.env.REPLIX_DEMO_TARGET)) {
+  console.log('usage: node real-run.mjs --style "<card label>" --prompt "<what to show>" --user-data <new dir> [--target <dir> (default $REPLIX_DEMO_TARGET)] [--repo <dir>]');
   process.exit(2);
 }
 const repo = resolve(arg("repo", join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..")));
 const userData = resolve(arg("user-data"));
-const target = resolve(arg("target", "/home/artaza-sameen/replix-demo-target"));
+const target = resolve(arg("target", process.env.REPLIX_DEMO_TARGET));
 const require = createRequire(join(repo, "package.json"));
 const { _electron } = require("playwright-core");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

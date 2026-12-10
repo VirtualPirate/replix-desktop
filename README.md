@@ -66,8 +66,8 @@ To release:
 
 1. Bump `version` in `package.json`, commit, then `git tag v<version> && git push origin main v<version>`.
 2. CI uploads every installer and the `latest*.yml` update feeds to a **draft** release in the public
-   [replix-desktop-release](https://github.com/VirtualPirate/replix-desktop-release) repo. This repo is
-   private, so its own releases 404 for users and for the updater.
+   [replix-desktop-release](https://github.com/VirtualPirate/replix-desktop-release) repo. Installed
+   apps' updater and the apt repository read from there, not from this repo's releases.
 3. Once CI's "finish the draft" job has passed (it writes the one `latest-mac.yml`), write the notes and
    publish the draft there (not as a prerelease). Installed apps see it within 6 hours
    (Replix › Check for Updates… at once): Windows and the AppImage download it and offer Restart; macOS and

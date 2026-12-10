@@ -41,7 +41,7 @@ npx electron-vite build && node e2e/full-flow.mjs --user-data <dir> --fake [--ph
 `e2e/full-flow.mjs` drives the built app through Playwright `_electron` and prints PASS/FAIL per feature. Use
 `--fake` (`e2e/fake-claude.mjs` and `fake-codex.mjs`, seconds, free) for UI regressions. `--real` calls the real
 `claude` and `codex` (minutes and real money per version: ask first) against `--target` (default
-`/home/artaza-sameen/replix-demo-target`); one of the two is required. Phases can be re-run on the same
+`$REPLIX_DEMO_TARGET`, required with `--real`); one of the two is required. Phases can be re-run on the same
 `--user-data`. The `userstyle` phase makes a style from a generated test video (`REPLIX_PICK_VIDEO`; fake-claude
 answers `/write-video-style` as the writer). Add `--app dist/linux-unpacked/replix` to test a packaged build. Testing env hooks (`REPLIX_E2E`,
 `REPLIX_USER_DATA`, `REPLIX_CLAUDE_BIN`, `REPLIX_CODEX_BIN`, …) are listed in ARCHITECTURE.md.
@@ -90,7 +90,7 @@ answers `/write-video-style` as the writer). Add `--app dist/linux-unpacked/repl
   airy, aurora, halo, kinetic and sky skeletons add `camera` and `sfx`) is the contract between the skeleton and the render engine.
 - **Packaging.** The electron-builder config is the `build` key in `package.json`. CI
   (`.github/workflows/ci.yml`) packages each platform on its own native runner (ffmpeg-static and sharp
-  binaries are host-arch) and drafts the release on a tag in the public `VirtualPirate/replix-desktop-release` repo (this one is private);
+  binaries are host-arch) and drafts the release on a tag in the public `VirtualPirate/replix-desktop-release` repo (releases live apart from the source);
   publishing it there feeds the in-app updater and that repo's `apt.yml` (the apt repository on its GitHub Pages). Only 4 Kokoro voices ship:
   a voice added to `VOICES` in `src/main/render/audio.ts` must also be added to the `build.files` filter.
   Runtime `dependencies` are only what main needs at runtime; everything Vite bundles is a devDependency.

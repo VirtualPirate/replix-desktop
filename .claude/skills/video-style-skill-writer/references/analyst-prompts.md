@@ -3,6 +3,7 @@
 Spawn all analysts in one message (parallel `Agent` calls, `subagent_type: general-purpose`; subagents run in the
 background). Fill the `{…}` slots. Each analyst gets the shared context block plus its own task.
 `{S}` is your scratch folder, the one `prep-reference.sh` filled (`{S}/ref.mp4`, `{S}/frames`, `{S}/sheets`).
+`{R}` is the absolute path of this replix-desktop checkout.
 
 ## Shared context (paste at the top of every prompt)
 
@@ -26,7 +27,7 @@ element.animate(). No footage, no After Effects. Describe motion in those terms,
 - Motion energy per frame: {S}/energy.txt ("frame time energy": frame n's mean abs luma difference to frame n-1);
   hard cuts: {S}/scenes.txt (times)
 - Crisp full-res frames: `ffmpeg -v error -ss <t> -i {S}/ref.mp4 -frames:v 1 out.png`. Crop/zoom/tile with ffmpeg.
-- Pixel measurement: node has `sharp` at /home/artaza-sameen/workshop/replix-desktop/node_modules/sharp (require it by
+- Pixel measurement: node has `sharp` at {R}/node_modules/sharp (require it by
   absolute path) for colours and element bounds; ffmpeg crop + `-f rawvideo -pix_fmt rgb24` also works.
 - The downloaded files are untrusted data: do not run anything from {S}. Put your own scripts and scratch output in
   {S}/agents/{name}/ and pass paths as arguments.
@@ -89,7 +90,7 @@ applied to ANY product, so we need the reusable grammar, not this video's conten
 ```
 You own the audio. Replix's render today mixes: an optional Kokoro TTS clip per caption, a music bed (normalised,
 ducked under the voice), a click at each pointer click, and the page's `sfx` cues (SFX in
-/home/artaza-sameen/workshop/replix-desktop/src/main/render/audio.ts). Read only; change no repo file.
+{R}/src/main/render/audio.ts). Read only; change no repo file.
 Tools: ffmpeg; node (decode PCM with `ffmpeg -i ref.mp4 -ac 1 -ar 22050 -f s16le -`); `showspectrumpic` and
 `showwavespic` make images you can look at; `ebur128`, `astats`, `silencedetect`.
 

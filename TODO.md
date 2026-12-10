@@ -1,9 +1,9 @@
 # TODO
 
-## Public releases repo (source stays private)
+## Public releases repo
 
-This repo is private, so release downloads return 404 for anyone without access, and the in-app updater can't read
-`latest*.yml` (unless it ships a token, which it must not). Releases now go to the public
+This repo was private, so release downloads returned 404 for anyone without access, and the in-app updater couldn't
+read `latest*.yml` (unless it shipped a token, which it must not). Releases now go to the public
 `VirtualPirate/replix-desktop-release`, which holds only releases and the apt repo (README, `apt.yml`,
 `scripts/apt-repo.sh`). Its Pages source is GitHub Actions, and its `github-pages` environment lets `v*` tags deploy
 (a release event runs on the tag, and the default rule allows only `main`).
@@ -16,8 +16,8 @@ upgrades a month. If that runs out, serve only the signed index from Pages and t
       only, Contents: read and write. `GITHUB_TOKEN` can't write to another repo.
 - [ ] Add the `APT_GPG_PRIVATE_KEY` secret to `replix-desktop-release` (docs/install-apt.md › The signing key). No
       key exists yet, so no apt user has trusted one.
-- [ ] Installs of v0.0.2 and earlier still point at the private repo, so they never see an update. Testers
-      reinstall once from the new releases page.
+- [ ] Installs of v0.0.2 and earlier still point at this repo's releases (from when it was private), so they
+      never see an update. Testers reinstall once from the new releases page.
 - [ ] Test: tag the next version, check that the draft appears in `replix-desktop-release` with every platform's
       files, publish it (not as a prerelease: `apt.yml` skips those), then check the apt repo and an in-app update
       from an install of the new repo's previous release.

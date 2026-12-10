@@ -9,12 +9,12 @@
 # refuses it on a real download until there is a Developer ID and notarization. The Windows installer
 # trips SmartScreen without an Authenticode certificate.
 #
-# A tag only ever makes a DRAFT release, in the public VirtualPirate/replix-desktop-release (this repo is
-# private: its release downloads 404 for users and the updater). Each leg uploads its own files to it:
-# workflow artifacts would hit this private repo's small artifact storage quota (~1.7 GB of installers a
-# run). Nothing reaches users (the in-app updater reads the published release's latest*.yml) until a
-# maintainer publishes it there by hand, after the "finish the draft" job passed. Publishing also runs
-# that repo's apt.yml.
+# A tag only ever makes a DRAFT release, in the public VirtualPirate/replix-desktop-release (installed apps'
+# updater and the apt repo read from there, and it keeps releases apart from the source). Each leg uploads
+# its own files to it rather than as workflow artifacts (~1.7 GB of installers a run, too much for the
+# artifact storage quota while this repo was private). Nothing reaches users (the in-app updater reads the
+# published release's latest*.yml) until a maintainer publishes it there by hand, after the "finish the
+# draft" job passed. Publishing also runs that repo's apt.yml.
 #
 # RELEASES_TOKEN: a fine-grained PAT with Contents: read and write on the releases repo only (GITHUB_TOKEN
 # can't write to another repo).
