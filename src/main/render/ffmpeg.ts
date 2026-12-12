@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 
 let ffmpeg: string | undefined;
-export const ffmpegPath = () => (ffmpeg ??= process.env.REPLIX_FFMPEG ?? (createRequire(__filename)("ffmpeg-static") as string).replace("app.asar/", "app.asar.unpacked/"));
+export const ffmpegPath = () => (ffmpeg ??= process.env.REPLIX_FFMPEG ?? (createRequire(__filename)("ffmpeg-static") as string).replace(/app\.asar([\\/])/, "app.asar.unpacked$1")); // either separator: Windows paths use backslashes
 
 /** Runs ffmpeg to completion; rejects with its last stderr lines. Abort kills it. */
 export function runFfmpeg(args: string[], signal?: AbortSignal): Promise<void> {

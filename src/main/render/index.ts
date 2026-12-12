@@ -277,6 +277,7 @@ export async function renderVideo(o: VideoOptions, music: MusicBed | null): Prom
     let ffErr = "";
     proc.stderr!.on("data", (b) => (ffErr = (ffErr + b).slice(-4000)));
     proc.stdin!.on("error", () => {}); // reported through the exit code
+    proc.on("error", (e) => (ffErr += e.message)); // a spawn failure (ENOENT): close follows with a nonzero code
     const done = new Promise<number>((r) => proc.on("close", (code) => r(code ?? 1)));
     const kill = () => proc.kill("SIGKILL");
     signal?.addEventListener("abort", kill, { once: true });
