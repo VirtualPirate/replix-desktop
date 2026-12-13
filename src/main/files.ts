@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, net, protocol, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { promises as fs, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ExportInfo, FolderInfo } from "@shared/ipc";
 import { export4kFile, imagesDir, userData } from "./paths";
 import { sampleFile } from "./render/audio";
@@ -100,13 +100,21 @@ export function registerRxFileScheme(): void {
 export function handleRxFile(): void {
   protocol.handle(RX_SCHEME, async (req) => {
     const url = new URL(req.url);
-    let path = decodeURIComponent(url.pathname);
+    let path: string;
     if (url.host === "sample") {
-      const [, kind = "", id = ""] = path.split("/");
+      const [, kind = "", id = ""] = decodeURIComponent(url.pathname).split("/");
       const file = sampleFile(kind, id);
       if (!file) return new Response("Not found", { status: 404 });
       path = file;
-    } else if (!(await allowed(path))) return new Response("Forbidden", { status: 403 });
+    } else {
+      // /C%3A/Users/… → C:\Users\… on Windows, /home/… on Linux and macOS
+      try {
+        path = fileURLToPath(`file://${url.pathname}`);
+      } catch {
+        return new Response("Bad path", { status: 400 });
+      }
+      if (!(await allowed(path))) return new Response("Forbidden", { status: 403 });
+    }
     const res = await net.fetch(pathToFileURL(path).toString(), { method: req.method, headers: req.headers });
     // Chromium's file loader sends only the asked bytes, but as a 200 without Content-Range or Content-Length,
     // so <video> can't seek: make it a 206. ponytail: `bytes=a-` / `bytes=a-b` only (what <video> sends).

@@ -21,8 +21,8 @@ const api: ReplixApi = {
     exportInfo: invoke("files:exportInfo") as ReplixApi["files"]["exportInfo"],
     reveal: invoke("files:reveal") as ReplixApi["files"]["reveal"],
     addImage: invoke("files:addImage") as ReplixApi["files"]["addImage"],
-    // rx-file://local/<absolute path, each segment URL-encoded>
-    url: (path) => `rx-file://local${path.split("/").map(encodeURIComponent).join("/")}`,
+    // rx-file://local/<absolute path, each segment URL-encoded>; a Windows path's \ become / (C:\a → /C%3A/a)
+    url: (path) => `rx-file://local/${path.replace(/\\/g, "/").replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`,
     pathOf: (file) => webUtils.getPathForFile(file),
   },
   music: {

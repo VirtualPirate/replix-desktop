@@ -255,8 +255,9 @@ name a collected track (Try again), and `jobs:start` then refuses it.
 ```
 
 `rx-file://` (privileged: standard, secure, stream, supportFetchAPI) serves files under `<userData>` only on host
-`local` (`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`) through `net.fetch` of the
-`file:` URL. Chromium's file loader answers a Range with the bytes but a 200 and no Content-Range/Length, so a
+`local` (`files.url(path)` = `rx-file://local/<absolute path, each segment URL-encoded>`; a Windows path goes with
+`/` separators, `C:\a` → `rx-file://local/C%3A/a`, and main turns it back with `fileURLToPath`) through `net.fetch` of
+the `file:` URL. Chromium's file loader answers a Range with the bytes but a 200 and no Content-Range/Length, so a
 `bytes=a-[b]` request gets a 206 with both (without them `<video>` can't seek). Host `sample` serves bundled
 files the Audio tab previews, through the same code: `rx-file://sample/voice/<voice>` →
 `resources/voice-samples/<voice>.mp3`, `rx-file://sample/music/<track>` → the track's file in `resources/music`
