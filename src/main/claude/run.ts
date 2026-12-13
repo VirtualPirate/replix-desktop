@@ -2,7 +2,7 @@
 // skill's permissions and resolves when it finished successfully. Every make job with a Claude model goes
 // through here (a Codex model: codex.ts, on the same spawnAgent), and every style job.
 import { spawn } from "node:child_process";
-import { trackGroup } from "../children";
+import { killTree, trackGroup, treeSpawn } from "../children";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Effort, Model } from "@shared/types";
@@ -65,7 +65,9 @@ function buildArgs(o: RunOptions): string[] {
     args.push("--permission-mode", "acceptEdits", "--allowedTools", allow.join(","));
     return args;
   }
-  const folder = "//" + o.folder.replace(/^\/+/, "").replace(/\/+$/, "");
+  // Claude Code matches a Windows path in POSIX form: C:\Users\me\repo → /c/Users/me/repo.
+  const posix = process.platform === "win32" ? o.folder.replace(/^([A-Za-z]):/, (_, d: string) => `/${d.toLowerCase()}`).replace(/\\/g, "/") : o.folder;
+  const folder = "//" + posix.replace(/^\/+/, "").replace(/\/+$/, "");
   const deny = ["Write", "Edit", "MultiEdit", "NotebookEdit"].map((t) => `${t}(${folder}/**)`);
   args.push("--permission-mode", "acceptEdits", "--add-dir", o.folder, "--allowedTools", allow.join(","),
     "--settings", JSON.stringify({ permissions: { deny } }));
@@ -96,17 +98,13 @@ export async function spawnAgent(
     env,
     shell,
     stdio: ["pipe", "pipe", "pipe"],
-    detached: true, // own process group: cancelling kills Bash/render children too
+    ...treeSpawn, // cancelling kills Bash/render children too
   });
   const untrack = trackGroup(child.pid);
   child.stdin.on("error", () => {}); // EPIPE when the CLI exits early; the exit code tells the story
   child.stdin.end(o.prompt);
 
-  const kill = (sig: NodeJS.Signals) => {
-    try {
-      if (child.pid) process.kill(-child.pid, sig);
-    } catch { /* already gone */ }
-  };
+  const kill = (sig: NodeJS.Signals) => child.pid && killTree(child.pid, sig);
   const onAbort = () => {
     kill("SIGTERM");
     setTimeout(() => kill("SIGKILL"), 3000).unref();

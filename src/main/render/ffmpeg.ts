@@ -9,7 +9,7 @@ export const ffmpegPath = () => (ffmpeg ??= process.env.REPLIX_FFMPEG ?? (create
 export function runFfmpeg(args: string[], signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
-    const p = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(ffmpegPath(), ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     let err = "";
     p.stderr.on("data", (d) => (err = (err + d).slice(-4000)));
     const kill = () => p.kill("SIGKILL");

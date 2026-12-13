@@ -138,7 +138,7 @@ const lufs = (file: string) => loudness(spawnSync(ffmpegPath(), EBUR128(file), {
  *  ffmpeg can't read it, it has no duration or it is silent. */
 export function probeAudio(file: string): Promise<{ duration: number; lufs: number } | null> {
   return new Promise((done) => {
-    const p = spawn(ffmpegPath(), EBUR128(file), { stdio: ["ignore", "ignore", "pipe"] });
+    const p = spawn(ffmpegPath(), EBUR128(file), { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     // `Duration:` is in the header, the summary at the end: keep both ends of a long log (a damaged file's errors).
     let head = "";
     let tail = "";

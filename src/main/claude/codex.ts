@@ -25,7 +25,7 @@ function userAuthConfig(): string[] {
   const keys = ["cli_auth_credentials_store", "forced_login_method", "forced_chatgpt_workspace_id", "model_provider", "openai_base_url"];
   const out: string[] = [];
   let table = "";
-  for (const line of toml.split("\n")) {
+  for (const line of toml.split(/\r?\n/)) {
     const t = line.trim();
     // `[a.b]` opens table a.b; an array of tables `[[x]]` is never carried.
     if (t.startsWith("[")) table = t.startsWith("[[") ? "[[" : t.slice(1, t.indexOf("]")).trim();

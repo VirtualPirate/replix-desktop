@@ -118,8 +118,8 @@ export function dropUnusedStyles(): UserStyle[] {
 function demoDirs(demo: Demo): string[] {
   const dirs = [join(files, demo.projectId, "demos", demo.id)];
   for (const v of demo.versions) {
-    const m = /^([\w-]+)\/demos\/([\w-]+)\//.exec(relative(files, String(v.video)));
-    if (m) dirs.push(join(files, m[1], "demos", m[2]));
+    const [project, demos, id, file] = relative(files, String(v.video)).split(sep);
+    if (demos === "demos" && file && /^[\w-]+$/.test(project) && /^[\w-]+$/.test(id)) dirs.push(join(files, project, "demos", id));
   }
   return dirs;
 }
@@ -152,5 +152,5 @@ export function save(changes: DbChanges): void {
   }
   // Kept while a remaining demo (a duplicate) still uses files in it.
   const used = d.prepare("SELECT 1 FROM demos WHERE instr(data, ?) > 0");
-  for (const dir of new Set(dirs)) if (!used.get(JSON.stringify(`${dir}/`).slice(1, -1))) rmSync(dir, { recursive: true, force: true });
+  for (const dir of new Set(dirs)) if (!used.get(JSON.stringify(dir + sep).slice(1, -1))) rmSync(dir, { recursive: true, force: true });
 }

@@ -11,7 +11,7 @@
 // the render CLI as a child process (keeps the UI responsive; TTS stays out of it).
 import { app, BrowserWindow, nativeImage, session } from "electron";
 import { spawn } from "node:child_process";
-import { trackGroup } from "../children";
+import { killTree, trackGroup, treeSpawn } from "../children";
 import { once } from "node:events";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -272,7 +272,7 @@ export async function renderVideo(o: VideoOptions, music: MusicBed | null): Prom
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
       "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
       "-movflags", "+faststart", video,
-    ], { stdio: ["pipe", "ignore", "pipe"] });
+    ], { stdio: ["pipe", "ignore", "pipe"], windowsHide: true });
     ff = proc;
     let ffErr = "";
     proc.stderr!.on("data", (b) => (ffErr = (ffErr + b).slice(-4000)));
@@ -366,20 +366,14 @@ export function runRenderCli(args: string[], signal?: AbortSignal): Promise<{ co
   return new Promise((resolvePromise, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     // Own process group: a stop reaches its ffmpeg and Chromium helpers too.
-    const child = spawn(exe, [...base, ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const child = spawn(exe, [...base, ...args], { env, stdio: ["ignore", "pipe", "pipe"], ...treeSpawn });
     const untrack = trackGroup(child.pid);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (b) => (stdout += b));
     child.stderr.on("data", (b) => (stderr = (stderr + b).slice(-8000)));
     // SIGTERM lets the CLI clean up (it exits within 3 s, also when the app quits now); SIGKILL if it doesn't.
-    const kill = (sig: NodeJS.Signals) => {
-      try {
-        process.kill(-child.pid!, sig);
-      } catch {
-        /* already gone */
-      }
-    };
+    const kill = (sig: NodeJS.Signals) => killTree(child.pid!, sig);
     const stop = () => {
       kill("SIGTERM");
       setTimeout(() => child.exitCode === null && kill("SIGKILL"), 5000).unref();

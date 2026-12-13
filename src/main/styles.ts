@@ -21,7 +21,7 @@ const MAX = 120;
 /** ffmpeg's output: stdout as bytes, the end of stderr as text. */
 function ffmpeg(args: string[]): Promise<{ code: number | null; stdout: Buffer; stderr: string }> {
   return new Promise((done) => {
-    const p = spawn(ffmpegPath(), ["-hide_banner", ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(ffmpegPath(), ["-hide_banner", ...args], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     const out: Buffer[] = [];
     let stderr = "";
     p.stdout.on("data", (d: Buffer) => out.push(d));

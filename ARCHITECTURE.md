@@ -101,11 +101,12 @@ desktop/
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
   The renderer applies events at app level (`lib/jobs.ts`), so navigating away never loses a result.
 - Quitting: main first asks the renderer to save what's pending (`db:flush`, answered with `db:flushed`, at most
-  2 s), then SIGKILLs the process groups of every agent and render child (`main/children.ts`). A job
+  2 s), then SIGKILLs the process groups of every agent and render child (`main/children.ts`; Windows: `taskkill /T /F`
+  on each tree). A job
   killed that way is not resumed: on launch, a run card with no running job becomes an error card with
   **Try again**; it keeps the steps that finished.
 - Stop (the live run card's button, the preview's under "Making v1…", Video › Stop, `⌘.` / `Ctrl+.`) calls
-  `jobs.cancel`: the job is aborted (its process groups get SIGTERM, then SIGKILL if they linger); once they are gone
+  `jobs.cancel`: the job is aborted (its process groups get SIGTERM, then SIGKILL if they linger; Windows: `taskkill /T /F`); once they are gone
   it sends `stopped` and the run card becomes a stopped card (an `error` message with `stopped: true`) with
   **Try again**. Nothing is saved; the next run makes the same version.
 - Export… (the preview header's button, Video › Export…) opens a dialog for the latest version: HD saves its mp4

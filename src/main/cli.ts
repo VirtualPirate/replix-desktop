@@ -55,7 +55,7 @@ async function loginPath(): Promise<string | null> {
   // Electron as Node prints PATH between markers, so rc-file noise is ignored.
   const cmd = `'${process.execPath.replace(/'/g, "'\\''")}' -e 'process.stdout.write("${mark}" + process.env.PATH + "${mark}")'`;
   try {
-    const { stdout } = await run(shell, ["-ilc", cmd], { timeout: 10_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } });
+    const { stdout } = await run(shell, ["-ilc", cmd], { timeout: 10_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true });
     return stdout.split(mark)[1] ?? null;
   } catch (e) {
     const out = String((e as { stdout?: string }).stdout ?? "");
@@ -69,7 +69,7 @@ const parseVersion = (out: string) => out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ??
 async function version(path: string): Promise<string | null> {
   try {
     const [file, args, shell] = spawnable(path, ["--version"]);
-    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell });
+    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell, windowsHide: true });
     return parseVersion(stdout);
   } catch {
     return null;
@@ -84,7 +84,7 @@ async function codexModels(path: string): Promise<ModelInfo[] | undefined> {
   try {
     const [file, args, shell] = spawnable(path, ["debug", "models"]);
     // The catalog carries each model's instructions: ~25 KB a model.
-    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell, maxBuffer: 16 * 1024 * 1024 });
+    const { stdout } = await run(file, args, { timeout: 10_000, env: await shellEnv(), shell, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
     const models = (JSON.parse(stdout) as { models: CatalogModel[] }).models
       .filter((m) => m.visibility === "list" && typeof m.slug === "string" && m.slug)
       .sort((a, b) => Number(a.priority ?? 0) - Number(b.priority ?? 0))
