@@ -11,6 +11,7 @@
 // Run as e2e/fake-codex.mjs (REPLIX_CODEX_BIN) it is the fake `codex` instead: speaks `codex exec --json`, takes
 // `[$<any create-…-video skill>](<its SKILL.md>) <job.json>` on stdin, the model from `-m` and the effort from
 // `-c model_reasoning_effort="<level>"`; `debug models` prints a small catalog (out of priority order, one model hidden).
+// As `claude` it answers the `initialize` request (--input-format stream-json) with its models: an older Opus first, "default" a repeat.
 // When the repo has public/logo.png it copies it with tools.image and shows it on the first screen.
 // After writing job.out it runs tools.timeline and tools.frames (Replix runs them outside the sandbox) and a frames
 // call with extra arguments, which Replix must refuse; a check that goes the other way fails the run.
@@ -19,7 +20,7 @@
 // <out>/skill/create-custom-demo-video (its SKILL.md named so), <out>/style.json, and <out>/proof/index.html, a copy
 // of job.tryOn.html with its assets/. The make path takes a user style's `/create-custom-demo-video <job.json>` too.
 // Env:
-//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds, frame} per run (--version and debug models calls are not logged);
+//   REPLIX_FAKE_LOG=<file>                append {agent, argv, model, effort, skill, skillPath, prompt, job, claudeMds, frame} per run (--version and model list calls are not logged);
 //                                         frame: {from, to}, the page's frame and the job's (swapped when they differ), null for a skill without frames
 //   REPLIX_FAKE_FAIL_ONCE=<file>          if the file exists, delete it and succeed without touching job.out (one failed run;
 //                                         a style job: without writing its outputs)
@@ -41,6 +42,18 @@ if (codex && argv[0] === "debug" && argv[1] === "models") {
     { slug: "gpt-reserve", display_name: "GPT-Reserve", description: "Fast and affordable agentic coding model.", visibility: "hide", priority: 0 },
     { slug: "gpt-6-astra", display_name: "GPT-6-Astra", description: "Frontier intelligence for the most demanding work.", visibility: "list", priority: 2 },
   ] }));
+  process.exit(0);
+}
+if (!codex && argv.includes("--input-format")) {
+  const m = (value, resolvedModel, displayName, description) => ({ value, resolvedModel, displayName, description });
+  console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id: "models", response: { models: [
+    m("default", "claude-sonnet-5-6", "Default (recommended)", "Sonnet 5.6 · Most efficient for simpler tasks"),
+    m("claude-opus-5-5", "claude-opus-5-5", "Opus 5.5", "Opus 5.5 · Previous Opus"),
+    m("sonnet", "claude-sonnet-5-6", "Sonnet", "Sonnet 5.6 · Most efficient for simpler tasks"),
+    m("fable", "claude-fable-5-2", "Fable", "Fable 5.2 · For your toughest challenges"),
+    m("opus", "claude-opus-5-6[1m]", "Opus", "Opus 5.6 · For complex work and everyday tasks"),
+    m("haiku", "claude-haiku-5-5", "Haiku", "Haiku 5.5 · Fastest for quick answers"),
+  ] } } }));
   process.exit(0);
 }
 const flag = (name) => {

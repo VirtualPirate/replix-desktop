@@ -55,7 +55,7 @@ export type OptionKey = "voice" | "music" | "captions" | "length" | "format" | "
 
 /** The coding agent that writes a version: Claude Code or Codex. A demo's model decides which one runs. */
 export type Agent = "claude" | "codex";
-/** One of Claude Code's (CLAUDE_MODELS in options.ts) or one its Codex lists (Cli.models). */
+/** A model id its agent's CLI takes: one it lists (Cli.models), or one of the fallback lists in options.ts. */
 export type Model = string;
 export type ModelInfo = { id: Model; agent: Agent; label: string; description: string };
 /** `claude --effort <level>`, `codex -c model_reasoning_effort=<level>`. */
@@ -204,5 +204,5 @@ export type UserStyle = {
   removed: boolean;
 };
 
-/** An agent's CLI found on this computer. `models`: the ones Codex lists (`codex debug models`), none if it can't say. */
+/** An agent's CLI found on this computer. `models`: the ones it lists (claudeModels, codexModels in main/cli.ts), none if it can't say. */
 export type Cli = { version: string; path: string; models?: ModelInfo[] };

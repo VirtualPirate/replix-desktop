@@ -67,7 +67,7 @@ async function checkJob(kind: unknown, input: unknown): Promise<[JobKind, JobInp
   if (kind === "render") return [kind, { ...base, previous: await own(i.previous, "previous") } satisfies RenderInput];
   // `to` (what the copy overwrites) only as files.pickSave returned it, once.
   if (kind === "export") return [kind, { ...base, html: await own(i.html, "html"), to: typeof i.to === "string" && takePicked(i.to) ? i.to : fail("to") } satisfies ExportInput];
-  // Any plain id: Codex's models come from its CLI (one it doesn't know fails the run); not Claude Code's is Codex's.
+  // Any plain id: the models come from the agents' CLIs (one they don't know fails the run); `claude-…` is Claude Code's, the rest Codex's.
   const model = typeof i.model === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(i.model) ? i.model : fail("model");
   const effort = EFFORTS.find((e) => e.id === i.effort)?.id ?? fail("effort");
   const style = checkStyle(i.style); // picks the skill folder

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { FolderInfo, RenderResult } from "@shared/ipc";
-import { AGENTS, DEFAULT_EFFORT, DEFAULT_FRAME, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, frameFits, frameOf, isUserStyle, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, DEFAULT_FRAME, DEFAULT_OPTIONS, DEFAULT_STYLE, STYLES, currentModel, frameFits, frameOf, isUserStyle, isUserTrack, modelAgent, recommendedModel, trackLabel } from "@shared/options";
 import type { Agent, ChatMessage, Cli, Demo, Effort, JobKind, Model, Music, OptionKey, Options, Project, Step, Style, ToolsTab, UserStyle, UserTrack } from "@shared/types";
 import { api } from "./api";
 
@@ -188,11 +188,13 @@ export const useStore = create<State>()((set, get) => {
     while (taken.has(n > 1 ? `New demo ${n}` : "New demo")) n++;
     return n > 1 ? `New demo ${n}` : "New demo";
   };
-  /** The remembered model if its agent is installed, else Opus when Claude Code is, else Codex's recommended one. */
+  /** The remembered model (a Claude one: the newest of its family) if its agent is installed, else the newest Opus when Claude Code is, else Codex's recommended one. */
   const startModel = (): Model => {
     const s = get();
-    if (s.model && agentCli(s, modelAgent(s.model))) return s.model;
-    return recommendedModel(s.cli || !s.codex ? "claude" : "codex", s.codex);
+    const cli = s.model && agentCli(s, modelAgent(s.model));
+    if (s.model && cli) return currentModel(s.model, cli);
+    const agent = s.cli || !s.codex ? "claude" : "codex";
+    return recommendedModel(agent, agentCli(s, agent));
   };
   const newDemo = (projectId: Id, now = Date.now()): Demo => ({
     id: uid(),

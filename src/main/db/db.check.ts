@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Demo, Project, UserStyle, UserTrack } from "@shared/types";
-import { DEFAULT_OPTIONS, FRAMES, checkOptions, frameFits, frameOf, runKind } from "../../shared/options";
+import { DEFAULT_OPTIONS, FRAMES, checkOptions, currentModel, frameFits, frameOf, modelAgent, modelLabel, recommendedModel, runKind } from "../../shared/options";
+import { parseClaudeModels } from "../cli";
 import { closeDb, dropUnusedMusic, dropUnusedStyles, getMusic, getStyle, listMusic, listStyles, load, migrate, openDb, putMusic, putStyle, save } from "./index";
 import { migrations } from "./migrations";
 
@@ -183,6 +184,25 @@ try {
   assert.deepStrictEqual(after.map((d) => [d.id, d.options.frame]), [["w", "browser"], ["p", "browser"], ["old", "browser"], ["w0", undefined], ["a", undefined], ["set", "window"]]);
   assert.deepStrictEqual(after[0], { ...demo, id: "w", style: "walkthrough", options: { ...options, frame: "browser" } });
   closeDb();
+
+  // Claude Code's model list: "default" and [1m] repeats dropped, the newest Opus recommended wherever it stands.
+  const answer = (models: unknown) => JSON.stringify({ type: "control_response", response: { response: { models } } });
+  const models = parseClaudeModels(`noise\n${answer([
+    { value: "default", resolvedModel: "claude-opus-5-9", description: "Opus 5.9 · Default" },
+    { value: "old", resolvedModel: "claude-opus-4-20250514", description: "Opus 4 · Old" },
+    { value: "opus", resolvedModel: "claude-opus-5-10[1m]", description: "Opus 5.10 · Best" },
+    { value: "sonnet", resolvedModel: "claude-sonnet-6", description: "Fast" },
+    { value: "x", resolvedModel: "us.anthropic.claude-opus-9-v1:0" },
+  ])}\n`);
+  assert.deepStrictEqual(models?.map((m) => [m.id, m.label, m.description]), [
+    ["claude-opus-4-20250514", "Opus 4", "Old"], ["claude-opus-5-10", "Opus 5.10", "Best"], ["claude-sonnet-6", "Sonnet 6", "Fast"], ["claude-opus-5-9", "Opus 5.9", "Default"],
+  ]);
+  assert.deepStrictEqual([parseClaudeModels(""), parseClaudeModels(answer([])), parseClaudeModels(answer(undefined))], [undefined, undefined, undefined]);
+  const found = { version: "1", path: "claude", models };
+  assert.equal(recommendedModel("claude", found), "claude-opus-5-10");
+  assert.equal(recommendedModel("claude", null), "claude-opus-5-6");
+  assert.deepStrictEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.1-sol"].map((m) => currentModel(m, found)), ["claude-opus-5-10", "claude-sonnet-6", "claude-opus-5-10", "gpt-6.1-sol"]);
+  assert.deepStrictEqual([modelAgent("claude-opus-5-5"), modelAgent("gpt-6-astra"), modelLabel("claude-opus-5-5"), modelLabel("gpt-x")], ["claude", "codex", "Opus 5.5", "gpt-x"]);
 
   console.log("db.check: ok");
 } finally {

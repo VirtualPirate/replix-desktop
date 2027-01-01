@@ -9,7 +9,8 @@ import { copyFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Agent, JobKind, Options, Step, UserStyle } from "@shared/types";
 import type { ExportInput, JobEvent, JobInfo, JobInputs, MakeInput, RenderInput, RenderResult, StyleInput } from "@shared/ipc";
-import { agentOf, modelAgent } from "@shared/options";
+import { agentOf, modelAgent, recommendedModel } from "@shared/options";
+import { foundCli } from "../cli";
 import * as db from "../db";
 import { CUSTOM_SKILL, builtinSkillDirs, export4kFile, passDir, projectDir, resourcesDir, skillDir, styleDir, versionDir, writerSkillDir } from "../paths";
 import { renderCommand, renderInChild, shellQuote as q, type VideoOptions, type VideoResult } from "../render";
@@ -448,7 +449,7 @@ async function makeStyle(i: StyleInput, ctx: Ctx): Promise<UserStyle> {
     ),
   );
   return withSteps([progress], ctx, async () => {
-    await runClaude({ model: "claude-opus-5-5", effort: "high", cwd: dir, signal: ctx.signal, bash: [cli, tools.progress, tools.prep, tools.compose], prompt: `/${basename(writer)} ${jobFile}`, logFile: join(out, "claude.log") });
+    await runClaude({ model: recommendedModel("claude", await foundCli("claude")), effort: "high", cwd: dir, signal: ctx.signal, bash: [cli, tools.progress, tools.prep, tools.compose], prompt: `/${basename(writer)} ${jobFile}`, logFile: join(out, "claude.log") });
     const skill = join(out, "skill", CUSTOM_SKILL);
     const meta = styleJson(join(out, "style.json"));
     if (!meta || ![join(skill, "SKILL.md"), join(skill, "assets", "skeleton.html"), join(skill, "scripts", "progress.mjs"), join(proof, "index.html")].every(isFile))

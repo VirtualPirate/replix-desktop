@@ -89,13 +89,16 @@ desktop/
   Frame pill. A Send carries the resolved frame (`frameOf`), and Try again on a message sent before frames sends the
   demo's, so every job's options have one.
 - **Agent and model** (`agentModels` and `AGENTS` in `src/shared/options.ts`): every model has an `agent`, Claude Code
-  (`CLAUDE_MODELS`: Fable 5.1, Opus, Sonnet, Haiku 5.5; it can't list its models) or Codex: the models its CLI lists
-  (`Cli.models`, from `codex debug models` at detect: `visibility: "list"`, by `priority`), or GPT-6-Astra,
-  GPT-5.6-Sol/Terra/Luna for a Codex that can't say. A model not in `CLAUDE_MODELS` is Codex's (`modelAgent`). The
+  or Codex, and the models are the ones its CLI lists (`Cli.models`, read at detect in `src/main/cli.ts`), so a new one
+  shows up without a Replix release. Claude Code: the `models` of its answer to the Agent SDK's `initialize` request
+  (`claude -p --input-format stream-json …`; runs no prompt, not in its `--help`). Codex: `codex debug models`
+  (`visibility: "list"`, by `priority`). A CLI that can't say gets the fallback lists in `options.ts`. A `claude-…` id is
+  Claude Code's, any other Codex's (`modelAgent`), so a demo keeps its model and agent when the CLI drops it. The
   model menu next to Send has a Claude Code | Codex switch that only picks which list shows (it opens on the current
   model's agent); a row sets the demo's model, so a demo can switch agents between versions. New demos start on the
-  remembered model if its agent is installed, else on Opus 5.5 when Claude Code is, else on GPT-6-Astra (Codex's
-  first model if it doesn't list it). Those two (`recommendedModel`) carry the menu's Recommended tag. App pages need
+  remembered model if its agent is installed (a Claude one: the newest of its family, `currentModel`), else on the
+  newest Opus when Claude Code is, else on GPT-6-Astra (Codex's first model if it doesn't list it). Those two
+  (`recommendedModel`) carry the menu's Recommended tag. App pages need
   at least one agent (setup).
 - **Main** owns everything that touches the machine: the SQLite file, the agents' processes, the render engine
   and files. Long work runs as **jobs** (`jobs.start(kind, input)`), which stream `JobEvent`s on `jobs:event`.
@@ -127,7 +130,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 
 | Method | |
 |---|---|
-| `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, Codex's with `models` when `codex debug models` answers) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
+| `cli.detect()` | `{ claude, codex }`: each agent's CLI (`{ version, path }`, with `models` when it lists them) or null, looked up in parallel (Windows: by PATHEXT; a `.cmd` shim runs through cmd.exe). Also run at every launch once an agent is saved: what it finds is saved, a miss keeps the saved one |
 | `db.load()` / `db.save(changes)` | projects, demos, settings `{ cli, codex, model, effort, defaultMusic, favoriteStyles }` |
 | `files.pickFolder()` | the project folder: `{ path, name }` or null |
 | `files.save({ defaultName, from })` | Export… › HD (and a 4K made earlier): save dialog that copies a file from `<userData>`. |
@@ -151,7 +154,7 @@ Contract: `src/shared/ipc.ts` (`ReplixApi`). Channel for a method is `"<namespac
 | `updates.state()` / `check()` / `install()` / `onChange` | the app update (`UpdateSnapshot`), see [Updates](#updates) |
 
 `jobs:start` validates at the trust boundary: kind, ids (`/^[A-Za-z0-9_-]{1,64}$/`), version ≥ 1, the model (a plain id,
-`/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: Codex's list comes from its CLI) and effort (one of `EFFORTS` in
+`/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`: the lists come from the CLIs) and effort (one of `EFFORTS` in
 `src/shared/options.ts`); nothing else reaches argv; `modelAgent` picks the runner), the style (one of `STYLES`: it picks the skill
 folder; a user style needs its row, removed or not, with `pass ≥ 1` and its skill folder, else `This style was deleted. Pick another style.`), every option (`checkOptions`), history ≤ 5 prompts, `previous`, every `images` path and an export's `html` inside `<userData>`,
 an export's `to` one that `files.pickSave` returned (once). `files:addImage` checks the ids
@@ -290,7 +293,7 @@ copies the starting point into `v<N>/index.html` (that skill's `assets/skeleton.
 ```
 claude -p "/<skill folder> <v<N>/job.json>" --output-format stream-json --verbose --no-session-persistence
        --setting-sources project,local --strict-mcp-config --permission-prompts none
-       --model <claude-opus-5-5|claude-sonnet-5-5|claude-haiku-5-5> --effort <low|medium|high|xhigh|max>
+       --model <a model it lists> --effort <low|medium|high|xhigh|max>
        --permission-mode acceptEdits --add-dir <project folder> --allowedTools <list> --settings '<deny rules>'
 ```
 
@@ -361,7 +364,7 @@ Tools › Video › Frame.
    `Cutting the video into frames` with `Couldn't read <name>. Choose another copy.`.
 2. Installs the writer skill (`resources/skill/write-video-style`) into `styles/<id>/.claude/skills/` and writes
    `pass<N>/job.json` (below).
-3. Runs Claude Code: model `claude-opus-5-5`, effort `high`, cwd the style's folder, prompt `/write-video-style
+3. Runs Claude Code: model the newest Opus (`recommendedModel`), effort `high`, cwd the style's folder, prompt `/write-video-style
    <job.json>`, no `--add-dir` and no deny rules (`RunOptions.folder` left out: Write/Edit stay in the cwd by
    acceptEdits' rules), Bash only `ls`, `wc`, the render CLI and the whole prefixes `tools.progress`, `tools.prep`,
    `tools.compose`.

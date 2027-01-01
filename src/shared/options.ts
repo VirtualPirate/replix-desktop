@@ -8,11 +8,11 @@ export const AGENTS: { id: Agent; name: string; bin: string; install: string }[]
 ];
 export const agentOf = (id: Agent) => AGENTS.find((a) => a.id === id) ?? AGENTS[0];
 
-/** Claude Code's models: it can't list them. Codex's come from the CLI (Cli.models). */
-export const CLAUDE_MODELS: ModelInfo[] = [
-  { id: "claude-fable-5-1", agent: "claude", label: "Fable 5.1", description: "Deepest reasoning. Uses the most plan." },
-  { id: "claude-opus-5-5", agent: "claude", label: "Opus 5.5", description: "Most capable. Best plans and edits." },
-  { id: "claude-sonnet-5-5", agent: "claude", label: "Sonnet 5.5", description: "Faster, uses less of your plan." },
+/** For a Claude Code that can't list its models (an older one, a changed format). */
+const CLAUDE_MODELS: ModelInfo[] = [
+  { id: "claude-fable-5-2", agent: "claude", label: "Fable 5.2", description: "Deepest reasoning. Uses the most plan." },
+  { id: "claude-opus-5-6", agent: "claude", label: "Opus 5.6", description: "Most capable. Best plans and edits." },
+  { id: "claude-sonnet-5-6", agent: "claude", label: "Sonnet 5.6", description: "Faster, uses less of your plan." },
   { id: "claude-haiku-5-5", agent: "claude", label: "Haiku 5.5", description: "Fastest. Fine for small edits." },
 ];
 /** For a Codex that can't list its models (`codex debug models` failed). */
@@ -22,18 +22,30 @@ const CODEX_MODELS: ModelInfo[] = [
   { id: "gpt-5.6-terra", agent: "codex", label: "GPT-5.6-Terra", description: "Older, balanced. Fine for simple flows." },
   { id: "gpt-5.6-luna", agent: "codex", label: "GPT-5.6-Luna", description: "Older, fastest. Fine for small edits." },
 ];
-/** The agent's models, in its order: Claude Code's, or the ones the found Codex lists. */
-export const agentModels = (agent: Agent, codex: Cli | null): ModelInfo[] => (agent === "codex" ? (codex?.models ?? CODEX_MODELS) : CLAUDE_MODELS);
-/** New demos start here when Claude Code is installed, else on Codex's recommended model. */
-export const DEFAULT_MODEL: Model = "claude-opus-5-5";
-/** The model menu's Recommended row and where a new demo on the agent starts: Opus 5.5, or GPT-6-Astra when the
- *  found Codex lists it (its catalog puts GPT-6.1-Sol first), else Codex's first model. */
-export const recommendedModel = (agent: Agent, codex: Cli | null): Model => {
-  const models = agentModels(agent, codex);
-  return agent === "claude" ? DEFAULT_MODEL : (models.find((m) => m.id === "gpt-6-astra") ?? models[0]).id;
+/** The agent's models, in its order: the ones its found CLI lists, else the list above. */
+export const agentModels = (agent: Agent, cli: Cli | null): ModelInfo[] => cli?.models ?? (agent === "codex" ? CODEX_MODELS : CLAUDE_MODELS);
+
+/** "claude-opus-5-6" (or with a date after it) → its family and version. */
+const claudeId = (id: Model) => {
+  const m = id.match(/^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/);
+  return m && { family: m[1], version: Number(m[2]) * 100 + Number(m[3] ?? 0), label: `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ""}` };
 };
-/** Not one of Claude Code's: a Codex model. */
-export const modelAgent = (id: Model): Agent => (CLAUDE_MODELS.some((m) => m.id === id) ? "claude" : "codex");
+/** "claude-opus-5-6" → "Opus 5.6"; any other id as it is. Also names a model its CLI no longer lists. */
+export const modelLabel = (id: Model): string => claudeId(id)?.label ?? id;
+const newest = (models: ModelInfo[], family: string | undefined): Model | undefined =>
+  models.filter((m) => family && claudeId(m.id)?.family === family).sort((a, b) => claudeId(b.id)!.version - claudeId(a.id)!.version)[0]?.id;
+
+/** The model menu's Recommended row and where a new demo on the agent starts: the newest Opus, or GPT-6-Astra when
+ *  the found Codex lists it (its catalog puts GPT-6.1-Sol first), else the agent's first model. */
+export const recommendedModel = (agent: Agent, cli: Cli | null): Model => {
+  const models = agentModels(agent, cli);
+  return (agent === "claude" ? newest(models, "opus") : models.find((m) => m.id === "gpt-6-astra")?.id) ?? models[0].id;
+};
+/** Where a new demo starts when `id` is the remembered model: a Claude model moves on to the newest of its family. */
+export const currentModel = (id: Model, cli: Cli | null): Model =>
+  modelAgent(id) === "codex" ? id : (newest(agentModels("claude", cli), claudeId(id)?.family) ?? recommendedModel("claude", cli));
+/** By the id alone, so a demo keeps its agent when the CLI stops listing its model. */
+export const modelAgent = (id: Model): Agent => (id.startsWith("claude-") ? "claude" : "codex");
 
 export const EFFORTS: { id: Effort; label: string; description: string }[] = [
   { id: "low", label: "Low", description: "Quick pass, fewest tokens." },

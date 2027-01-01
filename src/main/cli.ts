@@ -5,7 +5,7 @@ import { accessSync, constants } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { AGENTS, agentOf } from "@shared/options";
+import { AGENTS, agentOf, modelLabel } from "@shared/options";
 import type { Agent, Cli, ModelInfo } from "@shared/types";
 
 const run = promisify(execFile);
@@ -95,25 +95,61 @@ async function codexModels(path: string): Promise<ModelInfo[] | undefined> {
   }
 }
 
-const resolved: Partial<Record<Agent, string>> = {};
+type ListedModel = { value?: unknown; resolvedModel?: unknown; displayName?: unknown; description?: unknown };
+
+/** Claude Code's answer to `initialize` → its models, in its order. "default" repeats one of the others, so it only
+ *  counts when nothing else names its model; a `[1m]` variant is its plain model. */
+export function parseClaudeModels(stdout: string): ModelInfo[] | undefined {
+  const line = stdout.split("\n").find((l) => l.includes('"control_response"'));
+  const listed = line ? (JSON.parse(line) as { response?: { response?: { models?: ListedModel[] } } }).response?.response?.models : undefined;
+  if (!Array.isArray(listed)) return undefined;
+  const models = new Map<string, ModelInfo>();
+  for (const m of [...listed.filter((x) => x.value !== "default"), ...listed.filter((x) => x.value === "default")]) {
+    const id = String(m.resolvedModel ?? m.value ?? "").replace(/\[.*\]$/, "");
+    if (!/^claude-[A-Za-z0-9._-]{1,57}$/.test(id) || models.has(id)) continue; // jobs:start takes plain ids only
+    const label = modelLabel(id);
+    // "Opus 5.6 · For complex work…": the label already says the first part.
+    const description = String(m.description ?? "");
+    models.set(id, { id, agent: "claude", label: label === id ? String(m.displayName || id) : label, description: description.startsWith(`${label} · `) ? description.slice(label.length + 3) : description });
+  }
+  return models.size ? [...models.values()] : undefined;
+}
+
+/** The models Claude Code's own picker lists. It has no command for it: this is the Agent SDK's `initialize` request,
+ *  which runs no prompt (stdin ends, it exits). Undefined if it can't say, like codexModels. */
+async function claudeModels(path: string): Promise<ModelInfo[] | undefined> {
+  try {
+    // No settings, so none of the user's hooks run.
+    const [file, args, shell] = spawnable(path, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"]);
+    const p = run(file, args, { timeout: 15_000, env: await shellEnv(), shell, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
+    p.child.stdin?.on("error", () => {}); // EPIPE when the CLI exits early
+    p.child.stdin?.end(JSON.stringify({ type: "control_request", request_id: "models", request: { subtype: "initialize" } }) + "\n");
+    return parseClaudeModels((await p).stdout);
+  } catch {
+    return undefined;
+  }
+}
+
+const resolved: Partial<Record<Agent, Cli>> = {};
 
 async function find(a: (typeof AGENTS)[number]): Promise<Cli | null> {
   // An explicit override (REPLIX_CLAUDE_BIN, REPLIX_CODEX_BIN) is the answer, working or not.
   const override = process.env[`REPLIX_${a.bin.toUpperCase()}_BIN`];
   const path = override ? resolve(override) : which((await shellEnv()).PATH, a.bin);
-  const [v, models] = path ? await Promise.all([version(path), a.id === "codex" ? codexModels(path) : undefined]) : [null];
-  resolved[a.id] = (v && path) || undefined;
-  return v && path ? { version: v, path, ...(models && { models }) } : null;
+  const [v, models] = path ? await Promise.all([version(path), a.id === "codex" ? codexModels(path) : claudeModels(path)]) : [null];
+  const cli = v && path ? { version: v, path, ...(models && { models }) } : null;
+  resolved[a.id] = cli ?? undefined;
+  return cli;
 }
 
-/** Looks for each agent's CLI (its override, else the PATH of shellEnv), in parallel, and runs `--version` (and
- *  Codex's `debug models`). */
+/** Looks for each agent's CLI (its override, else the PATH of shellEnv), in parallel, and asks for its
+ *  version and its models. */
 export async function detect(): Promise<Record<Agent, Cli | null>> {
   const found = await Promise.all(AGENTS.map(find));
   return Object.fromEntries(AGENTS.map((a, i) => [a.id, found[i]])) as Record<Agent, Cli | null>;
 }
 
-/** Absolute path of the agent's CLI from the last successful detect (looks for that one if needed). */
-export async function cliPath(agent: Agent): Promise<string | null> {
-  return resolved[agent] ?? (await find(agentOf(agent)))?.path ?? null;
-}
+/** The agent's CLI from the last successful detect (looks for that one if needed). */
+export const foundCli = async (agent: Agent): Promise<Cli | null> => resolved[agent] ?? (await find(agentOf(agent)));
+/** Its absolute path. */
+export const cliPath = async (agent: Agent): Promise<string | null> => (await foundCli(agent))?.path ?? null;

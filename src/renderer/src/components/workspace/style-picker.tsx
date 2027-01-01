@@ -25,7 +25,7 @@ import {
 } from "@phosphor-icons/react/ssr";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import type { VideoInfo } from "@shared/ipc";
-import { DEFAULT_STYLE, STYLES, isUserStyle } from "@shared/options";
+import { DEFAULT_STYLE, STYLES, isUserStyle, modelLabel, recommendedModel } from "@shared/options";
 import type { BuiltinStyle, Demo, Style, UserStyle } from "@shared/types";
 import { api } from "@/lib/api";
 import { shortcutLabel } from "@/lib/commands";
@@ -821,7 +821,7 @@ type Picked = { video: VideoInfo; problem: string | null } | { name: string | nu
 /** Make a style from a video (A2, A2′): the reference, its names, the version it's tried on; what happens and Make style. */
 function MakeForm({ demo, onCancel, onMade }: { demo: Demo | null; onCancel: () => void; onMade: (id: string, error: string | null) => void }) {
   const id = useId();
-  const claude = useStore((s) => !!s.cli);
+  const claude = useStore((s) => s.cli);
   const tryOns = useTryOns();
   const [picked, setPicked] = useState<Picked>(null);
   const [reading, setReading] = useState(false);
@@ -1024,7 +1024,7 @@ function MakeForm({ demo, onCancel, onMade }: { demo: Demo | null; onCancel: () 
               <>
                 <Clock aria-hidden="true" weight="bold" className="mt-inset size-3.5 shrink-0 text-subtle" />
                 <span>
-                  <b className="font-semibold text-text">About 30–45 min.</b> Runs with Claude Code (Opus 5.5) and uses a large share of your plan&rsquo;s usage. You can close this and keep working.
+                  <b className="font-semibold text-text">About 30–45 min.</b> Runs with Claude Code ({modelLabel(recommendedModel("claude", claude))}) and uses a large share of your plan&rsquo;s usage. You can close this and keep working.
                 </span>
               </>
             ) : (

@@ -222,7 +222,7 @@ const run = {
     for (const n of ["Voice", "Music", "Captions", "Length", "Format", "Frame rate", "Auto zoom", "Frame"]) texts.push(await pillText(n));
     check("8 pills with the defaults (a new demo is Polished: Frame Browser)", texts.join(" | ") === "Voice Ava | Music Advertising marketing | Captions Minimal | Length Auto | Format 16:9 | Frame rate 30 fps | Auto zoom On | Frame Browser", texts.join(" | "));
     check("the opening question is in the thread", /What video do you want\?/.test(await chat().innerText()));
-    check("model menu shows Opus 5.5", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
+    check("model menu shows Opus 5.6", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.6");
     check("effort menu shows High (High effort to screen readers), right after the model", (await effortButton().getAttribute("aria-label")) === "High effort" && (await effortButton().innerText()).trim() === "High"
       && (await modelButton().evaluate((el) => el.nextElementSibling?.nextElementSibling?.getAttribute("aria-label"))) === "High effort");
     check("Tools opens on Audio", (await tools().getByRole("tab", { name: "Audio" }).getAttribute("aria-selected")) === "true");
@@ -264,10 +264,10 @@ const run = {
     check("Voice Off disables its play button", await playVoice().isDisabled());
     await tools().getByLabel("Voice", { exact: true }).selectOption({ label: "Ava (warm)" });
     await modelButton().click();
-    await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Sonnet 5\.6/ }).click();
     check("changing the model alone doesn't turn Send on", await sendButton().isDisabled());
     await modelButton().click();
-    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.6/ }).click();
     await effortButton().click();
     await page.getByRole("menuitemradio", { name: /^Low/ }).click();
     check("changing the effort alone doesn't turn Send on", await sendButton().isDisabled());
@@ -344,7 +344,7 @@ const run = {
     check("preview playhead seeks with arrow keys", Math.abs(at - 5) < 0.25, `${at} s`);
     await volume.fill("1");
     const r = runs();
-    check("v1 ran Claude once with the full model id", r.length === 1 && r[0].model === "claude-opus-5-5", r.map((x) => x.model).join(","));
+    check("v1 ran Claude once with the full model id", r.length === 1 && r[0].model === "claude-opus-5-6", r.map((x) => x.model).join(","));
     check("v1 ran Claude with --effort high", effortArg(r[0]) === "high", JSON.stringify(r[0]?.argv));
     check("v1 job.json: prompt, no history, no previous, length null, frame none", r[0]?.job?.prompt === PROMPT1 && r[0].job.history.length === 0 && !r[0].job.previous && r[0].job.length === null && r[0].job.options.frame === "none", JSON.stringify(r[0]?.job?.options?.frame));
   },
@@ -617,26 +617,26 @@ const run = {
     await modelButton().click();
     await shot("11-model-menu");
     const menu = await page.getByRole("dialog", { name: /^Model: / }).innerText();
-    check("model menu lists Fable, Opus, Sonnet, Haiku with descriptions and the footer",
-      /Fable 5\.1[\s\S]*Deepest[\s\S]*Opus 5\.5[\s\S]*Most capable[\s\S]*Sonnet 5\.5[\s\S]*Faster[\s\S]*Haiku 5\.5[\s\S]*Fastest[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
+    check("model menu lists the models Claude Code lists (the default entry once) with descriptions and the footer",
+      /Opus 5\.5\s+Previous Opus[\s\S]*Sonnet 5\.6\s+Most efficient[\s\S]*Fable 5\.2\s+For your toughest[\s\S]*Opus 5\.6\s+Recommended\s+For complex work[\s\S]*Haiku 5\.5\s+Fastest for quick[\s\S]*Runs in your Claude Code/.test(menu), menu.replace(/\n/g, " | "));
     // One tagged item in the open menu, and it's the named one.
     const tagged = async (name) => (await page.getByRole("menuitemradio", { name: /Recommended/ }).count()) === 1 && (await page.getByRole("menuitemradio", { name }).count()) === 1;
-    const modelTag = await tagged(/^Opus 5\.5\s*Recommended/);
-    await page.getByRole("menuitemradio", { name: /Sonnet 5\.5/ }).click();
+    const modelTag = await tagged(/^Opus 5\.6\s*Recommended/);
+    await page.getByRole("menuitemradio", { name: /Sonnet 5\.6/ }).click();
     await effortButton().click();
     await shot("11b-effort-menu");
     const efforts = await page.locator(".rx-menu:popover-open").innerText(); // the menu and its header
     check("effort menu lists Low…Max with descriptions, High checked",
       /^Effort\s+Low\s+Quick pass, fewest tokens\.\s+Medium\s+Balanced\.\s+High\s+Recommended\s+Default\. Careful plans\.\s+Extra high\s+Slower, more thorough\.\s+Max\s+Deepest\. Uses the most plan\.$/.test(efforts.trim())
         && (await page.getByRole("menuitemradio", { checked: true, name: /^High/ }).count()) === 1, efforts.replace(/\n/g, " | "));
-    check("only Opus 5.5 and High carry the Recommended tag", modelTag && (await tagged(/^High\s*Recommended/)));
+    check("only Opus 5.6 and High carry the Recommended tag", modelTag && (await tagged(/^High\s*Recommended/)));
     await page.getByRole("menuitemradio", { name: /^Extra high/ }).click();
     check("effort pill reads Extra high (Extra high effort to screen readers)", (await effortButton().innerText()).trim() === "Extra high" && (await effortButton().getAttribute("aria-label")) === "Extra high effort");
     const n = runs().length;
     await sendAndWait("Make the title card say Tasks.");
-    check("the picked model's full id reaches the CLI", runs().length === n + 1 && runs().at(-1).model === "claude-sonnet-5-5", runs().at(-1)?.model);
+    check("the picked model's full id reaches the CLI", runs().length === n + 1 && runs().at(-1).model === "claude-sonnet-5-6", runs().at(-1)?.model);
     check("the picked effort reaches the CLI as --effort xhigh", runs().length === n + 1 && effortArg(runs().at(-1)) === "xhigh", JSON.stringify(runs().at(-1)?.argv));
-    check("the model is stored per demo and remembered", (await demo()).model === "claude-sonnet-5-5" && (await db()).settings.model === "claude-sonnet-5-5");
+    check("the model is stored per demo and remembered", (await demo()).model === "claude-sonnet-5-6" && (await db()).settings.model === "claude-sonnet-5-6");
     check("the effort is stored per demo and remembered", (await demo()).effort === "xhigh" && (await db()).settings.effort === "xhigh");
     const d = await demo();
     const start = (i) => page.evaluate(async (i) => {
@@ -647,12 +647,12 @@ const run = {
         return true;
       }
     }, i);
-    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-5", effort: "high", style: "walkthrough" };
+    const input = { projectId: d.projectId, demoId: d.id, runId: "x", version: 99, folder: target, prompt: "x", history: [], previous: null, options: d.options, changed: [], model: "claude-opus-5-6", effort: "high", style: "walkthrough" };
     check("jobs:start rejects a model that isn't a plain id", (await start({ ...input, model: "-c x=1" })) && (await start({ ...input, model: "" })) && (await start({ ...input, model: 7 })));
     check("jobs:start rejects an unknown effort", await start({ ...input, effort: "ultra" }));
     check("jobs:start rejects an unknown style", await start({ ...input, style: "../x" }));
     await modelButton().click();
-    await page.getByRole("menuitemradio", { name: /Opus 5\.5/ }).click();
+    await page.getByRole("menuitemradio", { name: /Opus 5\.6/ }).click();
     await effortButton().click();
     await page.getByRole("menuitemradio", { name: /^High/ }).click();
   },
@@ -1302,7 +1302,7 @@ const run = {
     await browser().getByRole("heading", { name: "Make a style from a video" }).waitFor();
     const formText = await browser().innerText();
     check("A2′ empty: the drop zone, its hint, What happens and the cost; Make style off",
-      /Drop a video, or choose one[\s\S]*Choose video[\s\S]*mp4, mov or webm, up to 2 minutes\./.test(formText) && /What happens[\s\S]*About 30–45 min\. Runs with Claude Code \(Opus 5\.5\)/.test(formText) && (await makeButton().isDisabled()), formText.replace(/\n+/g, " | ").slice(0, 300));
+      /Drop a video, or choose one[\s\S]*Choose video[\s\S]*mp4, mov or webm, up to 2 minutes\./.test(formText) && /What happens[\s\S]*About 30–45 min\. Runs with Claude Code \(Opus 5\.6\)/.test(formText) && (await makeButton().isDisabled()), formText.replace(/\n+/g, " | ").slice(0, 300));
     await pickVideo(long);
     await browser().getByRole("button", { name: "Choose video" }).click();
     await until(async () => (await browser().innerText()).includes("This video is 2:10."), { timeout: 15_000, what: "too long" });
@@ -1649,18 +1649,18 @@ const run = {
     // 2: the menu opens on the current model's agent; the switch changes only the list.
     const d0 = await openDemo();
     await modelButton().click();
-    check("model menu opens on Claude Code: its 4 models and its footer",
-      (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 4 && /Runs in your Claude Code\. Settings-only changes don.t use it\./.test(await menu().innerText()));
+    check("model menu opens on Claude Code: its 5 models and its footer",
+      (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 5 && /Runs in your Claude Code\. Settings-only changes don.t use it\./.test(await menu().innerText()));
     await shot("28-model-menu-claude");
     await agentRadio("Codex").click();
     const names = await rows().allInnerTexts();
     check("flipping to Codex keeps the menu open and lists the models its Codex lists (debug models: by priority, hidden left out; GPT-6-Astra Recommended, not the first) with its footer",
       (await menu().isVisible()) && names.length === 2 && /^GPT-6\.1-Sol\s+Latest workhorse[\s\S]*GPT-6-Astra\s+Recommended\s+Frontier intelligence/.test(names.join("\n")) && /Runs in your Codex\./.test(await menu().innerText()), names.join(" | ").replace(/\n/g, " "));
-    check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.5");
+    check("flipping doesn't change the demo's model", (await modelButton().getAttribute("aria-label")) === "Model: Opus 5.6");
     await shot("29-model-menu-codex");
     await agentRadio("Codex").focus();
     await page.keyboard.press("ArrowLeft");
-    const flipped = (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 4;
+    const flipped = (await agentRadio("Claude Code").getAttribute("aria-checked")) === "true" && (await rows().count()) === 5;
     await page.keyboard.press("ArrowDown");
     check("keyboard: Left flips the switch, Down moves on to a model row", flipped && (await menu().isVisible()) && (await page.evaluate(() => document.activeElement?.getAttribute("role"))) === "menuitemradio");
     await agentRadio("Codex").click();
@@ -1706,7 +1706,7 @@ const run = {
     await modelButton().click();
     check("the menu now opens on Codex, GPT-6.1-Sol checked", (await agentRadio("Codex").getAttribute("aria-checked")) === "true" && (await rows().filter({ hasText: "GPT-6.1-Sol" }).getAttribute("aria-checked")) === "true");
     await agentRadio("Claude Code").click();
-    await rows().filter({ hasText: "Opus 5.5" }).click();
+    await rows().filter({ hasText: "Opus 5.6" }).click();
     // What a run could leave for the next one: a subagent and settings in .claude.
     const dotClaude = join(userData, "projects", d.projectId, ".claude");
     mkdirSync(join(dotClaude, "agents"), { recursive: true });
@@ -1717,7 +1717,7 @@ const run = {
     r = runs().at(-1);
     check("a job start clears .claude but its skills; Claude Code runs with CLAUDE.md loading off",
       !existsSync(join(dotClaude, "agents")) && !existsSync(join(dotClaude, "settings.json")) && existsSync(join(dotClaude, "skills", "create-product-demo-video", "SKILL.md")) && r?.claudeMds === false);
-    check("switching back to Opus 5.5 runs Claude Code for the next version", runs().length === n + 1 && r.agent === "claude" && r.model === "claude-opus-5-5" && latest(d).number === v.number + 1, `${r?.agent} ${r?.model}`);
+    check("switching back to Opus 5.6 runs Claude Code for the next version", runs().length === n + 1 && r.agent === "claude" && r.model === "claude-opus-5-6" && latest(d).number === v.number + 1, `${r?.agent} ${r?.model}`);
     const allowed = r.argv[r.argv.indexOf("--allowedTools") + 1] ?? "";
     check("a Claude job.json's tools: progress, timeline, frames and image (into v<N>/assets, allowed only as its whole prefix)",
       Object.keys(r.job?.tools ?? {}).join() === "progress,timeline,frames,image" && r.job.tools.image.replace(/'/g, "").endsWith(` ${join(dirname(r.job.out), "assets")}`)

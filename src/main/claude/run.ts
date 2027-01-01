@@ -53,7 +53,7 @@ export function installSkill(skillSrc: string, cwd: string, root = ".claude") {
 function buildArgs(o: RunOptions): string[] {
   // Prompt goes through stdin (no argv length limits). User settings, plugins and MCP servers
   // are left out so the user's own hooks/plugins can't change how Replix's jobs behave.
-  // `o.model` is one of CLAUDE_MODELS (modelAgent picked Claude Code), `o.effort` one of EFFORTS (jobs:start); REPLIX_MODEL overrides the model for tests.
+  // `o.model` is a plain claude-… id (modelAgent picked Claude Code), `o.effort` one of EFFORTS (jobs:start); REPLIX_MODEL overrides the model for tests.
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
     "--setting-sources", "project,local", "--strict-mcp-config", "--permission-prompts", "none",
     "--model", process.env.REPLIX_MODEL || o.model, "--effort", o.effort];

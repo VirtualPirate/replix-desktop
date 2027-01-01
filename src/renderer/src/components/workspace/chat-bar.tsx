@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { ArrowUp, CaretDown, Check, CircleNotch, Lock, Sparkle, SquaresFour, Stop, X } from "@phosphor-icons/react/ssr";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AGENTS, DEFAULT_EFFORT, EFFORTS, FRAMES, IMAGE_TYPES, OPTION_KEYS, SIZES, agentModels, agentOf, frameOf, modelAgent, recommendedModel, voiceName } from "@shared/options";
+import { AGENTS, DEFAULT_EFFORT, EFFORTS, FRAMES, IMAGE_TYPES, OPTION_KEYS, SIZES, agentModels, agentOf, frameOf, modelAgent, modelLabel, recommendedModel, voiceName } from "@shared/options";
 import type { Agent, ChatMessage, Demo, OptionKey, Options, Step, Style, ToolsTab } from "@shared/types";
 import { api } from "@/lib/api";
 import { isApple } from "@/lib/commands";
@@ -440,13 +440,15 @@ const recommended = (
 /** The agent switch picks the list (Claude Code's models or Codex's); a row picks the demo's model, and so its agent. */
 function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
   const setModel = useStore((s) => s.setModel);
-  const codex = useStore((s) => s.codex);
-  // A model the found Codex no longer lists shows its id (its next run says what Codex makes of it).
-  const current = agentModels(modelAgent(demo.model), codex).find((m) => m.id === demo.model) ?? { id: demo.model, agent: modelAgent(demo.model), label: demo.model };
+  const currentAgent = modelAgent(demo.model);
+  const currentCli = useStore((s) => agentCli(s, currentAgent));
+  // A model its CLI no longer lists keeps its name or id (its next run says what the CLI makes of it).
+  const current = agentModels(currentAgent, currentCli).find((m) => m.id === demo.model) ?? { id: demo.model, agent: currentAgent, label: modelLabel(demo.model) };
   // The list's agent: the current model's whenever the menu opens; flipping the switch changes only the list.
   const [shown, setShown] = useState<Agent | null>(null);
   const agent = agentOf(shown ?? current.agent);
-  const installed = useStore((s) => !!agentCli(s, agent.id));
+  const cli = useStore((s) => agentCli(s, agent.id));
+  const installed = !!cli;
   return (
     <Menu
       label={`Model: ${current.label}`}
@@ -486,12 +488,12 @@ function ModelMenu({ demo, disabled }: { demo: Demo; disabled: boolean }) {
       }
       items={
         installed
-          ? agentModels(agent.id, codex).map((m) => ({
+          ? agentModels(agent.id, cli).map((m) => ({
               label: m.label,
               description: m.description,
               checked: m.id === current.id,
               // Where a new demo on this agent starts.
-              tag: m.id === recommendedModel(agent.id, codex) ? recommended : undefined,
+              tag: m.id === recommendedModel(agent.id, cli) ? recommended : undefined,
               onSelect: () => setModel(demo.id, m.id),
             }))
           : []
